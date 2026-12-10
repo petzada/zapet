@@ -1,0 +1,232 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { measureTenantLatency } from './bench.js';
+import { createDb, type Db, isRoleSafe, type TxTiming } from './client.js';
+import { runMigrations } from './migrate.js';
+import { loadMigrations } from './migrations-fs.js';
+import { startTestDatabase, type TestDatabase } from './testing/pglite.js';
+
+const TABLES = ['tenants', 'users', 'projects', 'api_keys', 'instances'] as const;
+
+interface Seed {
+  tenantId: string;
+  projectId: string;
+  instanceId: string;
+  apiKey: string;
+}
+
+const hash = (key: string) => createHash('sha256').update(key).digest('hex');
+
+async function seedTenant(db: Db, name: string): Promise<Seed> {
+  const tenantId = randomUUID();
+  const apiKey = `zp_test_${randomUUID().replaceAll('-', '')}`;
+  return db.withTenant(tenantId, async (tx) => {
+    await tx.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, name]);
+    await tx.query('INSERT INTO users (tenant_id, email, role) VALUES ($1, $2, $3)', [
+      tenantId,
+      `dono@${name}.test`,
+      'owner',
+    ]);
+    const [project] = await tx.query<{ id: string }>(
+      'INSERT INTO projects (tenant_id, name, is_default) VALUES ($1, $2, true) RETURNING id',
+      [tenantId, 'Padrão'],
+    );
+    const projectId = String(project?.id);
+    await tx.query(
+      'INSERT INTO api_keys (tenant_id, project_id, mode, prefix, key_hash) VALUES ($1, $2, $3, $4, $5)',
+      [tenantId, projectId, 'test', apiKey.slice(0, 12), hash(apiKey)],
+    );
+    const [instance] = await tx.query<{ id: string }>(
+      'INSERT INTO instances (tenant_id, project_id, mode, name) VALUES ($1, $2, $3, $4) RETURNING id',
+      [tenantId, projectId, 'test', 'Loja'],
+    );
+    return { tenantId, projectId, instanceId: String(instance?.id), apiKey };
+  });
+}
+
+describe('RLS por tenant_id (D-56, D-121)', () => {
+  let pg: TestDatabase;
+  let db: Db;
+  let a: Seed;
+  let b: Seed;
+  const timings: TxTiming[] = [];
+
+  beforeAll(async () => {
+    pg = await startTestDatabase();
+    // A migration roda com a role dona (no PGlite, o superuser); a aplicação, com `zapet_app`.
+    await runMigrations(pg.url, await loadMigrations());
+    await pg.useAppRole();
+    db = createDb({ connectionString: pg.url, max: 1, onTransaction: (t) => timings.push(t) });
+    a = await seedTenant(db, 'a');
+    b = await seedTenant(db, 'b');
+  });
+
+  afterAll(async () => {
+    await db?.end();
+    await pg?.stop();
+  });
+
+  it('a aplicação conecta com role que não é dona das tabelas nem ignora a RLS', async () => {
+    const report = await db.inspectRole();
+    expect(report).toEqual({
+      role: 'zapet_app',
+      superuser: false,
+      bypassRls: false,
+      ownedTables: [],
+    });
+    expect(isRoleSafe(report)).toBe(true);
+  });
+
+  it('toda tabela de tenant tem RLS ligada', async () => {
+    const { rows } = await pg.pg.query<{ relname: string; relrowsecurity: boolean }>(
+      `SELECT c.relname, c.relrowsecurity FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND (c.relname = 'tenants' OR EXISTS (
+            SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))
+        ORDER BY 1`,
+    );
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    expect(rows.every((r) => r.relrowsecurity)).toBe(true);
+  });
+
+  it('tenant B não lê tenant A, nem sem filtro na consulta', async () => {
+    for (const table of TABLES) {
+      const column = table === 'tenants' ? 'id' : 'tenant_id';
+      const rows = await db.withTenant(b.tenantId, (tx) =>
+        tx.query<{ owner: string }>(`SELECT ${column} AS owner FROM ${table}`),
+      );
+      expect(rows.length, table).toBeGreaterThan(0);
+      expect(
+        rows.every((r) => r.owner === b.tenantId),
+        table,
+      ).toBe(true);
+    }
+    const leak = await db.withTenant(b.tenantId, (tx) =>
+      tx.query('SELECT id FROM instances WHERE id = $1', [a.instanceId]),
+    );
+    expect(leak).toEqual([]);
+  });
+
+  it('tenant B não escreve no tenant A', async () => {
+    await expect(
+      db.withTenant(b.tenantId, (tx) =>
+        tx.query('INSERT INTO projects (tenant_id, name) VALUES ($1, $2)', [a.tenantId, 'intruso']),
+      ),
+    ).rejects.toThrow(/row-level security/);
+
+    const changed = await db.withTenant(b.tenantId, async (tx) => [
+      ...(await tx.query('UPDATE instances SET name = $1 WHERE id = $2 RETURNING id', [
+        'x',
+        a.instanceId,
+      ])),
+      ...(await tx.query('DELETE FROM projects WHERE id = $1 RETURNING id', [a.projectId])),
+      ...(await tx.query('UPDATE tenants SET status = $1 WHERE id = $2 RETURNING id', [
+        'suspended',
+        a.tenantId,
+      ])),
+    ]);
+    expect(changed).toEqual([]);
+
+    // Instância do B apontando para projeto do A: barrada pela FK composta / RLS.
+    await expect(
+      db.withTenant(b.tenantId, (tx) =>
+        tx.query(
+          'INSERT INTO instances (tenant_id, project_id, mode, name) VALUES ($1, $2, $3, $4)',
+          [b.tenantId, a.projectId, 'test', 'cruzada'],
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('sem tenant na transação não aparece nenhuma linha (falha fechada)', async () => {
+    for (const table of TABLES) {
+      const { rows } = await pg.pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`);
+      expect(rows[0]?.n, table).toBe(0);
+    }
+  });
+
+  it('o SET LOCAL não vaza para fora da transação', async () => {
+    await db.withTenant(a.tenantId, (tx) => tx.query('SELECT 1'));
+    const { rows } = await pg.pg.query<{ v: string | null }>(
+      "SELECT current_setting('app.tenant_id', true) AS v",
+    );
+    expect(rows[0]?.v ?? '').toBe('');
+  });
+
+  it('erro dentro da transação desfaz tudo', async () => {
+    await expect(
+      db.withTenant(a.tenantId, async (tx) => {
+        await tx.query('INSERT INTO projects (tenant_id, name) VALUES ($1, $2)', [
+          a.tenantId,
+          'p2',
+        ]);
+        throw new Error('falha no meio');
+      }),
+    ).rejects.toThrow('falha no meio');
+    const rows = await db.withTenant(a.tenantId, (tx) =>
+      tx.query('SELECT id FROM projects WHERE tenant_id = $1 AND name = $2', [a.tenantId, 'p2']),
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('rejeita tenantId que não é uuid', async () => {
+    await expect(db.withTenant("x' OR true --", async () => 1)).rejects.toThrow(/tenantId/);
+  });
+
+  it('instância e key não mudam de projeto (D-105)', async () => {
+    await expect(
+      db.withTenant(a.tenantId, async (tx) => {
+        const [p] = await tx.query<{ id: string }>(
+          'INSERT INTO projects (tenant_id, name) VALUES ($1, $2) RETURNING id',
+          [a.tenantId, 'outro'],
+        );
+        await tx.query('UPDATE instances SET project_id = $1 WHERE id = $2', [p?.id, a.instanceId]);
+      }),
+    ).rejects.toThrow(/immutable/);
+  });
+
+  it('só um projeto padrão por conta (D-80)', async () => {
+    await expect(
+      db.withTenant(a.tenantId, (tx) =>
+        tx.query('INSERT INTO projects (tenant_id, name, is_default) VALUES ($1, $2, true)', [
+          a.tenantId,
+          'outro padrão',
+        ]),
+      ),
+    ).rejects.toThrow(/projects_one_default_per_tenant/);
+  });
+
+  it('resolve a API key pelo hash antes de saber o tenant', async () => {
+    expect(await db.resolveApiKey(hash(a.apiKey))).toEqual({
+      apiKeyId: expect.any(String),
+      tenantId: a.tenantId,
+      projectId: a.projectId,
+      mode: 'test',
+      tenantStatus: 'active',
+    });
+    expect(await db.resolveApiKey(hash('zp_test_inexistente'))).toBeNull();
+    expect(await db.resolveApiKey('nao-e-hash')).toBeNull();
+
+    await db.withTenant(b.tenantId, (tx) =>
+      tx.query('UPDATE api_keys SET revoked_at = now() WHERE tenant_id = $1', [b.tenantId]),
+    );
+    expect(await db.resolveApiKey(hash(b.apiKey))).toBeNull();
+  });
+
+  it('a role da aplicação não lê schema_migrations nem cria tabela', async () => {
+    await expect(pg.pg.query('SELECT * FROM schema_migrations')).rejects.toThrow(/permission/);
+    await expect(pg.pg.query('CREATE TABLE public.y (id int)')).rejects.toThrow(/permission/);
+  });
+
+  it('mede a latência de cada transação de tenant', async () => {
+    expect(timings.length).toBeGreaterThan(0);
+    expect(timings.every((t) => t.durationMs >= 0)).toBe(true);
+    expect(timings.some((t) => !t.ok)).toBe(true);
+
+    const report = await measureTenantLatency(db, a.tenantId, 20);
+    expect(report.baseline.samples).toBe(20);
+    expect(report.tenantTransaction.samples).toBe(20);
+    expect(report.tenantTransaction.p50Ms).toBeGreaterThan(0);
+  });
+});
