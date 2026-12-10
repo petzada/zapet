@@ -242,7 +242,11 @@ importers:
 
   packages/prompts: {}
 
-  packages/provider: {}
+  packages/provider:
+    dependencies:
+      '@zapet/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/sdk: {}
 

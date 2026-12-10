@@ -1,2 +1,6 @@
-// Esqueleto vazio (F0-01). A implementação chega na fatia própria do PLANO.md.
-export {};
+// @zapet/provider: único lugar que conhece o fornecedor de WhatsApp (D-02).
+// O resto do monorepo usa só a interface `Provider`; em teste, o `FakeProvider`.
+export * from './errors.js';
+export * from './fake.js';
+export * from './types.js';
+export * from './validation.js';
