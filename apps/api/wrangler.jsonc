@@ -19,6 +19,14 @@
 // Lista de espera do site (F1-03), em POST /v1/waitlist. Usa o TURNSTILE_SECRET_KEY (o widget
 // precisa ter o domínio do site) e o banco; sem eles, responde 404:
 //   wrangler secret put SITE_ORIGINS          (origens do site, ex.: https://zapet.com.br)
+//
+// Instâncias de produção (F3-04), atrás da flag `instances.live`: só os tenants de
+// INTERNAL_TENANT_IDS chegam ao fornecedor (D-109). Sem os três obrigatórios, 503
+// provider_unavailable:
+//   wrangler secret put WHATSMIAU_API_KEY         (obrigatório: chave da conta mestre)
+//   wrangler secret put WHATSMIAU_INGRESS_URL     (obrigatório: URL https do apps/ingress)
+//   wrangler secret put WHATSMIAU_INGRESS_SECRET  (obrigatório: 32+ caracteres aleatórios)
+//   wrangler secret put WHATSMIAU_API_URL         (opcional: base da API do fornecedor)
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
