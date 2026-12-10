@@ -28,8 +28,10 @@
   "workers_dev": true,
   // Id da versão publicada, usado como `release` do Sentry.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
-  // Workers Logs (D-73).
-  "observability": { "enabled": true },
+  // Workers Logs (D-73), só com as linhas que o app escreve (log.ts, sem conteúdo). O log
+  // automático de invocação fica desligado: ele grava a URL inteira, e a query string do
+  // `GET /auth/magic-link/verify?token=...` e do callback do Google carrega credencial de uso único.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Banco (D-56): Hyperdrive `zapet-db` → role de login `zapet_api`, membro de `zapet_app` (RLS
   // vale). O id não é segredo. No `wrangler dev`, a conexão local vem de
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
