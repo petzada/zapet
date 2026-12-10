@@ -1,4 +1,4 @@
--- 0004_instance_phone: número conectado da instância de produção (F3-04, D-34).
+-- 0005_instance_phone: número conectado da instância de produção (F3-04, D-34).
 --
 -- O fornecedor informa o número quando a instância conecta; o Zapet guarda para devolver em
 -- `connected_phone` sem chamar o fornecedor a cada leitura. Fica `NULL` fora de `connected` e em
