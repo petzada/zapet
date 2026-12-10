@@ -77,6 +77,10 @@ paths:
       description: |
         Instâncias do projeto da key, no modo da key (`zp_test_` lista as de teste),
         da mais nova para a mais antiga (D-50, D-93.14).
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/StartingAfter"
@@ -85,6 +89,13 @@ paths:
       responses:
         "200":
           description: Uma página de instâncias.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -156,9 +167,20 @@ paths:
         Uma instância do projeto da key. Id de outro projeto responde `404 not_found`;
         id de outro modo (instância de teste com key `zp_live_`, ou o contrário) responde
         `409 instance_mode_mismatch` (D-93.5).
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
       responses:
         "200":
           description: A instância.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -253,9 +275,20 @@ paths:
       description: |
         O QR vigente da conexão aberta. Vem `null` quando a instância já está conectada,
         ou quando não há conexão aberta (chame `connect` antes). No sandbox, sempre `null`.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
       responses:
         "200":
           description: A instância e o QR atual.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -278,9 +311,20 @@ paths:
       description: |
         Em produção, consulta o estado da conexão no WhatsApp neste momento e atualiza a
         instância (inclusive `connected_phone`). No sandbox, devolve o que está gravado.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
       responses:
         "200":
           description: A instância com o estado atualizado.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -604,6 +648,12 @@ components:
       headers:
         Retry-After:
           $ref: "#/components/headers/RetryAfter"
+        RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
       content:
         application/problem+json:
           schema:
