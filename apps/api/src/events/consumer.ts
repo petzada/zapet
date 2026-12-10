@@ -6,7 +6,9 @@
 // 3. Tradução e estado (dedupe, chats, conexão) numa transação do tenant, com a entrega ao
 //    destino (`EventSink`) dentro dela: falhou, desfaz tudo e a fila tenta de novo, gerando os
 //    mesmos `evt_...` (at-least-once, dedupe pelo `id`, D-93.6).
-// 4. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
+// 4. Depois do commit, os eventos vão também para o inspetor ao vivo do painel (F2-12), por
+//    melhor esforço: falha ali não volta a mensagem para a fila.
+// 5. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
 //
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
@@ -14,6 +16,8 @@ import type { IngressEvent } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
 import type { Env } from '../env.js';
+import type { LiveNamespace } from '../live/protocol.js';
+import { publishLiveEvents } from '../live/publish.js';
 import { webhookQueueFromEnv } from '../webhooks/queue.js';
 import type { InstanceContext } from './chats.js';
 import type { EventsLogger } from './log.js';
@@ -34,6 +38,11 @@ export interface ConsumerDeps {
   readonly bucket: PayloadBucket | null;
   readonly sink: EventSink;
   readonly logger: EventsLogger;
+  /**
+   * Inspetor ao vivo do painel (F2-12, binding `LIVE_INSPECTOR`). Recebe os eventos só depois do
+   * commit: o painel nunca mostra o que a transação desfez.
+   */
+  readonly live?: LiveNamespace | undefined;
 }
 
 export type ProcessOutcome =
@@ -100,6 +109,8 @@ export async function processIngressEvent(
     return translated;
   });
 
+  await publishLiveEvents(deps.live, ctx.tenantId, result.events);
+
   for (const code of result.disconnectCodes) {
     deps.logger({ level: 'info', event: 'events_disconnect_code', ...meta, disconnect_code: code });
   }
@@ -162,6 +173,7 @@ export async function handleIngressQueue(
       bucket: env.MEDIA_BUCKET ?? null,
       sink: queue ? webhookSink(queue) : countingSink(logger),
       logger,
+      live: env.LIVE_INSPECTOR,
     });
   } finally {
     await db.end();

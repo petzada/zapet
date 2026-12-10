@@ -29,3 +29,16 @@ export async function publishLiveEvent(
     // Sem painel para avisar não é erro de ninguém.
   }
 }
+
+/**
+ * Publica uma leva de eventos do mesmo tenant, em ordem (o painel vê na ordem em que nasceram).
+ * Nunca lança. Usado pelo consumidor dos eventos de produção (F3-03), depois do commit.
+ */
+export async function publishLiveEvents(
+  namespace: LiveNamespace | undefined,
+  tenantId: string,
+  events: readonly WebhookEvent[],
+): Promise<void> {
+  if (!namespace) return;
+  for (const event of events) await publishLiveEvent(namespace, tenantId, event);
+}

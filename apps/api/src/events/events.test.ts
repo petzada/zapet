@@ -10,6 +10,7 @@ import { createDb, type Db, type TenantTx } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import { toPublicId } from '../ids.js';
+import { type LiveNamespace, liveObjectName } from '../live/protocol.js';
 import { schema } from '../test/openapi.js';
 import type { WebhookQueue, WebhookQueueMessage } from '../webhooks/queue.js';
 import { findChat, type InstanceContext } from './chats.js';
@@ -612,6 +613,43 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
         deps(sink),
       );
       expect(calls).toEqual(['retry:texto', 'ack:imagem']);
+    });
+
+    it('inspetor ao vivo (F2-12): depois do commit, no DO do tenant + projeto do evento', async () => {
+      const a = await newInstance(tenantA);
+      const b = await newInstance(tenantB);
+      const published: { name: string; event: WebhookEvent }[] = [];
+      const live: LiveNamespace = {
+        idFromName: (name) => name,
+        get: (id) => ({
+          fetch: async (request: Request) => {
+            published.push({ name: String(id), event: (await request.json()) as WebhookEvent });
+            return Response.json({ listeners: 1 });
+          },
+        }),
+      };
+      const sink = new MemorySink();
+      const message = ingress(a.ref, 'messages.upsert.text');
+
+      // Transação desfeita: o painel não vê nada.
+      sink.failNext = true;
+      await expect(processIngressEvent({ ...deps(sink), live }, message)).rejects.toThrow();
+      expect(published).toHaveLength(0);
+
+      await processIngressEvent({ ...deps(sink), live }, message);
+      await processIngressEvent({ ...deps(sink), live }, ingress(b.ref, 'messages.upsert.text'));
+      expect(published.map((p) => p.event)).toEqual(sink.delivered.map((d) => d.event));
+      const ofA = published.filter(
+        (p) => p.event.instance_id === toPublicId('inst', a.ctx.instanceId),
+      );
+      const ofB = published.filter(
+        (p) => p.event.instance_id === toPublicId('inst', b.ctx.instanceId),
+      );
+      expect(ofA.length).toBeGreaterThan(0);
+      expect(ofB.length).toBeGreaterThan(0);
+      // O tenant B não vê o tenant A: cada evento vai só para o DO do próprio par.
+      for (const p of ofA) expect(p.name).toBe(liveObjectName(a.ctx.tenantId, a.ctx.projectId));
+      for (const p of ofB) expect(p.name).toBe(liveObjectName(b.ctx.tenantId, b.ctx.projectId));
     });
 
     it('entrega da F2-10: cria a entrega e enfileira na mesma transação; fila fora desfaz tudo', async () => {
