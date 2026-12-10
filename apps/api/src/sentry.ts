@@ -36,7 +36,19 @@ export function scrubEvent<E extends Event>(event: E): E {
   }
   delete event.user;
   if (event.breadcrumbs) {
-    event.breadcrumbs = event.breadcrumbs.filter((crumb) => crumb.category !== 'console');
+    event.breadcrumbs = event.breadcrumbs
+      .filter((crumb) => crumb.category !== 'console')
+      .map((crumb) => {
+        // Breadcrumb de fetch de saída: a query string pode carregar dado do cliente.
+        const url = crumb.data?.url;
+        if (typeof url !== 'string') return crumb;
+        return { ...crumb, data: { ...crumb.data, url: stripQuery(url) } };
+      });
+  }
+  // O V8 ecoa o texto de entrada na mensagem de `SyntaxError` (ex.: `JSON.parse`); esse texto
+  // pode ser conteúdo de mensagem. Fica só o tipo.
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.type === 'SyntaxError') exception.value = '[removido]';
   }
   return event;
 }

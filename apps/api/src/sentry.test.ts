@@ -70,6 +70,27 @@ describe('scrubEvent', () => {
     expect(JSON.stringify(scrubbed)).not.toContain('segredo');
   });
 
+  it('tira query string de breadcrumbs de fetch e o texto ecoado por SyntaxError', () => {
+    const scrubbed = scrubEvent({
+      breadcrumbs: [
+        { category: 'fetch', data: { method: 'GET', url: 'https://x.test/a?telefone=5511' } },
+      ],
+      exception: {
+        values: [
+          { type: 'SyntaxError', value: 'Unexpected token, "conteúdo da mensagem" is not valid' },
+          { type: 'TypeError', value: 'x is not a function' },
+        ],
+      },
+    });
+    expect(scrubbed.breadcrumbs).toEqual([
+      { category: 'fetch', data: { method: 'GET', url: 'https://x.test/a' } },
+    ]);
+    expect(scrubbed.exception?.values?.map((v) => v.value)).toEqual([
+      '[removido]',
+      'x is not a function',
+    ]);
+  });
+
   it('as opções usam o scrub para erros e transações', async () => {
     const options = sentryOptions({ SENTRY_DSN: 'https://k@o0.ingest.sentry.io/0' });
     const event = { request: { data: 'x' } };
