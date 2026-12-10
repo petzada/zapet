@@ -19,6 +19,7 @@ export const light = {
   'color-warn': '#b8801a',
   'color-danger': '#dc2626',
   'color-danger-text': '#991b1b',
+  shadow: '0 1px 2px rgba(18, 18, 18, 0.04), 0 4px 16px rgba(18, 18, 18, 0.04)',
 } as const;
 
 /** Tema escuro (`[data-theme="dark"]`), usado no `prefers-color-scheme: dark` dos clientes. */
@@ -35,6 +36,7 @@ export const dark = {
   'color-warn': '#eab308',
   'color-danger': '#f87171',
   'color-danger-text': '#fca5a5',
+  shadow: '0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.25)',
 } as const satisfies Record<keyof typeof light, string>;
 
 /** Tokens que não mudam com o tema (tipografia, espaço, raio, controle). */
@@ -43,7 +45,9 @@ export const fixed = {
   'font-mono': '"JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace',
   'text-caption': '12px',
   'text-small': '13px',
+  'leading-small': '18px',
   'text-body': '14px',
+  'leading-body': '20px',
   'text-title': '24px',
   'leading-title': '30px',
   'weight-bold': '700',

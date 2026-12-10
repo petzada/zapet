@@ -12,11 +12,11 @@
 import { escapeHtml } from './format.js';
 import { dark, fixed, light } from './tokens.js';
 
-/** Trecho de texto: comum, negrito, link ou sem quebra de linha (telefone). */
+/** Trecho de texto: comum, negrito, link (`strong`: em negrito) ou sem quebra de linha (telefone). */
 export type Inline =
   | string
   | { readonly b: string }
-  | { readonly a: string; readonly href: string }
+  | { readonly a: string; readonly href: string; readonly strong?: boolean }
   | { readonly nowrap: string };
 
 export type Block =
@@ -77,6 +77,7 @@ const board = {
   itemMono: '12px',
   totalSize: '16px',
   alertBar: '3px',
+  stepGap: '6px',
   mascot: 96,
   width: 600,
   narrowTitle: '21px',
@@ -159,7 +160,8 @@ function inlineHtml(parts: readonly Inline[], linkColor: string): string {
       if (typeof p === 'string') return escapeHtml(p);
       if ('b' in p) return `<b>${escapeHtml(p.b)}</b>`;
       if ('nowrap' in p) return `<span style="white-space:nowrap">${escapeHtml(p.nowrap)}</span>`;
-      return `<a href="${escapeHtml(p.href)}" style="color:${linkColor};text-decoration:underline" class="zp-link">${escapeHtml(p.a)}</a>`;
+      const weight = p.strong ? `font-weight:${f['weight-bold']};` : '';
+      return `<a href="${escapeHtml(p.href)}" style="color:${linkColor};${weight}text-decoration:underline" class="zp-link">${escapeHtml(p.a)}</a>`;
     })
     .join('');
 }
@@ -178,12 +180,14 @@ function button(block: Extract<Block, { type: 'button' }>): string {
   const bg = primary ? c['color-primary'] : c['color-fill-1'];
   const fg = primary ? c['color-on-primary'] : c['color-text'];
   const ring = primary ? '' : `border:1px solid ${c['color-border']};`;
+  // O contorno do secundário é por dentro no quadro (`inset`): a borda de 1 px sai do padding.
+  const padY = primary ? 14 : 13;
   const cls = primary ? 'zp-btn-pri' : 'zp-btn-sec';
   // Botão "à prova de bala": célula com fundo + link com padding. 14 + 20 + 14 = 48 px (control-lg).
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" class="zp-btn-wrap"><tr><td align="center" bgcolor="${bg}" class="${cls}" style="border-radius:${f['radius-full']};background:${bg};${ring}"><a href="${escapeHtml(block.href)}" class="${cls}-a" style="display:inline-block;padding:14px ${f['space-6']};${font};font-size:${f['text-body']};line-height:20px;font-weight:${f['weight-bold']};color:${fg};text-decoration:none;border-radius:${f['radius-full']};white-space:nowrap">${escapeHtml(block.label)}</a></td></tr></table>`;
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" class="zp-btn-wrap"><tr><td align="center" bgcolor="${bg}" class="${cls}" style="border-radius:${f['radius-full']};background:${bg};${ring}"><a href="${escapeHtml(block.href)}" class="${cls}-a" style="display:inline-block;padding:${padY}px ${f['space-6']};${font};font-size:${f['text-body']};line-height:${f['leading-body']};font-weight:${f['weight-bold']};color:${fg};text-decoration:none;border-radius:${f['radius-full']};white-space:nowrap">${escapeHtml(block.label)}</a></td></tr></table>`;
 }
 
-function blockHtml(block: Block): string {
+function blockHtml(block: Block, previous: Block['type'] | null): string {
   switch (block.type) {
     case 'step': {
       const color = block.tone === 'danger' ? c['color-danger-text'] : c['color-text-muted'];
@@ -197,7 +201,8 @@ function blockHtml(block: Block): string {
     case 'title':
       return row(
         `<h1 class="zp-text zp-h1" style="margin:0;${font};font-size:${f['text-title']};line-height:${f['leading-title']};font-weight:${f['weight-heavy']};letter-spacing:${f['tracking-tight']};color:${c['color-text']}">${escapeHtml(block.text)}</h1>`,
-        f['space-2'],
+        // A faixa cola no título (8 px); sem faixa, o respiro é o do molde (16 px).
+        previous === 'step' ? f['space-2'] : f['space-4'],
       );
     case 'paragraph': {
       const color = block.muted ? c['color-text-muted'] : c['color-text'];
@@ -219,7 +224,7 @@ function blockHtml(block: Block): string {
         .map(([label, value], i) => {
           const border = i === last ? '' : `border-bottom:1px solid ${c['color-divider']};`;
           const size = block.total && i === last ? board.totalSize : f['text-small'];
-          return `<tr><td class="zp-muted zp-div" style="${border}padding:${f['space-2']} ${f['space-4']} ${f['space-2']} 0;${font};font-size:${f['text-small']};line-height:18px;color:${c['color-text-muted']};white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td><td class="zp-text zp-div" align="right" style="${border}padding:${f['space-2']} 0;${font};font-size:${size};line-height:18px;font-weight:${f['weight-bold']};color:${c['color-text']};text-align:right;word-break:break-word">${escapeHtml(value)}</td></tr>`;
+          return `<tr><td class="zp-muted zp-div" style="${border}padding:${f['space-2']} ${f['space-4']} ${f['space-2']} 0;${font};font-size:${f['text-small']};line-height:${f['leading-small']};color:${c['color-text-muted']};white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td><td class="zp-text zp-div" align="right" style="${border}padding:${f['space-2']} 0;${font};font-size:${size};line-height:${f['leading-small']};font-weight:${f['weight-bold']};color:${c['color-text']};text-align:right;vertical-align:top;word-break:break-word;font-variant-numeric:tabular-nums">${escapeHtml(value)}</td></tr>`;
         })
         .join('');
       return row(
@@ -229,8 +234,8 @@ function blockHtml(block: Block): string {
     case 'steps': {
       const items = block.items
         .map(
-          (item) =>
-            `<li style="margin:0 0 6px;${font};font-size:${board.body};line-height:22px;color:${c['color-text']}" class="zp-text">${escapeHtml(item)}</li>`,
+          (item, i) =>
+            `<li style="margin:0 0 ${i === block.items.length - 1 ? '0' : board.stepGap};${font};font-size:${board.body};line-height:22px;color:${c['color-text']}" class="zp-text">${escapeHtml(item)}</li>`,
         )
         .join('');
       return row(`<ol style="margin:0;padding-left:${f['space-5']}">${items}</ol>`);
@@ -240,7 +245,7 @@ function blockHtml(block: Block): string {
       const rows = block.rows
         .map((r, i) => {
           const border = i === last ? '' : `border-bottom:1px solid ${c['color-divider']};`;
-          return `<tr><td class="zp-text zp-div" style="${border}padding:${f['space-2']} ${f['space-3']} ${f['space-2']} 0;${font};font-size:${f['text-small']};line-height:18px;font-weight:${f['weight-bold']};color:${c['color-text']}">${escapeHtml(r.title)}</td><td class="zp-muted zp-div" align="right" style="${border}padding:${f['space-2']} 0;${mono};font-size:${board.itemMono};line-height:18px;color:${c['color-text-muted']};white-space:nowrap;text-align:right">${escapeHtml(r.detail)}</td></tr>`;
+          return `<tr><td class="zp-text zp-div" style="${border}padding:${f['space-2']} ${f['space-3']} ${f['space-2']} 0;${font};font-size:${f['text-small']};line-height:${f['leading-small']};font-weight:${f['weight-bold']};color:${c['color-text']};vertical-align:top">${escapeHtml(r.title)}</td><td class="zp-muted zp-div" align="right" style="${border}padding:${f['space-2']} 0;${mono};font-size:${board.itemMono};line-height:${f['leading-small']};color:${c['color-text-muted']};white-space:nowrap;text-align:right;vertical-align:top">${escapeHtml(r.detail)}</td></tr>`;
         })
         .join('');
       return row(
@@ -256,13 +261,12 @@ function blockHtml(block: Block): string {
     case 'footer': {
       const lines = block.lines
         .map(
-          (line) =>
-            `<div style="margin-top:${f['space-1']}">${inlineHtml(line, c['color-text-muted'])}</div>`,
+          (line, i) =>
+            `<div${i === 0 ? '' : ` style="margin-top:${f['space-1']}"`}>${inlineHtml(line, c['color-text-muted'])}</div>`,
         )
         .join('');
       return row(
-        `<div class="zp-muted zp-div" style="border-top:1px solid ${c['color-divider']};padding-top:${f['space-3']};${font};font-size:${board.footer};line-height:${board.footerLeading};color:${c['color-text-muted']}">${lines}</div>`,
-        f['space-2'],
+        `<div class="zp-muted zp-div" style="border-top:1px solid ${c['color-divider']};padding-top:${f['space-4']};${font};font-size:${board.footer};line-height:${board.footerLeading};color:${c['color-text-muted']}">${lines}</div>`,
       );
     }
   }
@@ -272,7 +276,7 @@ function darkCss(): string {
   const d = dark;
   return `@media (prefers-color-scheme: dark){
 .zp-bg{background:${d['color-bg']}!important}
-.zp-card{background:${d['color-surface']}!important}
+.zp-card{background:${d['color-surface']}!important;box-shadow:${d.shadow}!important}
 .zp-text{color:${d['color-text']}!important}
 .zp-muted,.zp-muted a{color:${d['color-text-muted']}!important}
 .zp-danger-text{color:${d['color-danger-text']}!important}
@@ -303,7 +307,8 @@ export function renderHtml(content: EmailContent, options: { mascotUrl?: string 
           `<img src="${escapeHtml(options.mascotUrl)}" width="${board.mascot}" height="${board.mascot}" alt="${escapeHtml(mascotBlock.alt)}" style="display:block;width:${board.mascot}px;height:auto;border:0;${font};font-size:${f['text-caption']};color:${c['color-text-muted']}">`,
         )
       : '';
-  const body = content.blocks.map(blockHtml).join('');
+  const shown = content.blocks.filter((b) => b.type !== 'mascot');
+  const body = shown.map((b, i) => blockHtml(b, shown[i - 1]?.type ?? null)).join('');
   const preheader = `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(content.preheader)}${'&#847;&zwnj;&nbsp;'.repeat(30)}</div>`;
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -324,7 +329,7 @@ ${narrowCss()}
 <body class="zp-bg" style="margin:0;padding:0;background:${c['color-bg']}">
 ${preheader}
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="${c['color-bg']}" class="zp-bg" style="background:${c['color-bg']}"><tr><td align="center" class="zp-outer" style="padding:${f['space-6']} ${f['space-3']}">
-<table role="presentation" width="${board.width}" border="0" cellpadding="0" cellspacing="0" bgcolor="${c['color-surface']}" class="zp-card" style="width:100%;max-width:${board.width}px;background:${c['color-surface']};border-radius:${f['radius-lg']}"><tr><td class="zp-pad" style="padding:${f['space-8']} ${f['space-8']} ${f['space-6']}">
+<table role="presentation" width="${board.width}" border="0" cellpadding="0" cellspacing="0" bgcolor="${c['color-surface']}" class="zp-card" style="width:100%;max-width:${board.width}px;background:${c['color-surface']};border-radius:${f['radius-lg']};box-shadow:${c.shadow}"><tr><td class="zp-pad" style="padding:${f['space-8']} ${f['space-8']} ${f['space-6']}">
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
 <tr><td class="zp-text" style="${font};font-size:${board.wordmark};line-height:24px;font-weight:${f['weight-heavy']};letter-spacing:${f['tracking-tight']};color:${c['color-text']}">zapet</td></tr>
 ${mascot}${body}

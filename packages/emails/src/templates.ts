@@ -189,7 +189,7 @@ export function trialReminder(data: TrialReminderData, config: EmailConfig): Ema
       ['Valor', `${amount} por mês`],
     ],
   };
-  const cancel: Inline = { a: 'Cancelar em 1 clique', href: data.cancelUrl };
+  const cancel: Inline = { a: 'Cancelar em 1 clique', href: data.cancelUrl, strong: true };
   const subscription: Block = {
     type: 'button',
     label: 'Ver minha assinatura',
@@ -493,7 +493,6 @@ export function numbersDisconnected(
         ],
       },
       { type: 'button', label: `Pagar ${amount}`, href: data.payUrl },
-      { type: 'fallback', href: data.payUrl },
       paymentFooter,
     ],
   };
@@ -539,7 +538,6 @@ export function dataDeletion(data: DataDeletionData, _config: EmailConfig): Emai
         variant: 'secondary',
       },
       { type: 'button', label: `Pagar ${amount}`, href: data.payUrl },
-      { type: 'fallback', href: data.payUrl },
       paymentFooter,
     ],
   };
