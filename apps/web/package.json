@@ -3,10 +3,29 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Site e documentação (React Router v7 com prerender + Fumadocs).",
+  "description": "Site e documentação (React Router com prerender + Fumadocs).",
   "scripts": {
-    "build": "tsc --noEmit",
-    "typecheck": "tsc --noEmit",
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "preview": "vite preview --outDir dist/client",
+    "typecheck": "react-router typegen && tsc --noEmit",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@react-router/node": "^8.5.3",
+    "@zapet/pricing": "workspace:*",
+    "@zapet/ui": "workspace:*",
+    "isbot": "^5.2.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3"
+  },
+  "devDependencies": {
+    "@react-router/dev": "^8.5.3",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1",
+    "vite": "^8.4.2"
   }
 }
