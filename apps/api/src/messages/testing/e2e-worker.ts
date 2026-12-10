@@ -3,6 +3,8 @@
 // (storage SQLite). Nunca é publicado: o `main` do wrangler.jsonc é o `src/index.ts`.
 import { IdempotencyClient } from '../idempotency-store.js';
 
+// O wrangler.jsonc declara também o sandbox e o rate limit (F2-09): as classes saem daqui.
+export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
 export { IdempotencyStore } from '../idempotency-object.js';
 

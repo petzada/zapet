@@ -16,6 +16,8 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { RateLimitClient, type RateLimitNamespace } from '../ratelimit/client.js';
+import { handleRateLimitRequest, RateLimitState } from '../ratelimit/durable-object.js';
 import { schema } from '../test/openapi.js';
 import { instancesRoutes } from './routes.js';
 import { DEFAULT_TEST_INSTANCE_NAME, MAX_TEST_INSTANCES_PER_PROJECT } from './store.js';
@@ -24,6 +26,26 @@ const BASE = 'http://localhost:8787';
 const INSTANCES = '/v1/instances';
 /** Montagem extra, só no teste, com um sandbox que falha sob comando. */
 const FLAKY = '/v1/_flaky/instances';
+/** Montagem extra, só no teste, com o rate limit de leitura num DO falso de relógio parado. */
+const LIMITED = '/v1/_limited/instances';
+
+/** Namespace falso do `RateLimiter`: o relógio não anda, então o balde não reabastece. */
+function frozenRateLimit(): RateLimitNamespace {
+  const states = new Map<string, RateLimitState>();
+  return {
+    idFromName: (name) => name,
+    get: (id: never) => {
+      const name = id as unknown as string;
+      let state = states.get(name);
+      if (!state) {
+        state = new RateLimitState(() => 0);
+        states.set(name, state);
+      }
+      const current = state;
+      return { fetch: (request: Request) => handleRateLimitRequest(current, request) };
+    },
+  };
+}
 
 interface InstanceBody {
   id: string;
@@ -74,6 +96,10 @@ describe('instâncias da API pública (F2-05)', () => {
     auth: { mailer, fetch: fakeSiteverify() },
   });
   app.route(FLAKY, instancesRoutes({ sandbox: () => flaky }));
+  app.route(
+    LIMITED,
+    instancesRoutes({ rateLimit: { client: new RateLimitClient(frozenRateLimit()) } }),
+  );
 
   let ip = 0;
   const request = (path: string, init?: RequestInit) => {
@@ -553,6 +579,41 @@ describe('instâncias da API pública (F2-05)', () => {
 
       expect((await expectInstance(await api(anaTest, 'GET', path), 200)).name).toBe('Só da Ana');
       await api(anaTest, 'DELETE', path);
+    });
+  });
+
+  describe('rate limit de leitura (F2-09, D-49): 50 req/s por key', () => {
+    // 50 leituras no PGlite: mais que os 5 s padrão.
+    it('a 51ª leitura da key é 429; headers RateLimit-* em toda leitura; escrita não gasta', {
+      timeout: 60_000,
+    }, async () => {
+      const { key } = await freshProject('Leitura limitada');
+      const inst = await newInstance(key, 'Lida');
+
+      // Escrita não gasta ficha de leitura e não leva os headers de leitura.
+      const renamed = await api(key, 'PATCH', `${LIMITED}/${inst.id}`, { name: 'Lida 2' });
+      expect(renamed.status).toBe(200);
+      expect(renamed.headers.get('RateLimit-Limit')).toBeNull();
+
+      for (let i = 1; i <= 50; i += 1) {
+        // Erro depois da key também leva os headers (e gasta a ficha).
+        const path =
+          i === 1
+            ? `${LIMITED}/${toPublicId('inst', '00000000-0000-4000-8000-000000000000')}`
+            : LIMITED;
+        const response = await api(key, 'GET', path);
+        expect(response.status).toBe(i === 1 ? 404 : 200);
+        expect(response.headers.get('RateLimit-Limit')).toBe('50');
+        expect(response.headers.get('RateLimit-Remaining')).toBe(String(50 - i));
+        await response.arrayBuffer();
+      }
+
+      const limited = await expectProblem(await api(key, 'GET', LIMITED), 429, 'rate_limited');
+      expect(limited.retry_after).toBeGreaterThanOrEqual(1);
+
+      // O balde é da key: outra key da mesma conta lê normalmente.
+      const other = await freshProject('Outra key');
+      expect((await api(other.key, 'GET', LIMITED)).status).toBe(200);
     });
   });
 });

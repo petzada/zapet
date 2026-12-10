@@ -80,15 +80,18 @@
   ],
   // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
   // Idempotência do envio (F2-08, D-47): um DO por tenant, com storage SQLite.
+  // Rate limit (F2-09, D-49): um DO por balde (envio por instância, leitura por key), só memória.
   "durable_objects": {
     "bindings": [
       { "name": "SANDBOX", "class_name": "SandboxInstance" },
-      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" }
+      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" },
+      { "name": "RATE_LIMIT", "class_name": "RateLimiter" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] },
-    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] }
+    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] },
+    { "tag": "v3", "new_sqlite_classes": ["RateLimiter"] }
   ],
   // Filas (D-55). Um Worker tem um só handler `queue`: o index.ts despacha por `batch.queue`.
   //

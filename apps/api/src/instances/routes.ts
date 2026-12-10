@@ -17,6 +17,9 @@
 //   (D-34) é desconectar e conectar o outro na mesma instância, sem custo.
 // No sandbox, as mesmas rotas respondem na hora (sem QR; `connect` reconecta).
 //
+// Leituras (`GET`) passam pelo rate limit de leitura (F2-09, D-49): 50 req/s por key, com os
+// headers `RateLimit-*` em toda resposta depois da key. As escritas não gastam esse balde.
+//
 // Id de outro projeto ou de outra conta: `404 not_found`. Id de outro modo: `409
 // instance_mode_mismatch` (D-93.5). Erros em problem+json pelo `onError` do app (D-21).
 import type { ProviderAlert } from '@zapet/provider';
@@ -25,6 +28,7 @@ import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { trackFunnel } from '../metrics/track.js';
+import { type RateLimitOptions, readRateLimit } from '../ratelimit/http.js';
 import {
   type LiveEnv,
   type LiveProviderFactory,
@@ -55,6 +59,8 @@ export interface InstancesRoutesOptions extends ApiKeyAuthOptions {
   readonly live?: LiveProviderFactory;
   /** Alerta crítico do fornecedor (conta suspensa, credencial recusada). Só metadados. */
   readonly onProviderAlert?: (alert: ProviderAlert) => void;
+  /** Rate limit de leitura (D-49). Padrão: o binding `RATE_LIMIT`; sem ele, não limita. */
+  readonly rateLimit?: RateLimitOptions;
 }
 
 export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiKeyEnv> {
@@ -75,6 +81,8 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
   };
 
   app.use(apiKeyAuth(options));
+  const readLimit = readRateLimit(options.rateLimit);
+  app.use((c, next) => (c.req.method === 'GET' ? readLimit(c, next) : next()));
 
   app.get('/', async (c) => {
     const page = await listInstances(c.get('db'), c.get('apiKey'), {
