@@ -125,13 +125,22 @@ interface SandboxMeta {
 const META_KEY = 'meta';
 const EVENT_PREFIX = 'evt:';
 
+/** Avisado de cada evento gravado (o inspetor ao vivo da F2-12). Não pode lançar. */
+export type SandboxEventListener = (tenantId: string, event: WebhookEvent) => void;
+
 export class SandboxEngine {
   readonly #storage: SandboxStorage;
   readonly #now: () => number;
+  readonly #onEvent: SandboxEventListener | undefined;
 
-  constructor(storage: SandboxStorage, now: () => number = Date.now) {
+  constructor(
+    storage: SandboxStorage,
+    now: () => number = Date.now,
+    onEvent?: SandboxEventListener,
+  ) {
     this.#storage = storage;
     this.#now = now;
+    this.#onEvent = onEvent;
   }
 
   /** Conecta na hora (D-26). Idempotente; reconecta depois de `disconnect`. */
@@ -399,6 +408,7 @@ export class SandboxEngine {
     if (meta.seq > MAX_STORED_EVENTS) {
       await this.#storage.delete([eventKey(meta.seq - MAX_STORED_EVENTS)]);
     }
+    this.#onEvent?.(meta.tenantId, event);
     return event;
   }
 

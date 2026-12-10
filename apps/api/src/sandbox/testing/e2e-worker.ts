@@ -5,8 +5,9 @@ import { ApiError, problemFromApiError, problemResponse } from '../../errors.js'
 import { SandboxClient } from '../client.js';
 import type { SandboxTarget } from '../engine.js';
 
-// O wrangler.jsonc declara também os DOs de idempotência (F2-08) e de rate limit (F2-09): as
-// classes têm de sair daqui.
+// O wrangler.jsonc declara também os DOs de idempotência (F2-08), de rate limit (F2-09) e do
+// inspetor ao vivo (F2-12): as classes têm de sair daqui.
+export { LiveInspector } from '../../live/durable-object.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../durable-object.js';

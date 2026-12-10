@@ -1,0 +1,117 @@
+// Durable Object do inspetor ao vivo (F2-12, D-27): um por projeto de um tenant
+// (`liveObjectName`). Guarda as conexões WebSocket do painel pela Hibernation API: sem evento,
+// o DO dorme e não cobra duração; o `ping` do painel é respondido pelo runtime sem acordá-lo.
+//
+// Protocolo interno (o DO só é alcançado pelo binding `LIVE_INSPECTOR`):
+// - `GET /connect` com `Upgrade: websocket` e `X-Zapet-Project` (id público): aceita a conexão.
+//   Quem chama já conferiu a sessão do painel e que o projeto é do tenant (`routes.ts`).
+// - `POST /publish` com o evento (envelope público) no corpo: repassa para todas as conexões.
+//
+// Não guarda nada no storage e não escreve log: o evento passa direto para o painel (D-40).
+// Classe sem herdar de `DurableObject`, como o `SandboxInstance`: o módulo carrega no Node.
+import type { WebhookEvent } from '@zapet/contracts';
+import {
+  LIVE_CLOSE_EXPIRED,
+  LIVE_CLOSE_REPLACED,
+  LIVE_PING,
+  LIVE_PONG,
+  LIVE_PROJECT_HEADER,
+  type LiveMessage,
+  MAX_LIVE_SOCKET_AGE_MS,
+  MAX_LIVE_SOCKETS,
+} from './protocol.js';
+
+interface Attachment {
+  readonly openedAt: number;
+}
+
+export class LiveInspector {
+  readonly #ctx: DurableObjectState;
+
+  constructor(ctx: DurableObjectState, _env: unknown) {
+    this.#ctx = ctx;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LIVE_PING, LIVE_PONG));
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === '/connect' && request.method === 'GET') return this.#connect(request);
+    if (path === '/publish' && request.method === 'POST') return this.#publish(request);
+    return new Response(null, { status: 404 });
+  }
+
+  webSocketMessage(): void {
+    // O painel não manda nada além do `ping` (respondido pelo runtime).
+  }
+
+  webSocketClose(ws: WebSocket, code: number): void {
+    // 1005/1006 não podem ser enviados de volta: fecha com o normal.
+    safeClose(ws, code === 1005 || code === 1006 ? 1000 : code, '');
+  }
+
+  webSocketError(ws: WebSocket): void {
+    safeClose(ws, 1011, '');
+  }
+
+  #connect(request: Request): Response {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response(null, { status: 426 });
+    }
+    const projectId = request.headers.get(LIVE_PROJECT_HEADER) ?? '';
+
+    // Limite de conexões: a mais antiga cede o lugar.
+    const open = this.#ctx.getWebSockets();
+    if (open.length >= MAX_LIVE_SOCKETS) {
+      const oldest = [...open].sort((a, b) => openedAt(a) - openedAt(b));
+      for (const ws of oldest.slice(0, open.length - MAX_LIVE_SOCKETS + 1)) {
+        safeClose(ws, LIVE_CLOSE_REPLACED, 'Conexão substituída por uma mais nova.');
+      }
+    }
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.#ctx.acceptWebSocket(server);
+    server.serializeAttachment({ openedAt: Date.now() } satisfies Attachment);
+    server.send(JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async #publish(request: Request): Promise<Response> {
+    let event: WebhookEvent;
+    try {
+      event = (await request.json()) as WebhookEvent;
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    const message = JSON.stringify({ type: 'event', event } satisfies LiveMessage);
+    const now = Date.now();
+    let listeners = 0;
+    for (const ws of this.#ctx.getWebSockets()) {
+      if (now - openedAt(ws) > MAX_LIVE_SOCKET_AGE_MS) {
+        safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
+        continue;
+      }
+      try {
+        ws.send(message);
+        listeners += 1;
+      } catch {
+        // Conexão já fechando: o runtime a descarta.
+      }
+    }
+    return Response.json({ listeners });
+  }
+}
+
+function openedAt(ws: WebSocket): number {
+  const attachment = ws.deserializeAttachment() as Attachment | null;
+  return attachment?.openedAt ?? 0;
+}
+
+function safeClose(ws: WebSocket, code: number, reason: string): void {
+  try {
+    ws.close(code, reason);
+  } catch {
+    // Já fechada.
+  }
+}

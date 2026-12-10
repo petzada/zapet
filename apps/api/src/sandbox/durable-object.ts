@@ -4,14 +4,19 @@
 //
 // Classe sem herdar de `DurableObject` (API por `fetch`): assim o módulo carrega também no Node,
 // onde `cloudflare:workers` não existe, e os testes cobrem o mesmo código.
+import type { LiveNamespace } from '../live/protocol.js';
+import { publishLiveEvent } from '../live/publish.js';
 import { SandboxEngine, type SandboxStorage } from './engine.js';
 import { handleSandboxRequest } from './protocol.js';
 
 export class SandboxInstance {
   readonly #engine: SandboxEngine;
 
-  constructor(ctx: DurableObjectState, _env: unknown) {
-    this.#engine = new SandboxEngine(storageOf(ctx.storage));
+  constructor(ctx: DurableObjectState, env: { readonly LIVE_INSPECTOR?: LiveNamespace }) {
+    // Cada evento gravado vai também para o inspetor ao vivo do projeto (F2-12).
+    this.#engine = new SandboxEngine(storageOf(ctx.storage), Date.now, (tenantId, event) =>
+      ctx.waitUntil(publishLiveEvent(env?.LIVE_INSPECTOR, tenantId, event)),
+    );
   }
 
   fetch(request: Request): Promise<Response> {
