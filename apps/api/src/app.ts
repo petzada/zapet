@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { blockBrowserRequests } from './middleware/browser-block.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
@@ -50,6 +51,9 @@ export function createApp(
     deps.reporter.bindRequest(requestId);
     await next();
   });
+
+  // API pública fechada para o navegador (D-79): 403 antes de qualquer rota `/v1`.
+  app.use('/v1/*', blockBrowserRequests());
 
   // Login do painel, fora da API pública. Sem secrets configurados, responde 404.
   app.route(
