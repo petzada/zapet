@@ -1,0 +1,508 @@
+# Fonte de verdade do contrato público da API do Zapet (PLANO.md §1.2, regra 1).
+# Rotas, eventos e erros nascem aqui antes de qualquer implementação.
+# Depois de editar: `pnpm --filter @zapet/contracts generate` (tipos) e `lint:openapi`.
+openapi: 3.1.0
+info:
+  title: Zapet API
+  version: 1.0.0
+  summary: API de WhatsApp para quem constrói com IA.
+  description: |
+    Contrato público da API v1 do Zapet.
+
+    - **Versão no path** (`/v1`). Dentro da v1 só entram adições: ignore campos,
+      eventos e valores de enum que você não conhece (D-48).
+    - **Autenticação:** `Authorization: Bearer zp_live_...` ou `zp_test_...` (D-18).
+      A key nunca vai para o navegador (D-79).
+    - **Erros:** sempre `application/problem+json` (RFC 9457) com `code` de um
+      catálogo fechado (D-21, D-93.3).
+    - **Listas:** paginação por cursor com `starting_after`, `ending_before` e
+      `since`, em ordem decrescente (D-50, D-93.14).
+    - **Webhooks:** envelope único, entrega at-least-once, sem ordem garantida;
+      deduplique pelo `id` do evento (D-24, D-93.6).
+  contact:
+    name: Zapet
+    url: https://docs.zapet.com.br
+  license:
+    name: Proprietária
+    identifier: LicenseRef-Zapet-Proprietary
+
+servers:
+  - url: https://api.zapet.com.br
+    description: Produção (as keys `zp_test_` usam o sandbox simulado, D-26).
+
+security:
+  - apiKey: []
+
+tags:
+  - name: Sistema
+    description: Saúde e metadados da API.
+
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      tags: [Sistema]
+      summary: Saúde da API
+      description: Responde `200` quando a API está no ar. Não exige key.
+      security: []
+      responses:
+        "200":
+          description: API no ar.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              examples:
+                ok:
+                  $ref: "#/components/examples/HealthOk"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+webhooks:
+  event:
+    post:
+      operationId: receiveWebhookEvent
+      tags: [Sistema]
+      summary: Evento enviado ao seu endpoint
+      description: |
+        Todo evento chega neste envelope, com o conteúdo específico em `data`.
+        Garantia: **at-least-once, sem ordem**. Deduplique pelo `id`.
+        Verifique a assinatura `Zapet-Signature` antes de confiar no corpo (D-24).
+        Responda `2xx` em até 8 s (D-93.17); qualquer outra resposta gera nova tentativa.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ZapetSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEvent"
+            examples:
+              messageReceived:
+                $ref: "#/components/examples/WebhookMessageReceived"
+              instanceDisconnected:
+                $ref: "#/components/examples/WebhookInstanceDisconnected"
+              redelivered:
+                $ref: "#/components/examples/WebhookRedelivered"
+      responses:
+        "2XX":
+          description: Evento recebido. Qualquer outro status gera nova tentativa com backoff.
+
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: zp_live_... | zp_test_...
+      description: Key do projeto. `zp_live_` para produção, `zp_test_` para o sandbox.
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Quantos itens devolver, de 1 a 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    StartingAfter:
+      name: starting_after
+      in: query
+      required: false
+      description: |
+        Cursor para a próxima página: o `id` do último item recebido. A lista vem
+        em ordem decrescente, então traz itens mais antigos que o cursor.
+        Não combine com `ending_before`.
+      schema:
+        type: string
+        minLength: 1
+    EndingBefore:
+      name: ending_before
+      in: query
+      required: false
+      description: |
+        Cursor para a página anterior: o `id` do primeiro item recebido. Traz
+        itens mais novos que o cursor. Não combine com `starting_after`.
+      schema:
+        type: string
+        minLength: 1
+    Since:
+      name: since
+      in: query
+      required: false
+      description: |
+        Sincronização incremental: só itens criados a partir deste instante
+        (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado.
+      schema:
+        type: string
+        format: date-time
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Torna o POST seguro para repetir por 24 h: a mesma key devolve a mesma
+        resposta. A mesma key com corpo diferente gera `422 idempotency_key_reused` (D-47, D-93.4).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    ZapetSignature:
+      name: Zapet-Signature
+      in: header
+      required: true
+      description: "Assinatura HMAC-SHA256 do corpo, no formato `t=<unix>,v1=<hex>` (D-24)."
+      schema:
+        type: string
+        pattern: '^t=\d+,v1=[0-9a-f]{64}$'
+
+  headers:
+    RetryAfter:
+      description: Segundos até poder tentar de novo. Igual ao `retry_after` do corpo.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitLimit:
+      description: Limite de requisições da janela atual (D-49).
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitRemaining:
+      description: Requisições que ainda cabem na janela atual (D-49).
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitReset:
+      description: Segundos até a janela atual reiniciar (D-49).
+      schema:
+        type: integer
+        minimum: 0
+
+  responses:
+    Problem:
+      description: Erro em `application/problem+json` (RFC 9457).
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            invalidPhone:
+              $ref: "#/components/examples/ProblemInvalidPhone"
+            instanceDisconnected:
+              $ref: "#/components/examples/ProblemInstanceDisconnected"
+            rateLimited:
+              $ref: "#/components/examples/ProblemRateLimited"
+            providerUnavailable:
+              $ref: "#/components/examples/ProblemProviderUnavailable"
+
+  schemas:
+    ErrorCode:
+      title: ErrorCode
+      description: |
+        Catálogo fechado de `code` de erro (D-93.3). Todo erro da API usa um destes
+        valores; um `code` novo entra aqui antes de ser usado (PLANO.md §1.2, regra 4).
+        Cada um tem página em `https://docs.zapet.com.br/errors/<code>`.
+      type: string
+      enum:
+        - invalid_request
+        - validation_failed
+        - invalid_phone
+        - idempotency_key_reused
+        - invalid_api_key
+        - payment_required
+        - quota_exceeded
+        - account_suspended
+        - browser_requests_blocked
+        - not_found
+        - instance_disconnected
+        - instance_mode_mismatch
+        - rate_limited
+        - internal_error
+        - provider_unavailable
+
+    Problem:
+      title: Problem
+      description: |
+        Erro no formato RFC 9457 (`application/problem+json`) com os membros de
+        extensão do Zapet (D-21, D-93.3). `title`, `detail` e `hint` em português;
+        `code` em inglês (D-17). Não existe campo `message`: o texto vai em `detail`.
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail, instance, code, request_id]
+      properties:
+        type:
+          description: Página da documentação deste erro, escrita para humanos e IA.
+          type: string
+          format: uri
+          pattern: '^https://docs\.zapet\.com\.br/errors/[a-z_]+$'
+        title:
+          description: Resumo curto do erro, em português. Igual para todo erro com o mesmo `code`.
+          type: string
+          minLength: 1
+        status:
+          description: O mesmo status HTTP da resposta.
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: O que aconteceu nesta requisição, em português.
+          type: string
+          minLength: 1
+        instance:
+          description: Path da requisição que falhou.
+          type: string
+          format: uri-reference
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        hint:
+          description: Próximo passo concreto para resolver, em português.
+          type: string
+          minLength: 1
+        request_id:
+          description: Id da requisição, para buscar no suporte.
+          type: string
+          pattern: "^req_[A-Za-z0-9]+$"
+        retry_after:
+          description: Segundos até poder tentar de novo (429 e 503). Igual ao header `Retry-After`.
+          type: integer
+          minimum: 0
+
+    ListEnvelope:
+      title: ListEnvelope
+      description: |
+        Formato de toda lista paginada (D-50). Cada rota de lista estende este
+        schema com o tipo dos itens de `data`. Ordem decrescente por padrão
+        (D-93.14); o cursor da próxima página é o `id` do último item.
+      type: object
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items: {}
+        has_more:
+          description: "`true` se existem mais itens depois desta página."
+          type: boolean
+
+    WebhookEventType:
+      title: WebhookEventType
+      description: |
+        Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
+        v1: ignore os que você não conhece (D-48).
+      type: string
+      enum:
+        - message.received
+        - message.sent
+        - message.status
+        - message.failed
+        - message.edited
+        - message.deleted
+        - instance.connected
+        - instance.disconnected
+        - instance.phone_changed
+        - group.participants_changed
+
+    WebhookEventSource:
+      title: WebhookEventSource
+      description: De onde partiu a ação que gerou o evento.
+      type: string
+      enum: [api, phone, playground, mcp]
+
+    WebhookEvent:
+      title: WebhookEvent
+      description: |
+        Envelope único de todo evento de webhook (D-93.6). O conteúdo específico do
+        tipo fica em `data`. Entrega at-least-once, sem ordem: deduplique pelo `id`.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - created_at
+        - livemode
+        - project_id
+        - instance_id
+        - connected_phone
+        - api_version
+        - from_me
+        - source
+        - redelivered
+        - data
+      properties:
+        id:
+          description: Id único do evento. Use para deduplicar.
+          type: string
+          pattern: "^evt_[A-Za-z0-9]+$"
+        type:
+          $ref: "#/components/schemas/WebhookEventType"
+        created_at:
+          description: Quando o evento aconteceu (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+        livemode:
+          description: "`true` para produção (`zp_live_`), `false` para o sandbox (`zp_test_`)."
+          type: boolean
+        project_id:
+          description: Id do projeto dono da instância.
+          type: string
+          minLength: 1
+        instance_id:
+          description: Id imutável da instância (D-18).
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        connected_phone:
+          description: Número conectado na instância (E.164), ou `null` se nenhum estiver conectado.
+          type: [string, "null"]
+          pattern: '^\+[1-9]\d{7,14}$'
+        api_version:
+          description: Versão da API que montou o payload.
+          type: string
+          minLength: 1
+        from_me:
+          description: Se a mensagem saiu da própria instância. `null` em eventos que não são de mensagem.
+          type: [boolean, "null"]
+        source:
+          description: "Origem da ação. `null` quando não se aplica (ex.: eventos de conexão)."
+          oneOf:
+            - $ref: "#/components/schemas/WebhookEventSource"
+            - type: "null"
+        redelivered:
+          description: "`true` quando o evento é um reenvio de backlog pausado (D-93.9)."
+          type: boolean
+        data:
+          description: Conteúdo do evento; o formato depende de `type`.
+          type: object
+          additionalProperties: true
+
+    HealthResponse:
+      title: HealthResponse
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+
+  examples:
+    HealthOk:
+      summary: API no ar
+      value:
+        status: ok
+
+    ProblemInvalidPhone:
+      summary: Telefone em formato ambíguo (D-19)
+      value:
+        type: https://docs.zapet.com.br/errors/invalid_phone
+        title: Número inválido
+        status: 422
+        detail: '"9999-000" não parece um telefone.'
+        instance: /v1/instances/inst_7Kx2aP9/messages
+        code: invalid_phone
+        hint: "Use DDD + número, ex.: 11 99999-9999, ou +DDI para outros países."
+        request_id: req_9fA3xQ
+
+    ProblemInstanceDisconnected:
+      summary: Instância desconectada (D-21)
+      value:
+        type: https://docs.zapet.com.br/errors/instance_disconnected
+        title: Instância desconectada
+        status: 409
+        detail: O WhatsApp da instância inst_7Kx2 foi desconectado do celular.
+        instance: /v1/instances/inst_7Kx2/messages
+        code: instance_disconnected
+        hint: Reconecte pelo link de conexão ou chame POST /v1/instances/inst_7Kx2/connect
+        request_id: req_9fA3xQ
+
+    ProblemRateLimited:
+      summary: Muitas mensagens por segundo (D-49)
+      value:
+        type: https://docs.zapet.com.br/errors/rate_limited
+        title: Muitas requisições
+        status: 429
+        detail: A instância inst_7Kx2 passou de 10 mensagens por segundo.
+        instance: /v1/instances/inst_7Kx2/messages
+        code: rate_limited
+        hint: Espere 1 segundo e repita. O SDK faz isso sozinho.
+        request_id: req_4Lm8Tz
+        retry_after: 1
+
+    ProblemProviderUnavailable:
+      summary: Fornecedor fora (D-75)
+      value:
+        type: https://docs.zapet.com.br/errors/provider_unavailable
+        title: Instabilidade no fornecedor do WhatsApp
+        status: 503
+        detail: Instabilidade no fornecedor do WhatsApp, não é o seu código.
+        instance: /v1/instances/inst_7Kx2/messages
+        code: provider_unavailable
+        hint: O estado do envio é desconhecido. Repita com a mesma Idempotency-Key.
+        request_id: req_2Vb6Nc
+        retry_after: 30
+
+    WebhookMessageReceived:
+      summary: Mensagem recebida
+      value:
+        id: evt_2bN7xR
+        type: message.received
+        created_at: "2026-12-10T14:32:08Z"
+        livemode: true
+        project_id: proj_4Hn8Lw
+        instance_id: inst_Lc4n7R
+        connected_phone: "+5511999990000"
+        api_version: v1
+        from_me: false
+        source: phone
+        redelivered: false
+        data:
+          chat:
+            chat_id: chat_8Tq1
+            type: user
+            phone: "+5511988887777"
+            name: Contato de exemplo
+          message:
+            id: msg_Zr5y
+            text: Pode ser às 15h?
+
+    WebhookInstanceDisconnected:
+      summary: Instância desconectada (D-93.7)
+      value:
+        id: evt_7Qp3Kd
+        type: instance.disconnected
+        created_at: "2026-12-10T14:30:00Z"
+        livemode: true
+        project_id: proj_4Hn8Lw
+        instance_id: inst_Lc4n7R
+        connected_phone: null
+        api_version: v1
+        from_me: null
+        source: null
+        redelivered: false
+        data:
+          reason: logged_out
+
+    WebhookRedelivered:
+      summary: Reenvio de backlog pausado (D-93.9)
+      value:
+        id: evt_9Xw2Fh
+        type: message.status
+        created_at: "2026-12-09T09:14:00Z"
+        livemode: false
+        project_id: proj_4Hn8Lw
+        instance_id: inst_Qw81Zt
+        connected_phone: "+5511999990000"
+        api_version: v1
+        from_me: true
+        source: api
+        redelivered: true
+        data:
+          message_id: msg_9Qe2
+          status: delivered

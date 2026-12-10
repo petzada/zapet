@@ -1,0 +1,8 @@
+# Regras do lint da OpenAPI (`pnpm --filter @zapet/contracts lint:openapi` e o teste do pacote).
+extends:
+  - recommended-strict
+
+rules:
+  # Parâmetros, headers e schemas de paginação e rate limit são compartilhados e
+  # passam a ser usados conforme as rotas chegam nas próximas fatias.
+  no-unused-components: off
