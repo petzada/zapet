@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Cobrança.",
+  "description": "Cobrança: interface de gateway, fake e adapter do AbacatePay (D-106, D-127).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +16,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
   }
 }
