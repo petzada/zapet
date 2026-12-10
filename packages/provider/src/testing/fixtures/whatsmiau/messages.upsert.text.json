@@ -1,0 +1,21 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T14:32:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900001111@s.whatsapp.net",
+      "fromMe": false,
+      "id": "3EB0EXEMPLO0000000001"
+    },
+    "pushName": "Contato Exemplo",
+    "status": "received",
+    "message": {
+      "conversation": "Olá! Gostaria de saber o status do meu pedido."
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1743349920,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA",
+    "source": "android"
+  }
+}

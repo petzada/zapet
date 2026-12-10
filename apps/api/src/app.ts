@@ -7,12 +7,27 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { unconfiguredMailer } from './auth/mailer.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
+import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { instancesRoutes } from './instances/routes.js';
+import { keysRoutes } from './keys/routes.js';
+import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { messagesRoutes } from './messages/routes.js';
+import { blockBrowserRequests } from './middleware/browser-block.js';
+import { panelCors } from './middleware/panel-cors.js';
+import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
+import {
+  WAITLIST_ERROR_HEADER,
+  WaitlistError,
+  type WaitlistRoutesOptions,
+  waitlistRoutes,
+} from './waitlist/routes.js';
+import { type WebhooksRoutesOptions, webhooksRoutes } from './webhooks/routes.js';
 
 export interface AppVariables {
   requestId: string;
@@ -29,7 +44,16 @@ export interface AppDeps {
   readonly logger: Logger;
   /** Login do painel (F2-01). Sem provedor de e-mail, o link mágico recusa o envio. */
   readonly auth?: AuthDeps;
+  /** Início do painel (F2-15). Nos testes, sandbox e fila falsos. */
+  readonly inicio?: InicioRoutesOptions;
+  /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
+  readonly waitlist?: WaitlistRoutesOptions;
+  /** Webhooks (F2-11): nos testes, o `fetch` do receptor falso do teste e do reenvio. */
+  readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
 }
+
+/** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
+export const WAITLIST_PATH = '/v1/waitlist';
 
 export const DEBUG_ERROR_MESSAGE = 'Erro forçado para conferir o Sentry (F0-06).';
 
@@ -49,6 +73,14 @@ export function createApp(
     deps.reporter.bindRequest(requestId);
     await next();
   });
+
+  // API pública fechada para o navegador (D-79): 403 antes de qualquer rota `/v1`. A exceção é a
+  // lista de espera, que não usa key e só abre o CORS para as origens do site.
+  app.use('/v1/*', blockBrowserRequests({ except: [WAITLIST_PATH] }));
+  app.use(WAITLIST_PATH, siteCors({ exposeHeaders: [WAITLIST_ERROR_HEADER] }));
+  // Única exceção: o painel, de outra origem e com cookie, só nas origens de AUTH_TRUSTED_ORIGINS.
+  app.use('/auth/*', panelCors());
+  app.use('/dashboard/*', panelCors());
 
   // Login do painel, fora da API pública. Sem secrets configurados, responde 404.
   app.route(
@@ -72,6 +104,61 @@ export function createApp(
 
   // Projetos do painel (F2-02), pela sessão do painel. Sem login configurado, responde 404.
   app.route('/dashboard/projects', projectsRoutes());
+  // API keys do painel (F2-03): criar, listar com prefixo e revogar, pela sessão do painel.
+  app.route('/dashboard/keys', keysRoutes());
+  // Webhooks de saída do painel (F2-10): um endpoint por projeto e modo, segredo mostrado uma vez.
+  // Log de entregas, reenvio, evento de teste e backlog de pausados (F2-11).
+  app.route('/dashboard/webhooks', webhooksRoutes({ ...deps.webhooks, logger: deps.logger }));
+  // Inspetor ao vivo (F2-12): WebSocket com os eventos do projeto em tempo real.
+  app.route('/dashboard/live', liveRoutes());
+  // Início do painel (F2-15): checklist, instância e webhook de teste, simular mensagem recebida.
+  app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
+
+  // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
+  app.route(
+    '/v1/instances',
+    instancesRoutes({
+      onTouchError: (error) =>
+        deps.logger({
+          level: 'warn',
+          event: 'api_key_touch_failed',
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances',
+          status: 0,
+          error_name: error instanceof Error ? error.name : typeof error,
+        }),
+      // Produção (F3-04): conta do fornecedor suspensa ou credencial recusada (D-122.5).
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances',
+          status: 0,
+        }),
+    }),
+  );
+  // Envio (F2-07), depois das instâncias: reaproveita a key já resolvida por elas.
+  app.route(
+    '/v1/instances',
+    messagesRoutes({
+      onLateFailure: (failure) =>
+        deps.logger({
+          level: 'warn',
+          event: 'message_send_late_failure',
+          request_id: failure.requestId,
+          method: 'POST',
+          route: '/v1/instances/:id/messages',
+          status: 0,
+          // Só o `code` do catálogo: nunca telefone ou conteúdo (D-40).
+          error_name: `${failure.mode}:${failure.code}`,
+        }),
+    }),
+  );
+
+  app.route(WAITLIST_PATH, waitlistRoutes(deps.waitlist));
 
   app.get('/v1/health', (c) => {
     c.header('Cache-Control', 'no-store');
@@ -121,7 +208,9 @@ export function createApp(
         error_name: error instanceof Error ? error.name : typeof error,
       });
     }
-    return problemResponse(problem);
+    const response = problemResponse(problem);
+    if (error instanceof WaitlistError) response.headers.set(WAITLIST_ERROR_HEADER, error.reason);
+    return response;
   });
 
   return app;

@@ -15,6 +15,38 @@
 //   wrangler secret put AUTH_COOKIE_DOMAIN    (opcional: cookie dividido com o painel)
 //   wrangler secret put GOOGLE_CLIENT_ID      (opcional: com o de baixo, liga o Google)
 //   wrangler secret put GOOGLE_CLIENT_SECRET
+//
+// Lista de espera do site (F1-03), em POST /v1/waitlist. Usa o TURNSTILE_SECRET_KEY (o widget
+// precisa ter o domínio do site) e o banco; sem eles, responde 404:
+//   wrangler secret put SITE_ORIGINS          (origens do site, ex.: https://zapet.com.br)
+//
+// Instâncias de produção (F3-04), atrás da flag `instances.live`: só os tenants de
+// INTERNAL_TENANT_IDS chegam ao fornecedor (D-109). Sem os três obrigatórios, 503
+// provider_unavailable:
+//   wrangler secret put WHATSMIAU_API_KEY         (obrigatório: chave da conta mestre)
+//   wrangler secret put WHATSMIAU_INGRESS_URL     (obrigatório: URL https do apps/ingress)
+//   wrangler secret put WHATSMIAU_INGRESS_SECRET  (obrigatório: 32+ caracteres aleatórios)
+//   wrangler secret put WHATSMIAU_API_URL         (opcional: base da API do fornecedor)
+//
+// Webhooks de saída (F2-10), em /dashboard/webhooks e na fila abaixo. Sem ele, a rota responde
+// 404 e a fila devolve as mensagens:
+//   wrangler secret put WEBHOOK_SECRETS_KEY   (obrigatório: 32+ caracteres aleatórios; cifra os
+//                                              segredos dos endpoints no banco. Trocar invalida
+//                                              os segredos já gravados.)
+//
+// Aviso de número desconectado (F3-10), pelo Cron. Sem os três obrigatórios, as quedas ficam
+// pendentes e nenhum e-mail sai:
+//   wrangler secret put MILLIONSEND_API_KEY       (obrigatório: chave sending_access)
+//   wrangler secret put EMAIL_FROM                (obrigatório: remetente verificado)
+//   wrangler secret put EMAIL_APP_URL             (obrigatório: origem https do painel)
+//   wrangler secret put EMAIL_UNSUBSCRIBE_SECRET  (opcional: 32+ caracteres, link "Desligar avisos")
+//   wrangler secret put EMAIL_REPLY_TO            (opcional)
+//   wrangler secret put EMAIL_MASCOT_URL          (opcional)
+//   wrangler secret put MILLIONSEND_API_URL       (opcional)
+//
+// Eventos do fornecedor (F3-03): consome a fila que o apps/ingress grava. A DLQ é criada uma vez,
+// antes do primeiro deploy com o consumidor:
+//   wrangler queues create zapet-ingress-events-dlq
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -36,6 +68,73 @@
   // vale). O id não é segredo. No `wrangler dev`, a conexão local vem de
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "550c7cc9acbe43c2a930b8c33a8328bf" }],
+  // Lista de espera (F1-03): até 10 envios por minuto por IP antes do Turnstile; acima disso,
+  // 429. O `namespace_id` é só um número escolhido por nós, não é segredo. `period` tem de
+  // bater com WAITLIST_RETRY_AFTER_SECONDS (waitlist/routes.ts).
+  "ratelimits": [
+    {
+      "name": "WAITLIST_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
+  // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
+  // Idempotência do envio (F2-08, D-47): um DO por tenant, com storage SQLite.
+  // Rate limit (F2-09, D-49): um DO por balde (envio por instância, leitura por key), só memória.
+  // Inspetor ao vivo (F2-12, D-27): um DO por projeto, só com os WebSockets do painel.
+  "durable_objects": {
+    "bindings": [
+      { "name": "SANDBOX", "class_name": "SandboxInstance" },
+      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" },
+      { "name": "RATE_LIMIT", "class_name": "RateLimiter" },
+      { "name": "LIVE_INSPECTOR", "class_name": "LiveInspector" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] },
+    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] },
+    { "tag": "v3", "new_sqlite_classes": ["RateLimiter"] },
+    { "tag": "v4", "new_sqlite_classes": ["LiveInspector"] }
+  ],
+  // Filas (D-55). Um Worker tem um só handler `queue`: o index.ts despacha por `batch.queue`.
+  //
+  // Entrega dos webhooks (F2-10, D-24): o próprio Worker produz e consome. As novas tentativas
+  // (8 em ~21 h) são mensagens novas com `delaySeconds`, controladas pelo banco; o `max_retries`
+  // só cobre erro inesperado do consumidor. A fila precisa existir na conta:
+  //   wrangler queues create zapet-webhook-deliveries
+  //
+  // Eventos do fornecedor (F3-03): o `apps/ingress` grava cada webhook em `zapet-ingress-events`,
+  // e a API traduz para os eventos Zapet (src/events), que seguem para a fila de entrega acima.
+  // Uma entrega por vez dentro do lote; falha temporária volta para a fila, e o que esgota as
+  // tentativas vai para a DLQ `zapet-ingress-events-dlq`.
+  "queues": {
+    "producers": [{ "binding": "WEBHOOK_DELIVERIES", "queue": "zapet-webhook-deliveries" }],
+    "consumers": [
+      {
+        "queue": "zapet-webhook-deliveries",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1,
+        "max_retries": 10,
+        // Erro inesperado no meio de uma tentativa: só repete depois de a reserva vencer (60 s).
+        "retry_delay": 70
+      },
+      {
+        "queue": "zapet-ingress-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 10,
+        "dead_letter_queue": "zapet-ingress-events-dlq"
+      }
+    ]
+  },
+  // Cron Triggers, despachados por expressão em src/cron/index.ts:
+  // - "*/5 * * * *" = INSTANCE_HEALTH_CRON (F3-10): health check das instâncias de produção e
+  //   aviso de número desconectado.
+  // - "17 3 * * *" = WEBHOOK_MAINTENANCE_CRON (F2-11): partições mensais do log de entregas,
+  //   retenção de 30 dias e expiração do backlog de 72 h.
+  "triggers": { "crons": ["*/5 * * * *", "17 3 * * *"] },
+  // Corpos de webhook grandes (`ingress-payloads/`), gravados pelo ingress no mesmo bucket.
+  "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "zapet-media" }],
   "upload_source_maps": true,
   "send_metrics": false
 }

@@ -1,0 +1,158 @@
+// Envio da API pública (F2-07): `POST /v1/instances/:id/messages`, pela key do projeto (D-18).
+// Contrato em `@zapet/contracts/openapi.yaml` (`sendMessage`).
+//
+// Ordem: key → instância (outro projeto `404`, outro modo `409`) → conta suspensa (só
+// produção para, D-93.13) → corpo (D-22) → `to` (D-19) → idempotência e dedupe (D-47, D-93.4,
+// F2-08) → rate limit (D-49, F2-09) → envio híbrido (D-78). A idempotência vem antes do limite:
+// repetição ou duplicata devolve o guardado sem gastar ficha, e um `429` libera a guarda (não
+// fica guardado como resultado da key; o SDK repete com a mesma key).
+// Erros em problem+json pelo `onError` do app (D-21).
+import { type Context, Hono } from 'hono';
+import { executionContext } from '../dashboard/session.js';
+import { ApiError } from '../errors.js';
+import { fromPublicId } from '../ids.js';
+import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { trackFunnel } from '../metrics/track.js';
+import { limitSend } from '../ratelimit/http.js';
+import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
+import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../webhooks/queue.js';
+import { parseSendBody } from './content.js';
+import { DUPLICATE_OF_HEADER, openGuard } from './idempotency.js';
+import { type IdempotencyClient, idempotencyFromEnv } from './idempotency-store.js';
+import { normalizeRecipient } from './recipient.js';
+import { findChat, type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
+import { findInstanceForSend } from './store.js';
+
+export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
+  /** Sandbox das instâncias de teste. Padrão: o binding `SANDBOX` do Worker. */
+  readonly sandbox?: SandboxClient;
+  /** Envio de produção. Padrão: nenhum (`503 provider_unavailable` até a F3 ligar). */
+  readonly live?: LiveSender;
+  /** Espera do envio antes do `202` (D-78). Padrão: `SEND_WAIT_MS`. */
+  readonly waitMs?: number;
+  /**
+   * Fila dos webhooks (F2-10): depois de um envio de teste, pede a releitura do sandbox para o
+   * `message.sent` (e o `delivered`/`read` simulados) virar entrega. Padrão: a fila do Worker,
+   * se `WEBHOOK_SECRETS_KEY` estiver gravado; `null` desliga.
+   */
+  readonly webhookQueue?: WebhookQueue | null;
+  /** Guarda da `Idempotency-Key` e do dedupe. Padrão: o binding `IDEMPOTENCY` do Worker. */
+  readonly idempotency?: IdempotencyClient;
+  /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
+  readonly onLateFailure?: (failure: LateFailure) => void;
+}
+
+export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKeyEnv> {
+  const app = new Hono<ApiKeyEnv>();
+  const auth = apiKeyAuth(options);
+
+  // Montada sob `/v1/instances`, a key já pode ter sido resolvida pelo middleware das
+  // instâncias: não abre um segundo banco para a mesma requisição.
+  app.use('/:id/messages', async (c, next) => {
+    if (c.get('apiKey') && c.get('db')) return next();
+    return auth(c, next);
+  });
+
+  app.post('/:id/messages', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await findInstanceForSend(c.get('db'), key, instanceIdParam(c));
+    if (instance.mode === 'live' && key.tenantStatus === 'suspended') {
+      throw new ApiError('account_suspended', {
+        detail: 'A conta está suspensa: o envio por instâncias de produção está parado.',
+        hint: 'Regularize o pagamento no painel, em Cobrança. Keys de teste continuam funcionando.',
+      });
+    }
+    const body = await readJson(c.req.raw);
+    const parsed = parseSendBody(body);
+    const to = normalizeRecipient(parsed.to);
+    const sandbox = options.sandbox ?? sandboxFromEnv(c.env);
+    const live = options.live ?? null;
+    const guard = await openGuard(
+      {
+        store: options.idempotency ?? idempotencyFromEnv(c.env),
+        findChat: (chatId) => findChat({ sandbox, live }, { auth: key, instance, chatId }),
+      },
+      {
+        tenantId: key.tenantId,
+        instanceId: instance.id,
+        idempotencyKey: c.req.header('Idempotency-Key'),
+        dedupeHeader: c.req.header('Zapet-Dedupe'),
+        body,
+        to,
+        content: { type: parsed.type, content: parsed.content },
+      },
+    );
+    c.header('Cache-Control', 'no-store');
+    if (guard.replay) {
+      if (guard.replay.duplicateOf !== null) {
+        c.header(DUPLICATE_OF_HEADER, guard.replay.duplicateOf);
+      }
+      return c.json(guard.replay.body, guard.replay.status);
+    }
+    const ctx = executionContext(c);
+    // Posto pelo app antes de qualquer rota; fora dele (teste da rota solta), `none`.
+    const requestId = (c.var as { requestId?: string }).requestId ?? 'none';
+    // Rate limit (F2-09, D-49): 10 msg/s por instância, logo antes do sandbox ou do fornecedor.
+    const limited = await limitSend(c, instance.id);
+    if (limited) {
+      await guard.release();
+      return limited;
+    }
+
+    let sent: Awaited<ReturnType<typeof sendMessage>>;
+    try {
+      sent = await sendMessage(
+        {
+          sandbox,
+          live,
+          waitMs: options.waitMs ?? SEND_WAIT_MS,
+          waitUntil: (promise) => ctx?.waitUntil(promise),
+          onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
+        },
+        { auth: key, instance, type: parsed.type, to, content: parsed.content },
+      );
+    } catch (error) {
+      await guard.release();
+      throw error;
+    }
+    await guard.complete(sent);
+    if (instance.mode === 'test') {
+      const queue =
+        options.webhookQueue === undefined ? webhookQueueFromEnv(c.env) : options.webhookQueue;
+      if (queue) {
+        // Melhor esforço: o envio já aconteceu; falha da fila não muda a resposta.
+        const pump = requestSandboxPump(queue, key.tenantId, instance.id).catch(() => undefined);
+        if (ctx) ctx.waitUntil(pump);
+        else await pump;
+      }
+    }
+    // Funil (F2-13): 1ª mensagem pelo sandbox ou 1ª por instância de produção (replay não conta).
+    const step = instance.mode === 'test' ? 'first_message' : 'live_message';
+    await trackFunnel(c, { tenantId: key.tenantId, projectId: key.projectId, step, via: 'api' });
+    return c.json(sent.body, sent.httpStatus);
+  });
+
+  return app;
+}
+
+/** Id do path: só `inst_...` (D-18). Malformado vira `404`, como id de outro projeto. */
+function instanceIdParam(c: Context<ApiKeyEnv>): string {
+  return fromPublicId('inst', c.req.param('id')) ?? '';
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text().catch(() => '');
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = undefined;
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new ApiError('invalid_request', {
+      detail: 'O corpo da requisição precisa ser um objeto JSON.',
+      hint: 'Envie `Content-Type: application/json` com um objeto, ex.: {"to": "11 99999-9999", "text": "Olá"}.',
+    });
+  }
+  return body as Record<string, unknown>;
+}

@@ -128,7 +128,7 @@ describe('E2E: cadastro por link mágico (F2-01)', () => {
       BETTER_AUTH_URL: BASE,
       TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_PASS,
     };
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await db?.end();

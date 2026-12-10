@@ -1,11 +1,27 @@
+import type { WebhookQueueMessage } from './webhooks/queue.js';
+
 // Bindings do Worker da API (wrangler.jsonc). Segredo nunca entra no código nem no
 // wrangler.jsonc (D-110): tudo o que é opcional aqui chega por `wrangler secret put`.
 
 export interface Env {
   /** DSN do Sentry (secret). Sem ele, o Sentry fica desligado e valem só os logs da Cloudflare. */
   readonly SENTRY_DSN?: string;
-  /** Ids dos tenants internos da equipe, separados por vírgula (secret, D-109). */
+  /**
+   * Ids dos tenants internos da equipe, separados por vírgula (secret, D-109). Liga as flags em
+   * modo `internal`, como a `instances.live` da F3-04.
+   */
   readonly INTERNAL_TENANT_IDS?: string;
+
+  // Fornecedor do WhatsApp das instâncias de produção (F3-04, D-02, D-110). Todos secrets. Sem os
+  // três obrigatórios, a produção responde `503 provider_unavailable` (o sandbox não usa).
+  /** Chave da conta mestre no fornecedor (secret, obrigatório). */
+  readonly WHATSMIAU_API_KEY?: string;
+  /** URL https pública do `apps/ingress`, destino dos webhooks do fornecedor (obrigatório). */
+  readonly WHATSMIAU_INGRESS_URL?: string;
+  /** Segredo de 32+ caracteres que o ingress confere em toda entrega (secret, obrigatório). */
+  readonly WHATSMIAU_INGRESS_SECRET?: string;
+  /** Base da API do fornecedor (opcional; sem ele, o padrão do adapter). */
+  readonly WHATSMIAU_API_URL?: string;
   /**
    * Token da rota interna `/_debug/sentry` (secret). Sem ele a rota responde 404. Serve só
    * para provar em produção que um erro chega ao Sentry com `request_id`.
@@ -17,6 +33,28 @@ export interface Env {
   // Banco (D-56): Hyperdrive no Worker publicado; `DATABASE_URL` só fora dele (dev local, E2E).
   readonly HYPERDRIVE?: { readonly connectionString: string };
   readonly DATABASE_URL?: string;
+
+  /** Sandbox das instâncias de teste (F2-06, D-26): Durable Object `SandboxInstance`. */
+  readonly SANDBOX?: DurableObjectNamespace;
+  /** `Idempotency-Key` e dedupe do envio (F2-08, D-47): Durable Object `IdempotencyStore`. */
+  readonly IDEMPOTENCY?: DurableObjectNamespace;
+  /** Rate limit (F2-09, D-49): Durable Object `RateLimiter`, um por balde. */
+  readonly RATE_LIMIT?: DurableObjectNamespace;
+  /** Inspetor ao vivo do painel (F2-12, D-27): Durable Object `LiveInspector`, um por projeto. */
+  readonly LIVE_INSPECTOR?: DurableObjectNamespace;
+
+  // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
+  // devolve as mensagens.
+  /** Fila de entrega `zapet-webhook-deliveries` (produtor e consumidor no wrangler.jsonc). */
+  readonly WEBHOOK_DELIVERIES?: Queue<WebhookQueueMessage>;
+  /** Chave que cifra os segredos dos endpoints no banco, 32+ caracteres (secret). */
+  readonly WEBHOOK_SECRETS_KEY?: string;
+
+  /**
+   * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de
+   * webhook grandes demais para a fila (`ingress-payloads/`) e apaga depois de consumir.
+   */
+  readonly MEDIA_BUCKET?: R2Bucket;
 
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */
@@ -32,4 +70,12 @@ export interface Env {
   /** OAuth do Google (secrets). Sem os dois, o Google fica desligado. */
   readonly GOOGLE_CLIENT_ID?: string;
   readonly GOOGLE_CLIENT_SECRET?: string;
+
+  // Lista de espera do site (F1-03). Usa o `TURNSTILE_SECRET_KEY` e o banco acima.
+  /** Origens do site que chamam `POST /v1/waitlist` do navegador, separadas por vírgula. */
+  readonly SITE_ORIGINS?: string;
+  /** Limite por IP da lista de espera (binding `ratelimits` do wrangler.jsonc, não é secret). */
+  readonly WAITLIST_RATE_LIMITER?: {
+    limit(options: { key: string }): Promise<{ success: boolean }>;
+  };
 }

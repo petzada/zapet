@@ -2,9 +2,13 @@ import '@zapet/ui/tokens.css';
 import '@zapet/ui/components.css';
 import '@zapet/ui/shell.css';
 import './shell/shell.css';
+import './auth/entrada.css';
+import './inicio/inicio.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
+import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import {
   createProjectsApi,
   createSessionApi,
@@ -13,28 +17,84 @@ import {
   workspaceFromProjects,
 } from './shell';
 
-async function services(): Promise<ShellServices> {
-  // Só no `pnpm dev`: `VITE_FAKE_SESSION=sandbox` (ou `live`) abre a casca com dados falsos.
+interface Services {
+  readonly shell: ShellServices;
+  readonly entrada: EntradaServices;
+  /** Sandbox do Início (F2-22): rotas `/dashboard/inicio/*` da API (F2-15), ou o fake no dev. */
+  readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
+}
+
+async function services(): Promise<Services> {
+  // Só no `pnpm dev`: `VITE_FAKE_SESSION` abre o painel com dados falsos, sem API.
+  // `sandbox` e `live` já entram logados; `entrada` começa sem sessão, para ver a Entrada;
+  // `primeiro-acesso` começa logado e sem conta, nas duas perguntas.
   if (import.meta.env.DEV && import.meta.env.VITE_FAKE_SESSION) {
-    const fakes = await import('./shell/testing/fakes');
+    const shellFakes = await import('./shell/testing/fakes');
+    const authFakes = await import('./auth/testing/fakes');
+    const server = authFakes.createFakeAuthServer();
+    const fake = { baseUrl: authFakes.FAKE_API_URL, fetch: server.fetch };
+    const entrada = { auth: createAuthApi(fake), turnstile: authFakes.createFakeTurnstile() };
+    const mode = import.meta.env.VITE_FAKE_SESSION;
+    if (mode === 'entrada' || mode === 'primeiro-acesso') {
+      if (mode === 'primeiro-acesso') {
+        server.signInWithGoogle(shellFakes.fakeMe.user.email, shellFakes.fakeMe.user.name);
+      }
+      const session = createSessionApi(fake);
+      return {
+        shell: { session },
+        entrada: { ...entrada, session, whatsapp: authFakes.createFakeWhatsapp() },
+      };
+    }
     const workspace =
-      import.meta.env.VITE_FAKE_SESSION === 'live'
-        ? fakes.fakeLiveWorkspace
-        : fakes.fakeSandboxWorkspace;
-    return { session: fakes.createFakeSession(), loadWorkspace: async () => workspace };
+      mode === 'live' ? shellFakes.fakeLiveWorkspace : shellFakes.fakeSandboxWorkspace;
+    const session = shellFakes.createFakeSession();
+    const inicioFakes = await import('./inicio/testing/fakes');
+    return {
+      shell: { session, loadWorkspace: async () => workspace },
+      entrada: { ...entrada, session },
+      // Um agente "envia" a 1ª mensagem 6 s depois da instância criada, para ver a celebração.
+      inicio: {
+        api: inicioFakes.createFakeInicio({
+          autoFirstMessageMs: 6000,
+          // Exemplo visível do bloco "segredo mostrado uma vez"; não é segredo de nada.
+          webhookSecret: inicioFakes.FAKE_WEBHOOK_SECRET,
+        }),
+        apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
+      },
+    };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
   if (!apiUrl) throw new Error('Falta VITE_API_URL na configuração do build do painel.');
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+  if (!siteKey) {
+    throw new Error('Falta VITE_TURNSTILE_SITE_KEY na configuração do build do painel.');
+  }
+  const session = createSessionApi({ baseUrl: apiUrl });
   return {
-    session: createSessionApi({ baseUrl: apiUrl }),
-    loadWorkspace: workspaceFromProjects(createProjectsApi({ baseUrl: apiUrl })),
+    shell: {
+      session,
+      loadWorkspace: workspaceFromProjects(createProjectsApi({ baseUrl: apiUrl })),
+    },
+    entrada: {
+      session,
+      auth: createAuthApi({ baseUrl: apiUrl }),
+      turnstile: createTurnstile(siteKey),
+    },
+    inicio: { api: createInicioApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const router = createBrowserRouter(shellRoutes({ services: await services() }));
+const { shell, entrada, inicio } = await services();
+const router = createBrowserRouter(
+  shellRoutes({
+    services: shell,
+    entrada: <Entrada services={entrada} />,
+    ...(inicio && { pages: { inicio: <Inicio api={inicio.api} apiOrigin={inicio.apiOrigin} /> } }),
+  }),
+);
 
 createRoot(root).render(
   <StrictMode>

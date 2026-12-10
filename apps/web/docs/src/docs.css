@@ -1,0 +1,66 @@
+/* Ponte entre o tema do Fumadocs e os tokens do Zapet (PLANO §1.2, regra 6): nenhuma cor
+   ou medida solta aqui, só variável de `@zapet/ui/tokens.css`. O tema escuro vem junto,
+   porque os tokens trocam de valor em [data-theme="dark"]. */
+:root,
+.dark {
+  --color-fd-background: var(--site-bg);
+  --color-fd-foreground: var(--color-text);
+  --color-fd-muted: var(--color-fill-1);
+  --color-fd-muted-foreground: var(--color-text-muted);
+  --color-fd-popover: var(--color-surface);
+  --color-fd-popover-foreground: var(--color-text);
+  --color-fd-card: var(--color-surface);
+  --color-fd-card-foreground: var(--color-text);
+  --color-fd-border: var(--color-border);
+  --color-fd-primary: var(--color-primary);
+  --color-fd-primary-foreground: var(--color-on-primary);
+  --color-fd-secondary: var(--color-fill-1);
+  --color-fd-secondary-foreground: var(--color-text);
+  --color-fd-accent: var(--color-fill-2);
+  --color-fd-accent-foreground: var(--color-text);
+  --color-fd-ring: var(--color-focus);
+  --color-fd-overlay: var(--color-overlay);
+  --color-fd-error: var(--color-danger);
+  --color-fd-success: var(--color-success);
+  --color-fd-warning: var(--color-warn);
+  --color-fd-info: var(--color-accent);
+  --color-fd-idea: var(--color-accent);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body-lg);
+  line-height: var(--leading-body-lg);
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Telas simples fora do layout de docs: erro, página que não existe, espera da referência. */
+.docs-fallback {
+  max-width: var(--layout-prose);
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-6);
+  display: grid;
+  gap: var(--space-4);
+  color: var(--color-text);
+}
+
+.docs-fallback h1 {
+  font-size: var(--text-title-lg);
+  line-height: var(--leading-title-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--tracking-tight);
+}
+
+.docs-fallback p {
+  color: var(--color-text-muted);
+}
+
+.docs-fallback a {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+}

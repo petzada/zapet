@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { runMigrations } from '@zapet/db';
+import { SessionQueue } from './session-queue.js';
 
 const MIGRATIONS_DIR = fileURLToPath(
   new URL('../../../../../packages/db/migrations/', import.meta.url).href,
@@ -27,6 +28,10 @@ export async function startLocalDatabase(): Promise<LocalDatabase> {
     // Uma sessão só no PGlite: as conexões dividem a sessão e as consultas entram em fila.
     maxConnections: 16,
   });
+  // A fila da biblioteca deixa lotes do protocolo estendido de conexões diferentes se
+  // intercalarem fora de transação (`portal "" does not exist`); ver session-queue.ts.
+  // Trocada antes do `start`: cada conexão recebe a fila do servidor ao chegar.
+  (server as unknown as { queryQueue: SessionQueue }).queryQueue = new SessionQueue(pg);
   await server.start();
   // O PGlite não autentica; a senha fictícia existe só porque o Hyperdrive local exige uma.
   const url = `postgres://zapet_test:pglite@${server.getServerConn()}/postgres`;

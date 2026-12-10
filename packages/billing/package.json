@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Cobrança: interface de gateway, fakes e adapters do AbacatePay (cartão) e da Woovi (Pix) (D-106, D-116, D-124, D-127).",
+  "description": "Cobrança: interface de gateway, fakes e adapters do AbacatePay (cartão) e da Woovi (Pix) (D-106, D-116, D-124, D-127), e o modelo de planos, franquia e extras (D-09, D-10, D-86).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,6 +17,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@zapet/pricing": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.11"

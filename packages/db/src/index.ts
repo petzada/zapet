@@ -20,11 +20,15 @@ export type {
   DbOptions,
   ResolvedApiKey,
   ResolvedAuthUser,
+  ResolvedProviderInstance,
   RoleReport,
   Row,
   SignupConsentInput,
   TenantTx,
   TxTiming,
+  WaitlistJoinInput,
+  WaitlistJoinResult,
+  WebhookMaintenanceResult,
 } from './client.js';
 export {
   connectionStringFromEnv,
@@ -36,3 +40,22 @@ export {
 } from './client.js';
 export type { Migration, MigrationResult } from './migrate.js';
 export { runMigrations } from './migrate.js';
+export type {
+  ConfirmExtraResult,
+  CreateSubscriptionInput,
+  ExtraPurchase,
+  ExtraPurchaseStatus,
+  PlanSnapshot,
+  RequestExtraInput,
+  RequestExtraResult,
+} from './plans.js';
+export {
+  cancelExtraPurchase,
+  checkNewInstance,
+  confirmExtraPurchase,
+  createSubscription,
+  loadPlan,
+  lockPlan,
+  requestExtraPurchase,
+  setExtrasLimit,
+} from './plans.js';

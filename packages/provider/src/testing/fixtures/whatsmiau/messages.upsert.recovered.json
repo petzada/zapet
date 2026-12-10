@@ -1,0 +1,21 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T16:00:05Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900001111@s.whatsapp.net",
+      "fromMe": false,
+      "id": "3EB0EXEMPLOINDECIF001"
+    },
+    "pushName": "Contato Exemplo",
+    "status": "received",
+    "message": {
+      "conversation": "Mensagem que chegou na segunda cópia."
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1743350000,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA",
+    "recovered": true
+  }
+}

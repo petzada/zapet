@@ -1,0 +1,199 @@
+/* Erros e casos de borda do painel (design/telas/erros.html).
+   Requer tokens.css, components.css e shell.css do @zapet/ui. Aqui fica só o que o quadro
+   traz no <style> dele e o que vira interação de verdade (hover, foco, campo digitável).
+   Cor, espaço e raio só por token. */
+
+/* ── Estado de erro dentro do painel (quadros 01 a 04) ── */
+.errc {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+}
+.errc img {
+  width: 150px;
+  height: auto;
+}
+.errc h1 {
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: 800;
+  letter-spacing: var(--tracking-tight);
+}
+.errc p {
+  margin: 0;
+  max-width: 480px;
+  color: var(--color-text-muted);
+}
+.errc .mono,
+.erros-page .mono {
+  font-family: var(--font-mono);
+}
+.errc .acts {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-top: var(--space-2);
+}
+/* Todo ícone destes quadros tem 14px. */
+.errc .ic {
+  width: 14px;
+  height: 14px;
+}
+.errc .reqc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.errc .reqc code {
+  font: 600 var(--text-caption) / 1 var(--font-mono);
+  color: var(--color-text);
+  background: var(--color-fill-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.errc .num {
+  font: 800 var(--text-small) / 1 var(--font-mono);
+  color: var(--color-text-placeholder);
+  letter-spacing: 0.08em;
+}
+
+/* ── Fora do painel: a moldura da Entrada na janela inteira (quadro 05 e folha S1) ── */
+.auth.erros-page {
+  width: 100%;
+  min-height: 100dvh;
+  border-radius: 0;
+}
+.erros-page .mascot {
+  height: auto;
+}
+.erros-page .acard .center {
+  text-align: center;
+}
+/* 20px é o valor do quadro para o título do card pequeno (folha S1), o mesmo do wordmark. */
+.erros-page .acard.compact h1 {
+  font-size: 20px;
+}
+
+/* ── Nota com ícone: "tenta de novo sozinha" (05) e "fica guardado" (06) ── */
+.erros-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.erros-note.kept {
+  font-size: var(--text-caption);
+}
+.erros-note .ic {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+/* ── Sessão expirada: modal por cima da tela, que continua montada atrás (quadro 06) ── */
+.scrim.erros-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  border-radius: 0;
+}
+.erros-modal .full {
+  width: 100%;
+  justify-content: center;
+}
+.erros-modal .stack {
+  display: grid;
+  gap: var(--space-3);
+}
+.erros-modal .or {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.erros-modal .or::before,
+.erros-modal .or::after {
+  content: "";
+  height: 1px;
+  background: var(--color-divider);
+}
+/* Campo digitável com a cara de `.inp`; hover e foco são os de `.inp.h` e `.inp.f`. */
+.erros-modal input.inp {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+}
+.erros-modal input.inp:hover {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.erros-modal input.inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.erros-modal input.inp[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--color-danger);
+}
+
+/* ── Sem conexão: uma faixa por vez, e a de conexão ganha da de modo teste ── */
+.main:has(.erros-offline) > .banner.test {
+  display: none;
+}
+.banner.erros-offline {
+  flex: none;
+}
+.erros-toasts {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.erros-toasts .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+/* ── Botões e links das peças acima: hover e foco com os valores de `.h` e `.f` do kit ── */
+:is(.errc, .erros-page, .erros-modal) a.btn {
+  text-decoration: none;
+}
+:is(.errc, .erros-page, .erros-modal) .btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+:is(.errc, .erros-page, .erros-modal) .pri:hover:not(.d, .l) {
+  background: var(--color-primary-hover);
+}
+:is(.errc, .erros-page, .erros-modal) .sec:hover:not(.d, .l) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+:is(.errc, .erros-page, .erros-modal) .gho:hover:not(.d, .l) {
+  background: var(--color-tint-hover);
+}
+.erros-page .bot a {
+  color: inherit;
+  text-decoration: none;
+}
+.erros-page .bot a:hover {
+  color: var(--color-text);
+}
+:is(.errc, .erros-page) :is(.lnk, .bot a):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

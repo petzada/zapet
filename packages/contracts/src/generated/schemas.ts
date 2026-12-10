@@ -41,6 +41,34 @@ export type WebhookEventType =
  * De onde partiu a ação que gerou o evento.
  */
 export type WebhookEventSource = 'api' | 'phone' | 'playground' | 'mcp';
+/**
+ * `test` para o sandbox (`zp_test_`), `live` para produção (`zp_live_`).
+ */
+export type InstanceMode = 'test' | 'live';
+/**
+ * Estado da conexão. Instância de teste já nasce `connected` (D-26). Novos
+ * valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+ */
+export type InstanceStatus = 'created' | 'connecting' | 'connected' | 'disconnected';
+/**
+ * Tipo da mensagem (D-22). Novos tipos podem surgir dentro da v1: trate os
+ * desconhecidos (D-48).
+ */
+export type MessageType =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'document'
+  | 'sticker'
+  | 'location'
+  | 'contact'
+  | 'reaction';
+/**
+ * Estado público da mensagem (D-78): `queued → sent → delivered → read | failed`.
+ * O envio responde `sent` ou `queued`; os demais chegam por webhook.
+ */
+export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -147,6 +175,200 @@ export interface WebhookEvent {
     [k: string]: unknown | undefined;
   };
 }
+/**
+ * Uma instância (um número de WhatsApp) do projeto (D-18, D-80).
+ */
+export interface Instance {
+  /**
+   * Id imutável da instância (D-18).
+   */
+  id: string;
+  /**
+   * Id do projeto dono da instância. Nunca muda (D-105).
+   */
+  project_id: string;
+  /**
+   * Nome de exibição. Renomear não muda o id.
+   */
+  name: string;
+  mode: InstanceMode;
+  status: InstanceStatus;
+  /**
+   * Número conectado (E.164), ou `null` se nenhum estiver conectado. No sandbox é um número simulado.
+   */
+  connected_phone: string | null;
+  /**
+   * Quando a instância foi criada (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última alteração (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Corpo opcional de `connect`.
+ */
+export interface InstanceConnectRequest {
+  /**
+   * Número que vai ser conectado (E.164). Com ele, a resposta traz também o
+   * código de pareamento (D-107). Sem ele, só o QR.
+   */
+  phone?: string;
+}
+/**
+ * Resposta de `connect`.
+ */
+export interface InstanceConnect {
+  instance: Instance;
+  /**
+   * QR como data URI PNG, ou `null` se a instância já está conectada (e no sandbox).
+   */
+  qr_code: string | null;
+  /**
+   * Código de pareamento, quando pedido com `phone` e disponível (D-107).
+   */
+  pairing_code: string | null;
+}
+/**
+ * Resposta de `GET /v1/instances/{instance_id}/qr`.
+ */
+export interface InstanceQr {
+  instance: Instance;
+  /**
+   * QR atual como data URI PNG, ou `null` se conectada ou sem conexão aberta.
+   */
+  qr_code: string | null;
+}
+/**
+ * Página de instâncias no formato do `ListEnvelope` (D-50).
+ */
+export interface InstanceList {
+  data: Instance[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Corpo opcional da criação. Sem `name`, a instância se chama "Instância de teste".
+ */
+export interface InstanceCreateRequest {
+  /**
+   * Nome de exibição, de 1 a 100 caracteres.
+   */
+  name?: string;
+}
+export interface InstanceUpdateRequest {
+  /**
+   * Nome de exibição novo, de 1 a 100 caracteres.
+   */
+  name: string;
+}
+/**
+ * Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
+ * com o upload de mídia.
+ */
+export interface MediaInput {
+  /**
+   * URL `https` do arquivo.
+   */
+  url: string;
+  /**
+   * Legenda (imagem, vídeo e documento).
+   */
+  caption?: string;
+  /**
+   * Nome do arquivo. Obrigatório em `document`.
+   */
+  filename?: string;
+  /**
+   * Em `audio`, `true` manda como mensagem de voz (gravada na hora).
+   */
+  voice?: boolean;
+}
+/**
+ * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
+ * `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
+ * Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
+ * vier, precisa ser igual à chave presente.
+ */
+export interface MessageSendRequest {
+  /**
+   * Destino (D-19): telefone em qualquer formato ou `chat_id` (`chat_...`)
+   * recebido num evento.
+   */
+  to: string;
+  type?: MessageType;
+  /**
+   * Texto da mensagem, até 4.096 caracteres.
+   */
+  text?: string;
+  image?: MediaInput;
+  video?: MediaInput;
+  audio?: MediaInput;
+  document?: MediaInput;
+  sticker?: MediaInput;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    address?: string;
+  };
+  contact?: {
+    /**
+     * Nome do contato compartilhado.
+     */
+    name: string;
+    /**
+     * Telefone do contato, nos mesmos formatos aceitos em `to`.
+     */
+    phone: string;
+  };
+  reaction?: {
+    /**
+     * Id da mensagem que recebe a reação.
+     */
+    message_id: string;
+    /**
+     * Emoji da reação. String vazia remove a reação.
+     */
+    emoji: string;
+  };
+}
+/**
+ * Conversa de destino (D-19). O `chat_id` é estável e opaco: o mesmo contato tem
+ * sempre o mesmo `chat_id` no envio e nos eventos recebidos.
+ */
+export interface Chat {
+  chat_id: string;
+  type: 'user' | 'group';
+  /**
+   * Telefone do contato (E.164), ou `null` em grupos.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato, quando conhecido.
+   */
+  name: string | null;
+}
+/**
+ * Mensagem enviada (D-22, D-78).
+ */
+export interface Message {
+  /**
+   * Id da mensagem. É o `message_id` dos eventos `message.*`.
+   */
+  id: string;
+  instance_id: string;
+  status: MessageStatus;
+  type: MessageType;
+  chat: Chat;
+  /**
+   * Quando o Zapet recebeu o envio (ISO 8601, UTC).
+   */
+  created_at: string;
+}
 export interface HealthResponse {
   status: 'ok';
 }
@@ -188,3 +410,32 @@ export const WebhookEventSourceValues = [
   'playground',
   'mcp',
 ] as const satisfies readonly WebhookEventSource[];
+
+export const InstanceModeValues = ['test', 'live'] as const satisfies readonly InstanceMode[];
+
+export const InstanceStatusValues = [
+  'created',
+  'connecting',
+  'connected',
+  'disconnected',
+] as const satisfies readonly InstanceStatus[];
+
+export const MessageTypeValues = [
+  'text',
+  'image',
+  'video',
+  'audio',
+  'document',
+  'sticker',
+  'location',
+  'contact',
+  'reaction',
+] as const satisfies readonly MessageType[];
+
+export const MessageStatusValues = [
+  'queued',
+  'sent',
+  'delivered',
+  'read',
+  'failed',
+] as const satisfies readonly MessageStatus[];

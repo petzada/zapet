@@ -12,8 +12,8 @@ import type postgres from 'postgres';
 import type { AuthConfig } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
 
-/** Validade do link mágico (padrão do Better Auth). */
-export const MAGIC_LINK_EXPIRES_IN_SECONDS = 5 * 60;
+/** Validade do link mágico: 15 minutos, como diz a Entrada (`design/telas/entrada.html`). */
+export const MAGIC_LINK_EXPIRES_IN_SECONDS = 15 * 60;
 /** Validade da sessão do painel. */
 export const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
 /** Cookie com o id do aceite dado antes do Google (o e-mail só aparece depois do OAuth). */
