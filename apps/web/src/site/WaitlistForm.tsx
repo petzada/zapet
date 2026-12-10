@@ -1,6 +1,6 @@
 import { mascot } from '@zapet/ui';
 import comemorando from '@zapet/ui/mascote/comemorando.webp';
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { SITE } from './config.ts';
 import { Icon } from './Icon.tsx';
 import { LINKS } from './links.ts';
@@ -53,6 +53,18 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
     [submit],
   );
 
+  // O botão que tinha o foco some quando o campo vira a mensagem: o foco vai para ela, para
+  // quem navega pelo teclado não voltar ao topo da página.
+  const done = useRef<HTMLDivElement>(null);
+  // Altura do formulário no momento em que deu certo: a mensagem ocupa no mínimo essa altura,
+  // para nada abaixo dela subir (o aceite pode quebrar em duas linhas; a mensagem, em uma).
+  const form = useRef<HTMLFormElement>(null);
+  const [reserved, setReserved] = useState<number | null>(null);
+  const joined = phase.kind === 'ok';
+  useEffect(() => {
+    if (joined) done.current?.focus({ preventScroll: true });
+  }, [joined]);
+
   const emailId = `${id}-email`;
   const messageId = `${id}-msg`;
 
@@ -72,12 +84,26 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
     setPhase({ kind: 'sending' });
     try {
       const result = await send(clean);
-      if (result.status === 'ok') setPhase({ kind: 'ok', email: clean });
-      else if (result.status === 'duplicate') setPhase({ kind: 'duplicate', since: result.since });
-      else if (result.status === 'invalid') setPhase({ kind: 'invalid', problem: 'invalid' });
-      else if (result.status === 'consent') setPhase({ kind: 'stale' });
-      else if (result.status === 'challenge') setPhase({ kind: 'challenge' });
-      else setPhase({ kind: 'failed' });
+      switch (result.status) {
+        case 'ok':
+          setReserved(form.current?.offsetHeight || null);
+          setPhase({ kind: 'ok', email: clean });
+          break;
+        case 'duplicate':
+          setPhase({ kind: 'duplicate', since: result.since });
+          break;
+        case 'invalid':
+          setPhase({ kind: 'invalid', problem: 'invalid' });
+          break;
+        case 'consent':
+          setPhase({ kind: 'stale' });
+          break;
+        case 'challenge':
+          setPhase({ kind: 'challenge' });
+          break;
+        default:
+          setPhase({ kind: 'failed' });
+      }
     } catch {
       setPhase({ kind: 'failed' });
     }
@@ -85,8 +111,8 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
 
   if (phase.kind === 'ok') {
     return (
-      <div className="wl" id={id}>
-        <div className="row ok" role="status">
+      <div className="wl" id={id} style={reserved ? { minHeight: reserved } : undefined}>
+        <div className="row ok" role="status" tabIndex={-1} ref={done}>
           <img
             src={comemorando}
             alt=""
@@ -113,7 +139,10 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
   const hasMessage = phase.kind !== 'idle' && !sending;
 
   return (
-    <form className="wl" id={id} noValidate onSubmit={onSubmit}>
+    // `method="post"`: se alguém envia antes de o React assumir a página (HTML do prerender), o
+    // navegador não põe o e-mail na URL (GET), que iria para o histórico, logs e analytics. O
+    // Worker do site responde a esse POST com 303 de volta para a página (worker/index.ts).
+    <form className="wl" id={id} method="post" noValidate onSubmit={onSubmit} ref={form}>
       <div className={rowClass}>
         <input
           className="in"
@@ -169,11 +198,12 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
       ) : null}
       {phase.kind === 'challenge' ? (
         <div className="chal" id={messageId} role="alert">
-          <span className="box" aria-hidden="true" />
+          <Icon name="alert" />
           <span>Confirme que você não é um robô e envie de novo.</span>
           <span className="gr">verificação Cloudflare</span>
         </div>
       ) : null}
+      {/* O desafio de verdade (checkbox da Cloudflare) aparece aqui quando ela pede interação. */}
       <div className="ts" ref={widget} />
       {phase.kind === 'failed' ? (
         <div className="msg err" id={messageId} role="alert">

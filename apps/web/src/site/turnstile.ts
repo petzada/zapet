@@ -6,6 +6,8 @@
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 /** Sem token neste tempo (script bloqueado, rede caída): o envio cai em "não salvou". */
 export const TURNSTILE_TIMEOUT_MS = 20_000;
+/** Prazo para responder o desafio quando ele aparece (antes de cair em "não salvou"). */
+export const INTERACTIVE_TIMEOUT_MS = 120_000;
 
 interface TurnstileApi {
   render(container: HTMLElement, options: Record<string, unknown>): string;
@@ -55,10 +57,17 @@ export function turnstileTokenSource(
 ): TokenSource {
   let widgetId: string | null = null;
   let pending: ((token: string | null) => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const settle = (token: string | null) => {
+    clearTimeout(timer);
     const done = pending;
     pending = null;
     done?.(token);
+  };
+  // Sem token no prazo: o pedido em andamento cai em `null` ("não salvou").
+  const deadline = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => settle(null), ms);
   };
 
   return async () => {
@@ -72,14 +81,8 @@ export function turnstileTokenSource(
     }
     return new Promise<string | null>((resolve) => {
       settle(null);
-      const timer = setTimeout(() => {
-        if (pending === current) settle(null);
-      }, timeoutMs);
-      const current = (token: string | null) => {
-        clearTimeout(timer);
-        resolve(token);
-      };
-      pending = current;
+      pending = resolve;
+      deadline(timeoutMs);
       try {
         if (widgetId === null) {
           widgetId = api.render(element, {
@@ -88,6 +91,11 @@ export function turnstileTokenSource(
             appearance: 'interaction-only',
             language: 'pt-br',
             callback: (token: string) => settle(token),
+            // A Cloudflare pediu interação (o desafio apareceu no lugar do widget): a pessoa
+            // precisa de tempo para responder, então o prazo recomeça daqui, mais longo.
+            'before-interactive-callback': () => {
+              if (pending) deadline(INTERACTIVE_TIMEOUT_MS);
+            },
             'error-callback': () => settle(null),
             'expired-callback': () => settle(null),
             'timeout-callback': () => settle(null),

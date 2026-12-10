@@ -1,4 +1,4 @@
-// CORS do site (`zapet.com.br`), que é estático (D-58) e chama a lista de espera direto do
+// CORS do site (origens em `SITE_ORIGINS`), que é estático (D-58) e chama a lista de espera direto do
 // navegador (F1-03). Vale só nas rotas internas montadas com ele, nunca no resto de `/v1`.
 //
 // - Só as origens de `SITE_ORIGINS` (separadas por vírgula). Fora da lista, ou sem lista, nenhum

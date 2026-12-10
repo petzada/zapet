@@ -27,4 +27,25 @@ describe('Worker do site', () => {
     expect(await page.text()).toBe('ok');
     expect(seen).toEqual(['https://zapet.dev/']);
   });
+
+  it('POST (formulário enviado antes da hidratação): 303 para a página, sem ler o corpo', async () => {
+    const env = {
+      ASSETS: {
+        fetch: async () => {
+          throw new Error('não devia chegar aos assets');
+        },
+      },
+    };
+    const response = await worker.fetch(
+      new Request('https://zapet.dev/?x=1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'email=pessoa%40exemplo.test&consent=on',
+      }),
+      env,
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('Location')).toBe('https://zapet.dev/');
+    expect(response.headers.get('Location')).not.toContain('exemplo');
+  });
 });

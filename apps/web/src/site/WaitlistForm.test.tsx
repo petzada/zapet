@@ -36,6 +36,8 @@ describe('formulário da lista de espera', () => {
     expect(field.placeholder).toBe('seu@email.com');
     expect(consent.checked).toBe(false);
     expect(row.className).toBe('row');
+    // Antes da hidratação, o envio nativo não põe o e-mail na URL.
+    expect(field.closest('form')?.getAttribute('method')).toBe('post');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -108,6 +110,8 @@ describe('formulário da lista de espera', () => {
     expect(screen.getByText(`Confirmação enviada para ${EMAIL}`)).toBeTruthy();
     expect(screen.getByText('Chamamos a lista em turmas, por ordem de chegada.')).toBeTruthy();
     expect(container.querySelector('form')).toBeNull();
+    // O botão que tinha o foco sumiu: o foco vai para a mensagem, e não para o topo da página.
+    expect(document.activeElement).toBe(container.querySelector('#lista .row.ok'));
     // D-98: sem bônus nem cupom.
     expect(container.textContent).not.toMatch(/bônus|cupom|grátis/i);
   });
