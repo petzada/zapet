@@ -206,6 +206,8 @@ importers:
 
   packages/emails: {}
 
+  packages/flags: {}
+
   packages/pricing: {}
 
   packages/prompts: {}

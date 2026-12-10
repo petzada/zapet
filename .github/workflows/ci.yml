@@ -1,0 +1,145 @@
+# CI e deploy do Zapet (F0-02, D-55, D-109, D-131).
+#
+# - PR para o main: lint do repositório inteiro e typecheck, test e build só dos pacotes
+#   afetados pelo PR (e de quem depende deles), via `turbo --affected`.
+# - Push no main (o merge): roda os mesmos checks e, se passarem, publica os Workers em
+#   produção. Não existe staging nem preview (D-109).
+# - Só runners padrão do GitHub (ubuntu-latest), com cache do pnpm (D-131).
+# - Segredos só por nome (D-110). Sem CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID gravados,
+#   o deploy é pulado com aviso e o job termina verde.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR: um push novo cancela a rodada anterior. No main, cada merge roda até o fim.
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+  TURBO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+
+jobs:
+  checks:
+    name: Checks (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # Histórico completo para o `turbo --affected` comparar com a base.
+          fetch-depth: 0
+
+      - name: Instalar pnpm (versão do packageManager)
+        uses: pnpm/action-setup@v4
+
+      - name: Instalar Node com cache do pnpm
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint e formatação (Biome)
+        run: pnpm exec biome ci .
+
+      - name: Definir a base de comparação
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            base="$PUSH_BEFORE_SHA"
+          fi
+          # Sem base válida (dispatch manual, branch nova, force-push): roda tudo.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "Sem base para comparar: roda typecheck, test e build em todos os pacotes."
+            echo "affected=" >> "$GITHUB_OUTPUT"
+          else
+            echo "Comparando com $base: só pacotes afetados."
+            echo "scm_base=$base" >> "$GITHUB_OUTPUT"
+            echo "affected=--affected" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pacotes afetados
+        if: steps.base.outputs.affected != ''
+        env:
+          TURBO_SCM_BASE: ${{ steps.base.outputs.scm_base }}
+        run: pnpm exec turbo ls --affected
+
+      - name: Typecheck, test e build
+        env:
+          TURBO_SCM_BASE: ${{ steps.base.outputs.scm_base }}
+        run: pnpm exec turbo run typecheck test build ${{ steps.base.outputs.affected }}
+
+  deploy:
+    name: Deploy em produção (Workers)
+    needs: checks
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      # Um deploy por vez, na ordem dos merges; nunca cancela um deploy em andamento.
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Conferir segredos da Cloudflare
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning title=Deploy pulado::CLOUDFLARE_API_TOKEN e/ou CLOUDFLARE_ACCOUNT_ID não estão nos secrets do repositório (issue #83). Nada foi publicado."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v5
+
+      - name: Instalar pnpm (versão do packageManager)
+        if: steps.gate.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Instalar Node com cache do pnpm
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Instalar dependências
+        if: steps.gate.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        if: steps.gate.outputs.enabled == 'true'
+        run: pnpm exec turbo run build
+
+      - name: Publicar os Workers
+        if: steps.gate.outputs.enabled == 'true'
+        run: bash .github/scripts/deploy-workers.sh
