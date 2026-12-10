@@ -15,6 +15,10 @@
 //   wrangler secret put AUTH_COOKIE_DOMAIN    (opcional: cookie dividido com o painel)
 //   wrangler secret put GOOGLE_CLIENT_ID      (opcional: com o de baixo, liga o Google)
 //   wrangler secret put GOOGLE_CLIENT_SECRET
+//
+// Lista de espera do site (F1-03), em POST /v1/waitlist. Usa o TURNSTILE_SECRET_KEY (o widget
+// precisa ter o domínio do site) e o banco; sem eles, responde 404:
+//   wrangler secret put SITE_ORIGINS          (origens do site, ex.: https://zapet.com.br)
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",

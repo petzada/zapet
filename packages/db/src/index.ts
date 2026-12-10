@@ -25,6 +25,8 @@ export type {
   SignupConsentInput,
   TenantTx,
   TxTiming,
+  WaitlistJoinInput,
+  WaitlistJoinResult,
 } from './client.js';
 export {
   connectionStringFromEnv,
