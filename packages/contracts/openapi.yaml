@@ -100,7 +100,10 @@ paths:
         Cria uma instância no projeto da key. Com `zp_test_`, a instância é do sandbox
         (D-26): nasce conectada, não usa número de verdade e é grátis, até 5 por projeto
         (D-93.17). Passar do limite gera `422 validation_failed`. Instância de produção
-        (`zp_live_`) exige um plano: sem ele, `402 payment_required`.
+        (`zp_live_`) exige um plano: sem ele, `402 payment_required`. Ela nasce `created`
+        no fornecedor e só dentro da franquia da conta: acima dela, `402 quota_exceeded`,
+        com o caminho do painel no `hint`. A API nunca compra instância extra; um humano
+        confirma o extra no painel, com o valor na tela (D-76).
       requestBody:
         required: false
         content:
@@ -117,6 +120,22 @@ paths:
               examples:
                 test:
                   $ref: "#/components/examples/InstanceTest"
+                live:
+                  $ref: "#/components/examples/InstanceLiveCreated"
+        "402":
+          description: |
+            Sem plano ativo (`payment_required`) ou franquia de instâncias de produção
+            esgotada (`quota_exceeded`, D-76).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                quotaExceeded:
+                  $ref: "#/components/examples/ProblemQuotaExceeded"
         "4XX":
           $ref: "#/components/responses/Problem"
         "5XX":
@@ -182,6 +201,111 @@ paths:
       responses:
         "204":
           description: Instância excluída.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/connect:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      operationId: connectInstance
+      tags: [Instâncias]
+      summary: Conectar instância
+      description: |
+        Abre (ou retoma) a conexão com o WhatsApp e devolve o QR para ler no celular.
+        Com `phone`, devolve também o código de pareamento, para conectar sem câmera (D-107).
+        Trocar de número (D-34) é desconectar e conectar o outro na mesma instância, sem
+        custo e sem gastar vaga da franquia. No sandbox, a instância reconecta na hora, sem QR.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstanceConnectRequest"
+      responses:
+        "200":
+          description: A instância e o que a pessoa usa para parear.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceConnect"
+              examples:
+                live:
+                  $ref: "#/components/examples/InstanceConnectLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/qr:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: getInstanceQr
+      tags: [Instâncias]
+      summary: Ler o QR atual
+      description: |
+        O QR vigente da conexão aberta. Vem `null` quando a instância já está conectada,
+        ou quando não há conexão aberta (chame `connect` antes). No sandbox, sempre `null`.
+      responses:
+        "200":
+          description: A instância e o QR atual.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceQr"
+              examples:
+                live:
+                  $ref: "#/components/examples/InstanceQrLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/status:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: getInstanceStatus
+      tags: [Instâncias]
+      summary: Ler o estado agora
+      description: |
+        Em produção, consulta o estado da conexão no WhatsApp neste momento e atualiza a
+        instância (inclusive `connected_phone`). No sandbox, devolve o que está gravado.
+      responses:
+        "200":
+          description: A instância com o estado atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+              examples:
+                live:
+                  $ref: "#/components/examples/InstanceLiveConnected"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/disconnect:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      operationId: disconnectInstance
+      tags: [Instâncias]
+      summary: Desconectar instância
+      description: |
+        Encerra a sessão do WhatsApp. A instância continua sua (a vaga da franquia segue
+        ocupada) e pode ser conectada de novo, com o mesmo número ou com outro (D-34).
+      responses:
+        "200":
+          description: A instância desconectada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
         "4XX":
           $ref: "#/components/responses/Problem"
         "5XX":
@@ -572,6 +696,50 @@ components:
           format: date-time
           pattern: "Z$"
 
+    InstanceConnectRequest:
+      title: InstanceConnectRequest
+      description: Corpo opcional de `connect`.
+      type: object
+      additionalProperties: false
+      properties:
+        phone:
+          description: |
+            Número que vai ser conectado (E.164). Com ele, a resposta traz também o
+            código de pareamento (D-107). Sem ele, só o QR.
+          type: string
+          pattern: '^\+[1-9]\d{7,14}$'
+
+    InstanceConnect:
+      title: InstanceConnect
+      description: Resposta de `connect`.
+      type: object
+      additionalProperties: false
+      required: [instance, qr_code, pairing_code]
+      properties:
+        instance:
+          $ref: "#/components/schemas/Instance"
+        qr_code:
+          description: QR como data URI PNG, ou `null` se a instância já está conectada (e no sandbox).
+          type: [string, "null"]
+          pattern: "^data:image/png;base64,"
+        pairing_code:
+          description: Código de pareamento, quando pedido com `phone` e disponível (D-107).
+          type: [string, "null"]
+
+    InstanceQr:
+      title: InstanceQr
+      description: Resposta de `GET /v1/instances/{instance_id}/qr`.
+      type: object
+      additionalProperties: false
+      required: [instance, qr_code]
+      properties:
+        instance:
+          $ref: "#/components/schemas/Instance"
+        qr_code:
+          description: QR atual como data URI PNG, ou `null` se conectada ou sem conexão aberta.
+          type: [string, "null"]
+          pattern: "^data:image/png;base64,"
+
     InstanceList:
       title: InstanceList
       description: Página de instâncias no formato do `ListEnvelope` (D-50).
@@ -675,6 +843,18 @@ components:
         request_id: req_2Vb6Nc
         retry_after: 30
 
+    ProblemQuotaExceeded:
+      summary: Franquia de instâncias de produção esgotada (D-76)
+      value:
+        type: https://docs.zapet.com.br/errors/quota_exceeded
+        title: Franquia de instâncias esgotada
+        status: 402
+        detail: A franquia da conta é de 1 instância de produção, e todas estão em uso.
+        instance: /v1/instances
+        code: quota_exceeded
+        hint: Confirme uma instância extra (R$ 39,90/mês, pró-rata) no painel, em Instâncias. Pela API, nenhuma instância é criada acima da franquia.
+        request_id: req_3Kp7Yd
+
     ProblemInstanceModeMismatch:
       summary: Instância e key de modos diferentes (D-93.5)
       value:
@@ -698,6 +878,59 @@ components:
         connected_phone: "+5511900000001"
         created_at: "2026-12-10T14:30:00Z"
         updated_at: "2026-12-10T14:30:00Z"
+
+    InstanceLiveCreated:
+      summary: Instância de produção recém-criada
+      value:
+        id: inst_Lc4n7R
+        project_id: proj_4Hn8Lw
+        name: Instância de produção
+        mode: live
+        status: created
+        connected_phone: null
+        created_at: "2026-12-10T14:30:00Z"
+        updated_at: "2026-12-10T14:30:00Z"
+
+    InstanceLiveConnected:
+      summary: Instância de produção conectada
+      value:
+        id: inst_Lc4n7R
+        project_id: proj_4Hn8Lw
+        name: Instância de produção
+        mode: live
+        status: connected
+        connected_phone: "+5511999990000"
+        created_at: "2026-12-10T14:30:00Z"
+        updated_at: "2026-12-10T14:35:00Z"
+
+    InstanceConnectLive:
+      summary: Conexão aberta com QR e código de pareamento
+      value:
+        instance:
+          id: inst_Lc4n7R
+          project_id: proj_4Hn8Lw
+          name: Instância de produção
+          mode: live
+          status: connecting
+          connected_phone: null
+          created_at: "2026-12-10T14:30:00Z"
+          updated_at: "2026-12-10T14:31:00Z"
+        qr_code: "data:image/png;base64,iVBORw0KGgo="
+        pairing_code: "ABCD-1234"
+
+    InstanceQrLive:
+      summary: QR atual de uma conexão aberta
+      value:
+        instance:
+          id: inst_Lc4n7R
+          project_id: proj_4Hn8Lw
+          name: Instância de produção
+          mode: live
+          status: connecting
+          connected_phone: null
+          created_at: "2026-12-10T14:30:00Z"
+          updated_at: "2026-12-10T14:31:00Z"
+        qr_code: "data:image/png;base64,iVBORw0KGgo="
 
     InstanceListTest:
       summary: Instâncias de teste do projeto

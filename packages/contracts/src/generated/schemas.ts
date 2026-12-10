@@ -188,6 +188,40 @@ export interface Instance {
   updated_at: string;
 }
 /**
+ * Corpo opcional de `connect`.
+ */
+export interface InstanceConnectRequest {
+  /**
+   * Número que vai ser conectado (E.164). Com ele, a resposta traz também o
+   * código de pareamento (D-107). Sem ele, só o QR.
+   */
+  phone?: string;
+}
+/**
+ * Resposta de `connect`.
+ */
+export interface InstanceConnect {
+  instance: Instance;
+  /**
+   * QR como data URI PNG, ou `null` se a instância já está conectada (e no sandbox).
+   */
+  qr_code: string | null;
+  /**
+   * Código de pareamento, quando pedido com `phone` e disponível (D-107).
+   */
+  pairing_code: string | null;
+}
+/**
+ * Resposta de `GET /v1/instances/{instance_id}/qr`.
+ */
+export interface InstanceQr {
+  instance: Instance;
+  /**
+   * QR atual como data URI PNG, ou `null` se conectada ou sem conexão aberta.
+   */
+  qr_code: string | null;
+}
+/**
  * Página de instâncias no formato do `ListEnvelope` (D-50).
  */
 export interface InstanceList {
