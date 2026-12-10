@@ -352,11 +352,12 @@ async function saveLive(
   ref: string,
   state: InstanceState,
   phone: string | null,
+  requested = false,
 ): Promise<Instance> {
   return db.withTenant(auth.tenantId, async (tx) => {
     const row = await findForKey(tx, auth, instanceId, true);
     if (row.provider_instance_name !== ref) return toInstance(row);
-    return saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
+    return saveStatus(tx, auth, row, statusFromLive(state, row.status), phone, requested);
   });
 }
 
@@ -469,27 +470,52 @@ export async function disconnectInstance(
   } catch (error) {
     throw fromProviderError(error);
   }
-  return saveLive(db, auth, instanceId, ref, 'disconnected', null);
+  return saveLive(db, auth, instanceId, ref, 'disconnected', null, true);
 }
 
-/** Grava status e número. O número só fica guardado em produção e conectada. */
+/**
+ * Grava status e número. O número só fica guardado em produção e conectada.
+ *
+ * Episódio de queda (F3-10, migration 0006): em produção, sair de `connected` sem ninguém pedir
+ * (o status, o QR ou o connect leram a queda antes do Cron) abre o episódio com o número que caiu,
+ * para o Cron avisar do mesmo jeito. Voltar a `connected` ou desconectar de propósito
+ * (`requested`) fecha o episódio.
+ */
 async function saveStatus(
   tx: TenantTx,
   auth: ApiKeyAuth,
   row: InstanceRow,
   status: InstanceStatus,
   phone: string | null,
+  requested = false,
 ): Promise<Instance> {
   const connectedPhone =
     row.mode === 'live' && status === 'connected' && phone !== null && isE164(phone) ? phone : null;
   if (status === row.status && connectedPhone === (row.connected_phone ?? null)) {
     return toInstance(row);
   }
+  const episode =
+    row.mode !== 'live'
+      ? 'keep'
+      : status === 'connected' || requested
+        ? 'close'
+        : row.status === 'connected'
+          ? 'open'
+          : 'keep';
   const [updated] = await tx.query<InstanceRow>(
-    `UPDATE instances SET status = $3, connected_phone = $4, updated_at = now()
+    `UPDATE instances
+        SET status = $3, connected_phone = $4, updated_at = now(),
+            down_since = CASE $5::text WHEN 'close' THEN NULL
+                                       WHEN 'open' THEN COALESCE(down_since, now())
+                                       ELSE down_since END,
+            down_phone = CASE $5::text WHEN 'close' THEN NULL
+                                       WHEN 'open' THEN CASE WHEN down_since IS NULL
+                                                             THEN connected_phone ELSE down_phone END
+                                       ELSE down_phone END,
+            down_notified_at = CASE $5::text WHEN 'close' THEN NULL ELSE down_notified_at END
       WHERE tenant_id = $1 AND id = $2
       RETURNING ${COLUMNS}`,
-    [auth.tenantId, row.id, status, connectedPhone],
+    [auth.tenantId, row.id, status, connectedPhone, episode],
   );
   if (!updated) throw new Error('instances: UPDATE sem retorno');
   return toInstance(updated);

@@ -295,6 +295,28 @@ describe('health check das instâncias por Cron (F3-10)', () => {
     expect(sender.outbox).toEqual([]);
   });
 
+  it('queda aberta pela API (status lido antes do Cron) também avisa; sem número, o e-mail o omite', async () => {
+    const { id, ref } = inst(b, 'Agenda');
+    drop(b, 'Agenda');
+    // Como o `saveStatus` da API grava a queda: episódio aberto, aqui sem o número.
+    await db.withTenant(b.tenantId, (tx) =>
+      tx.query(
+        `UPDATE instances SET status = 'disconnected', connected_phone = NULL,
+                down_since = $3, down_phone = NULL
+          WHERE tenant_id = $1 AND id = $2`,
+        [b.tenantId, id, at(0)],
+      ),
+    );
+    await run(at(5));
+    expect(statusCalls).toContain(ref);
+    expect(sender.outbox).toEqual([]);
+    await run(at(11));
+    expect(sender.outbox).toHaveLength(1);
+    expect(sender.outbox[0]?.subject).toBe('Agenda caiu');
+    expect(sender.outbox[0]?.text).toContain('encerrou a sessão deste número às 14h30');
+    expect(sender.outbox[0]?.text).not.toMatch(/\+(\s|$)/);
+  });
+
   it('sem e-mail configurado as quedas esperam; com ele, o aviso sai uma vez', async () => {
     drop(b, 'Agenda');
     await run(at(0), { mailer: null });
