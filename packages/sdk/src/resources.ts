@@ -3,13 +3,19 @@
 // que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
 import type { HttpClient, RequestOptions } from './core.js';
 import type {
+  InboxChat,
+  InboxContact,
+  InboxMessage,
   Instance,
   InstanceConnect,
   InstanceConnectRequest,
   InstanceCreateRequest,
   InstanceQr,
   InstanceUpdateRequest,
+  ListChatsQuery,
+  ListContactsQuery,
   ListInstancesQuery,
+  ListMessagesQuery,
   Message,
   MessageSendRequest,
   OperationId,
@@ -109,6 +115,68 @@ export class Messages {
       options: rest,
     });
   }
+
+  /**
+   * Mensagens guardadas na Inbox (D-15, 90 dias), da mais nova para a mais antiga. `chat_id`
+   * filtra por conversa; `since` traz só a partir de um instante. `for await` percorre todas.
+   */
+  list(
+    instanceId: string,
+    params: ListMessagesQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<InboxMessage, ListMessagesQuery> {
+    return new PagePromise(
+      (query) =>
+        this.http.call<Page<InboxMessage>>('listMessages', {
+          path: { instance_id: instanceId },
+          query,
+          options,
+        }),
+      params,
+    );
+  }
+}
+
+export class Chats {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Conversas com mensagem nos 90 dias da Inbox, da última mensagem para a mais antiga. */
+  list(
+    instanceId: string,
+    params: ListChatsQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<InboxChat, ListChatsQuery> {
+    return new PagePromise(
+      (query) =>
+        this.http.call<Page<InboxChat>>('listChats', {
+          path: { instance_id: instanceId },
+          query,
+          options,
+        }),
+      params,
+    );
+  }
+}
+
+export class Contacts {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Contatos (pessoas) que a instância conheceu, do mais novo para o mais antigo. */
+  list(
+    instanceId: string,
+    params: ListContactsQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<InboxContact, ListContactsQuery> {
+    return new PagePromise(
+      (query) =>
+        this.http.call<Page<InboxContact>>('listContacts', {
+          path: { instance_id: instanceId },
+          query,
+          options,
+        }),
+      params,
+    );
+  }
 }
 
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
@@ -124,4 +192,7 @@ export const RESOURCE_OPERATIONS = {
   getInstanceStatus: 'zapet.instances.status()',
   disconnectInstance: 'zapet.instances.disconnect()',
   sendMessage: 'zapet.messages.send()',
+  listMessages: 'zapet.messages.list()',
+  listChats: 'zapet.chats.list()',
+  listContacts: 'zapet.contacts.list()',
 } as const satisfies Record<OperationId, string>;

@@ -377,6 +377,141 @@ export interface Message {
    */
   created_at: string;
 }
+/**
+ * Conversa da Inbox (D-15, D-19).
+ */
+export interface InboxChat {
+  /**
+   * `chat_id` estável da conversa, o mesmo dos eventos e do envio (`to`).
+   */
+  id: string;
+  type: 'user' | 'group' | (string & {});
+  /**
+   * Telefone do contato (E.164); `null` em grupos ou enquanto não é conhecido.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato ou do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Data da última mensagem da conversa (ISO 8601, UTC).
+   */
+  last_message_at: string;
+  /**
+   * Quando o Zapet conheceu a conversa (ISO 8601, UTC).
+   */
+  created_at: string;
+}
+/**
+ * Página de conversas no formato do `ListEnvelope` (D-50).
+ */
+export interface InboxChatList {
+  data: InboxChat[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Contato da Inbox (D-15, D-19).
+ */
+export interface InboxContact {
+  /**
+   * `chat_id` estável do contato, o mesmo dos eventos e do envio (`to`).
+   */
+  id: string;
+  /**
+   * Telefone (E.164), ou `null` enquanto o WhatsApp não informou.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Quando o Zapet conheceu o contato (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última mudança de nome ou telefone (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Página de contatos no formato do `ListEnvelope` (D-50).
+ */
+export interface InboxContactList {
+  data: InboxContact[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Mensagem da Inbox (D-15). O conteúdo segue o `message` dos eventos e o corpo do
+ * envio (D-22): `type` e uma chave com o mesmo nome (`text`, `image`, `location`...),
+ * mais `reply_to` quando é resposta. Tipos novos podem surgir dentro da v1: ignore as
+ * chaves que você não conhece (D-48).
+ */
+export interface InboxMessage {
+  /**
+   * Id da mensagem, o mesmo `message_id` dos eventos `message.*`.
+   */
+  id: string;
+  instance_id: string;
+  /**
+   * Conversa da mensagem.
+   */
+  chat_id: string;
+  /**
+   * Em grupo, o `chat_id` de quem mandou; `null` na conversa individual.
+   */
+  sender_chat_id: string | null;
+  /**
+   * `true` se a instância mandou (pela API ou pelo celular).
+   */
+  from_me: boolean;
+  source: WebhookEventSource;
+  /**
+   * Estado da enviada (D-78); `null` nas recebidas.
+   */
+  status: MessageStatus | null;
+  /**
+   * Tipo da mensagem (D-22). Trate os desconhecidos (D-48).
+   */
+  type: string;
+  /**
+   * Texto, quando `type` é `text`.
+   */
+  text?: string;
+  /**
+   * Id da mensagem respondida.
+   */
+  reply_to?: string;
+  /**
+   * Data da mensagem (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Quando foi editada pela última vez, ou `null`.
+   */
+  edited_at: string | null;
+  /**
+   * Quando foi apagada para todos (o conteúdo sai junto), ou `null`.
+   */
+  deleted_at: string | null;
+}
+/**
+ * Página de mensagens no formato do `ListEnvelope` (D-50).
+ */
+export interface InboxMessageList {
+  data: InboxMessage[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
 export interface HealthResponse {
   status: 'ok';
 }
@@ -435,6 +570,41 @@ export const MessageStatusValues = ['queued', 'sent', 'delivered', 'read', 'fail
 
 /** Parâmetros de query de `listInstances`. */
 export interface ListInstancesQuery {
+  /** Quantos itens devolver, de 1 a 100. */
+  limit?: number;
+  /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
+  starting_after?: string;
+  /** Cursor para a página anterior: o `id` do primeiro item recebido. Traz itens mais novos que o cursor. Não combine com `starting_after`. */
+  ending_before?: string;
+  /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
+  since?: string;
+}
+/** Parâmetros de query de `listMessages`. */
+export interface ListMessagesQuery {
+  /** Quantos itens devolver, de 1 a 100. */
+  limit?: number;
+  /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
+  starting_after?: string;
+  /** Cursor para a página anterior: o `id` do primeiro item recebido. Traz itens mais novos que o cursor. Não combine com `starting_after`. */
+  ending_before?: string;
+  /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
+  since?: string;
+  /** Só as mensagens desta conversa (`chat_...` dos eventos ou da lista de conversas). */
+  chat_id?: string;
+}
+/** Parâmetros de query de `listChats`. */
+export interface ListChatsQuery {
+  /** Quantos itens devolver, de 1 a 100. */
+  limit?: number;
+  /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
+  starting_after?: string;
+  /** Cursor para a página anterior: o `id` do primeiro item recebido. Traz itens mais novos que o cursor. Não combine com `starting_after`. */
+  ending_before?: string;
+  /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
+  since?: string;
+}
+/** Parâmetros de query de `listContacts`. */
+export interface ListContactsQuery {
   /** Quantos itens devolver, de 1 a 100. */
   limit?: number;
   /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
@@ -505,12 +675,33 @@ export const OPERATIONS = {
     query: [],
     headers: [],
   },
+  listMessages: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/messages',
+    pathParams: ['instance_id'],
+    query: ['limit', 'starting_after', 'ending_before', 'since', 'chat_id'],
+    headers: [],
+  },
   sendMessage: {
     method: 'POST',
     path: '/v1/instances/{instance_id}/messages',
     pathParams: ['instance_id'],
     query: [],
     headers: ['Idempotency-Key', 'Zapet-Dedupe'],
+  },
+  listChats: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/chats',
+    pathParams: ['instance_id'],
+    query: ['limit', 'starting_after', 'ending_before', 'since'],
+    headers: [],
+  },
+  listContacts: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/contacts',
+    pathParams: ['instance_id'],
+    query: ['limit', 'starting_after', 'ending_before', 'since'],
+    headers: [],
   },
 } as const;
 
@@ -548,5 +739,18 @@ export interface OperationTypes {
   getInstanceQr: { query: never; body: never; bodyRequired: false; response: InstanceQr };
   getInstanceStatus: { query: never; body: never; bodyRequired: false; response: Instance };
   disconnectInstance: { query: never; body: never; bodyRequired: false; response: Instance };
+  listMessages: {
+    query: ListMessagesQuery;
+    body: never;
+    bodyRequired: false;
+    response: InboxMessageList;
+  };
   sendMessage: { query: never; body: MessageSendRequest; bodyRequired: true; response: Message };
+  listChats: { query: ListChatsQuery; body: never; bodyRequired: false; response: InboxChatList };
+  listContacts: {
+    query: ListContactsQuery;
+    body: never;
+    bodyRequired: false;
+    response: InboxContactList;
+  };
 }
