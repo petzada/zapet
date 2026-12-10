@@ -20,9 +20,12 @@ describe('configuração do domínio', () => {
     expect(normalizeDomain(' https://Zapet.Example/ ')).toBe('zapet.example');
   });
 
-  it.each(['', 'zapet', 'zapet .dev', 'zapet.dev/docs', 'http://'])('recusa "%s"', (value) => {
-    expect(() => normalizeDomain(value)).toThrow(/Domínio inválido/);
-  });
+  it.each(['', 'zapet', 'zapet .example', 'zapet.example/docs', 'http://'])(
+    'recusa "%s"',
+    (value) => {
+      expect(() => normalizeDomain(value)).toThrow(/Domínio inválido/);
+    },
+  );
 
   it('a variável de ambiente ganha do arquivo; vazia, vale o arquivo', () => {
     expect(resolveDomain('zapet.example', 'outro.example')).toBe('zapet.example');

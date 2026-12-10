@@ -100,7 +100,7 @@ describe('erros em problem+json', () => {
     const { request, captured } = setup();
     const body = await expectProblem(await request('/v1/nada'), 404, 'not_found');
     expect(body.instance).toBe('/v1/nada');
-    expect(body.type).toBe('https://docs.zapet.com.br/errors/not_found');
+    expect(body.type).toBe('https://docs.zapet.dev/errors/not_found');
     expect(body.title).toBe('Não encontrado');
     expect(body.detail).toContain('GET /v1/nada');
     expect(body.hint).toBeTruthy();

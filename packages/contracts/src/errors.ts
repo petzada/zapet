@@ -4,7 +4,7 @@
 import { type ErrorCode, ErrorCodeValues, type Problem } from './generated/schemas.js';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
-export const ERROR_DOCS_BASE_URL = 'https://docs.zapet.com.br/errors/';
+export const ERROR_DOCS_BASE_URL = 'https://docs.zapet.dev/errors/';
 
 export type ErrorStatus = 400 | 401 | 402 | 403 | 404 | 409 | 422 | 429 | 500 | 503;
 

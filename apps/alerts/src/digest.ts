@@ -16,7 +16,7 @@ export const SENTRY_API = 'https://sentry.io/api/0';
 export const MILLIONSEND_API = 'https://api.millionsend.com';
 /** Projeto do Sentry lido no resumo (o do Worker da API). */
 export const SENTRY_PROJECT = 'zapet-api';
-export const DIGEST_FROM = 'Zapet <avisos@zapet.com.br>';
+export const DIGEST_FROM = 'Zapet <avisos@zapet.dev>';
 /** Máximo de issues listadas no e-mail (limite da página da API do Sentry). */
 export const DIGEST_MAX_ISSUES = 100;
 const TIMEOUT_MS = 15_000;

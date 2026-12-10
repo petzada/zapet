@@ -66,7 +66,7 @@ Legenda: ✅ a SPEC já bate com a doc · 🔧 ajuste técnico, sem escolha (já
 
 | # | SPEC | O que a doc diz | Ação |
 |---|---|---|---|
-| M1 | D-96 | Tem API transacional: `POST https://api.millionsend.com/emails`, `Authorization: Bearer ms_…`, `Idempotency-Key`, 600 req/min por chave. A API é compatível com a do Resend | ✅ 🔧 Chave `sending_access` restrita a `zapet.com.br`. Por ser compatível com o Resend, o próprio Resend vira o plano B com o mesmo adapter |
+| M1 | D-96 | Tem API transacional: `POST https://api.millionsend.com/emails`, `Authorization: Bearer ms_…`, `Idempotency-Key`, 600 req/min por chave. A API é compatível com a do Resend | ✅ 🔧 Chave `sending_access` restrita a `zapet.dev`. Por ser compatível com o Resend, o próprio Resend vira o plano B com o mesmo adapter |
 | M2 | Link mágico (D-30) | O rastreamento de clique reescreve links e detecta pré-carregamento | 🔧 Rastreamento de abertura e de clique **desligado** no domínio |
 | M3 | D-62: "dados hospedados no Brasil" | A região SES é escolhida por domínio, e o `sa-east-1` existe no enum, mas não foi confirmado na nuvem deles. A empresa é dos EUA (Wyoming) | 🔧 Pedir `sa-east-1`. Se não houver, a frase passa a ser "banco e arquivos no Brasil", e o e-mail entra no DPA como transferência internacional |
 | M4 | — | O produto é recente (repositório com 311 estrelas, termos de outubro de 2026). O plano grátis permite 100 e-mails por dia | ✅ Cabe no beta. O risco está anotado e o plano B é o M1 |
@@ -80,7 +80,7 @@ Legenda: ✅ a SPEC já bate com a doc · 🔧 ajuste técnico, sem escolha (já
 | S3 | D-56 / D-62: RLS por tenant | A PlanetScale não documenta RLS, e o pool do Hyperdrive não aceita estado de sessão (`SET` comum) | ❓ → D-121: RLS mantida via `SET LOCAL` |
 | S4 | D-56: particionamento e branching | `pg_partman` é suportado. A branch nasce sem schema e sem dados, e não há merge automático de schema | ✅ Particionamento mantido. 🔧 Migrations são aplicadas por script no CI, sem depender de branch (isso combina com a D-109) |
 | S5 | D-56: São Paulo | `aws-sa-east-1` está disponível | 🔧 Placement hint `aws:sa-east-1` no Worker da API |
-| S6 | D-93.17: mídia por URL assinada de 24 h | A URL pré-assinada do R2 sai no domínio `*.r2.cloudflarestorage.com`, e o lifecycle pode levar até cerca de 48 h para apagar | 🔧 Para o fornecedor, URL pré-assinada do R2. Para o cliente, `media.zapet.com.br` servido por Worker com token nosso (o fornecedor não aparece). Um cron apaga o que passou do prazo |
+| S6 | D-93.17: mídia por URL assinada de 24 h | A URL pré-assinada do R2 sai no domínio `*.r2.cloudflarestorage.com`, e o lifecycle pode levar até cerca de 48 h para apagar | 🔧 Para o fornecedor, URL pré-assinada do R2. Para o cliente, `media.zapet.dev` servido por Worker com token nosso (o fornecedor não aparece). Um cron apaga o que passou do prazo |
 | S7 | D-55: Queues com 8 tentativas em 24 h | `max_retries = 7`, backoff manual por `msg.attempts`, DLQ e entrega at-least-once | ✅ 🔧 `ack` e `retry` mensagem a mensagem |
 | S8 | D-101: Turnstile | O modo invisível existe e exige citar o Turnstile Privacy Addendum na política de privacidade | 🔧 Anotado na F1-06 (privacidade) |
 | S9 | D-58: site com prerender | O fallback do React Router é `__spa-fallback.html`, enquanto a Cloudflare serve `index.html`. A busca do Fumadocs precisa de `staticGET` | 🔧 Anotado na fatia do site |

@@ -61,7 +61,7 @@ export const WOOVI_TIMEOUT_MS = 15_000;
  * O `fetch` dos Workers não manda `User-Agent`; com ele, a Woovi acha as chamadas do Zapet nos
  * registros dela (e libera na proteção, se preciso).
  */
-export const WOOVI_USER_AGENT = 'Zapet/1.0 (+https://zapet.com.br)';
+export const WOOVI_USER_AGENT = 'Zapet/1.0 (+https://zapet.dev)';
 /**
  * Pausas antes de repetir um pedido desafiado pela borda Cloudflare da Woovi (403 com "Just a
  * moment...", `cf-mitigated: challenge`). O pedido não chegou à API: repetir é seguro.

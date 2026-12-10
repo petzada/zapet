@@ -20,7 +20,7 @@ export interface SiteUrls {
 
 const DOMAIN_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
-/** Aceita `zapet.dev`, `https://zapet.dev/` ou ` Zapet.dev `; devolve só o domínio. */
+/** Aceita `zapet.example`, `https://zapet.example/` ou ` Zapet.Example `; devolve só o domínio. */
 export function normalizeDomain(value: string): string {
   const domain = value
     .trim()

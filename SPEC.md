@@ -91,7 +91,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 ### Rodada 4: estrutura do produto
 
 - **D-13 · Organização:** **Conta → Projetos → (instâncias, API keys, webhook, inbox)**. A franquia do plano é da conta inteira e as instâncias são distribuídas livremente entre os projetos.
-- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.com.br/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+**: logo, cores e domínio próprios. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
+- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.dev/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+**: logo, cores e domínio próprios. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
 - **D-15 · Dados: Inbox API já no MVP.** O Zapet guarda mensagens, chats e contatos de cada instância e expõe listagens (`/chats`, `/contacts`, `/messages`). Consequências:
   - Banco e storage por tenant, com política de retenção e LGPD (retenção e mídia na rodada 5).
   - É o maior diferencial técnico frente a W-API e UAZapi para quem constrói CRM.
@@ -124,13 +124,13 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 - **D-21 · Erros:** **RFC 9457 (`application/problem+json`)**. Usamos os *extension members* que a própria RFC permite para não perder a didática:
   ```json
   {
-    "type": "https://docs.zapet.com.br/errors/instance_disconnected",
+    "type": "https://docs.zapet.dev/errors/instance_disconnected",
     "title": "Instância desconectada",
     "status": 409,
     "detail": "O WhatsApp da instância inst_7Kx2 foi desconectado do celular.",
     "instance": "/v1/instances/inst_7Kx2/messages",
     "code": "instance_disconnected",
-    "hint": "Reconecte pelo link https://conectar.zapet.com.br/abc ou chame POST /v1/instances/inst_7Kx2/connect",
+    "hint": "Reconecte pelo link https://conectar.zapet.dev/abc ou chame POST /v1/instances/inst_7Kx2/connect",
     "request_id": "req_9fA3..."
   }
   ```
@@ -246,9 +246,9 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
   - ~~Branching do PlanetScale para migrations seguras.~~ *(10/12/2026: a branch nasce vazia e não faz merge de schema; migrations rodam por script no CI, D-109.)*
 - **D-57 · Auth: Better Auth** (adapter Postgres), Google + link mágico (D-30), organizações/membros para os planos Constructor+ (D-16). API keys (`zp_live_`/`zp_test_`) gravadas como hash, com prefixo visível.
 - **D-58 · Frontend: Vite + React na Cloudflare (Workers Static Assets).**
-  - **Painel** (`app.zapet.com.br`): SPA Vite + React.
-  - **Site + doc** (`zapet.com.br`, `docs.zapet.com.br`): **React Router v7 com prerender** (HTML completo para SEO e crawlers de IA). Fumadocs roda sobre ele, e a referência da API sai do Scalar.
-  - **Link de conexão** (`conectar.zapet.com.br`): página leve, com WebSocket para o status ao vivo.
+  - **Painel** (`app.zapet.dev`): SPA Vite + React.
+  - **Site + doc** (`zapet.dev`, `docs.zapet.dev`): **React Router v7 com prerender** (HTML completo para SEO e crawlers de IA). Fumadocs roda sobre ele, e a referência da API sai do Scalar.
+  - **Link de conexão** (`conectar.zapet.dev`): página leve, com WebSocket para o status ao vivo.
 - **D-59 · Construção:** **fundador + agentes de IA (Claude Code)**. Monorepo TypeScript (pnpm + Turborepo), testes desde o início, e a spec vai virar um **plano de implementação fatiado em tarefas pequenas e verificáveis**.
 
 ### Estrutura do monorepo (confirmada e expandida pela D-108; versão final no PLANO.md)
@@ -256,9 +256,9 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 zapet/
 ├─ apps/
 │  ├─ api/          # Worker: /v1, relay, MCP, agente de suporte (Hono)
-│  ├─ dashboard/    # Vite + React SPA (app.zapet.com.br)
+│  ├─ dashboard/    # Vite + React SPA (app.zapet.dev)
 │  ├─ web/          # React Router v7 prerender: site + docs (Fumadocs)
-│  └─ connect/      # Página pública de conexão (conectar.zapet.com.br)
+│  └─ connect/      # Página pública de conexão (conectar.zapet.dev)
 ├─ packages/
 │  ├─ sdk/          # npm "zapet" (D-25)
 │  ├─ cli/          # npx zapet listen (D-27)
@@ -352,7 +352,7 @@ zapet/
 ### Rodada 20: fechamento antes da implementação (2026-12-10)
 
 - **D-95 · Avisos só por e-mail no MVP:** trial (D5/D6), cobrança (D0/D2/D5/D25) e avisos da D-83 vão só por e-mail e banner. Corrige a D-08 e a D-42. As versões de WhatsApp desenhadas em `emails.html` ficam guardadas para depois. Motivo: uma regra só, e o número de founder (D-82) não fica exposto a volume.
-- **D-96 · E-mail transacional: MillionSend.** Remetente `avisos@zapet.com.br` (DESIGN.md). O adapter fica em `packages/emails`, atrás de uma interface, com fake nos testes.
+- **D-96 · E-mail transacional: MillionSend.** Remetente `avisos@zapet.dev` (DESIGN.md). O adapter fica em `packages/emails`, atrás de uma interface, com fake nos testes.
 - **D-97 · Beta fechado por convite por e-mail:** o fundador escolhe as pessoas da lista no admin; cada uma recebe um link de cadastro válido só para aquele e-mail. O cadastro fica fechado para os demais; "Pedir convite" grava na mesma lista. No lançamento aberto, o cadastro abre.
 - **D-98 · Sem mês grátis de Fundador:** o beta usa o trial normal de 7 dias com cartão ou Pix (D-08). Substitui o bônus da D-66. O site e o checkout não falam em bônus nem em cupom.
 - **D-99 · Lista de espera só com e-mail:** as perguntas "o que está construindo" e "com qual ferramenta" ficam no 1º acesso do painel (D-32), sem dado duplicado.
@@ -392,7 +392,7 @@ Conferência feita contra a doc oficial de WhatsMiau, AbacatePay, Woovi, Million
   1. `instanceName` = `zp_<ulid>`.
   2. O `apps/ingress` exige um segredo nosso, enviado pelo WhatsMiau em `webhook.headers`; toda instância nasce com a lista completa de eventos.
   3. `sent` = 2xx do fornecedor confirmado pelo eco `fromMe` em `messages.upsert`; `message.failed` = erro síncrono ou timeout sem eco em 60 s; **nunca reenviar ao fornecedor sozinho** (ele não tem idempotência).
-  4. Mídia recebida é copiada do `mediaUrl` do fornecedor para o R2 na chegada; para o cliente, servida por `media.zapet.com.br` (Worker com token nosso), e um cron apaga o que venceu.
+  4. Mídia recebida é copiada do `mediaUrl` do fornecedor para o R2 na chegada; para o cliente, servida por `media.zapet.dev` (Worker com token nosso), e um cron apaga o que venceu.
   5. 423 do fornecedor (conta mestre suspensa) = `503 provider_unavailable` + alerta crítico.
   6. No D5, o `delete` é repetido enquanto o fornecedor responder 502; 404 conta como feito.
   7. MCP com `createMcpHandler` + plugin `mcp()` do Better Auth como servidor OAuth; Better Auth e cliente `pg` criados por requisição (o guia proíbe conexão aberta no escopo do módulo).
@@ -423,7 +423,7 @@ O Garimpo (projeto do fundador, em produção) já cobra cartão pelo AbacatePay
 - [ ] **WhatsMiau (opcional, nada bloqueia):** se retentam webhooks que falharam (D-118) e a tabela do `statusReason` (D-93.7). Validade do pareamento e tamanho de mídia já têm decisão (D-128, D-129) e são medidos na conta interna
 - [x] **Regime:** Simples com Fator R (D-113). Falta abrir/ajustar o CNPJ com o contador
 - [ ] **Meta Ads:** conta de anúncios de reserva e teste pequeno de criativos (D-64)
-- [ ] **Domínios:** zapet.com.br e subdomínios (app, docs, conectar)
+- [ ] **Domínios:** zapet.dev e subdomínios (app, docs, conectar)
 - [ ] **WhatsMiau:** aviso prévio de reajuste por escrito. *(Cobrança da vaga respondida: D-130. Reconciliação: não existe no fornecedor, D-118.)*
 - [ ] **Taxas reais** do AbacatePay e da Woovi para recalcular a margem (D-84)
 - [ ] **NFS-e em lote no beta** (D-88), no regime da D-113

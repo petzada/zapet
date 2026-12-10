@@ -4,7 +4,7 @@
 /**
  * Catálogo fechado de `code` de erro (D-93.3). Todo erro da API usa um destes
  * valores; um `code` novo entra aqui antes de ser usado (PLANO.md §1.2, regra 4).
- * Cada um tem página em `https://docs.zapet.com.br/errors/<code>`.
+ * Cada um tem página em `https://docs.zapet.dev/errors/<code>`.
  */
 export type ErrorCode =
   | 'invalid_request'

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Painel (Vite + React SPA) em app.zapet.com.br.",
+  "description": "Painel (Vite + React SPA) em app.zapet.dev.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

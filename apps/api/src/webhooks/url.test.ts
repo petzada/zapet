@@ -40,7 +40,7 @@ describe('URL do webhook: só https público (SSRF)', () => {
     ['https://intranet/hook', 'private_host'],
     ['https://servidor.internal/hook', 'private_host'],
     ['https://impressora.local/hook', 'private_host'],
-    ['https://api.zapet.com.br/v1/health', 'private_host'],
+    ['https://api.zapet.dev/v1/health', 'private_host'],
     ['https://zapet.dev', 'private_host'],
     ['nada a ver', 'invalid'],
     [`https://exemplo.com/${'a'.repeat(2050)}`, 'too_long'],

@@ -35,7 +35,7 @@ describe('scrubEvent', () => {
   it('tira corpo, cookies, query string, usuário, headers fora da lista e console', () => {
     const event: Event = {
       request: {
-        url: 'https://api.zapet.com.br/v1/instances/inst_1/messages?text=oi#x',
+        url: 'https://api.zapet.dev/v1/instances/inst_1/messages?text=oi#x',
         method: 'POST',
         data: '{"text":"conteúdo da mensagem"}',
         cookies: { sessao: 'abc' },
@@ -56,7 +56,7 @@ describe('scrubEvent', () => {
 
     const scrubbed = scrubEvent(event);
     expect(scrubbed.request).toEqual({
-      url: 'https://api.zapet.com.br/v1/instances/inst_1/messages',
+      url: 'https://api.zapet.dev/v1/instances/inst_1/messages',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

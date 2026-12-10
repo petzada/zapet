@@ -109,7 +109,7 @@ B.push(`<div><div class="blabel">S1 · Link de conexão · página pública <spa
 
 // S2 painel
 const modalLink = (status, extra='') => `<div class="modal" style="width:480px"><h3>Link de conexão</h3><p>Mande para quem tem o celular deste número. A pessoa abre, escaneia e pronto, sem criar conta.</p>
-  <div class="field"><label>Link</label><div class="inp mono ro" style="box-shadow:inset 0 0 0 1px var(--color-border)">conectar.zapet.com.br/q8Lm2vT9<span class="end">${ic('copy','width:15px;height:15px')}</span></div><div class="hint">Vale até amanhã, 14h02 · só funciona uma vez</div></div>
+  <div class="field"><label>Link</label><div class="inp mono ro" style="box-shadow:inset 0 0 0 1px var(--color-border)">conectar.zapet.dev/q8Lm2vT9<span class="end">${ic('copy','width:15px;height:15px')}</span></div><div class="hint">Vale até amanhã, 14h02 · só funciona uma vez</div></div>
   <div style="display:flex;align-items:center;gap:8px;margin-top:16px">${status}</div>${extra}
   <div class="foot" style="justify-content:space-between"><button class="btn gho sm">Mais opções</button><div style="display:flex;gap:8px"><button class="btn sec">Copiar link</button><button class="btn pri">Enviar por WhatsApp</button></div></div></div>`;
 B.push(`<div><div class="blabel">S2 · Link de conexão · no painel <span>— modal aberto pela instância; o status acompanha o que o cliente faz</span></div><div class="sheet">
@@ -122,7 +122,7 @@ B.push(`<div><div class="blabel">S2 · Link de conexão · no painel <span>— m
 </div></div>`);
 
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Link de conexão · estados</h1>
-<p>Quadros 01–05 mostram a página pública <code>conectar.zapet.com.br/&lt;token&gt;</code>, aberta pelo cliente final (não técnico). S1 traz as partes que mudam nela; S2, o modal do painel de quem envia o link.</p>
+<p>Quadros 01–05 mostram a página pública <code>conectar.zapet.dev/&lt;token&gt;</code>, aberta pelo cliente final (não técnico). S1 traz as partes que mudam nela; S2, o modal do painel de quem envia o link.</p>
 <p><b>Decisões aplicadas:</b> link vale 24 h e uma conexão · no celular, código de 8 letras no lugar do QR (confirmado na doc do WhatsMiau; sem prazo na tela: renova sozinho a cada 60 s, D-128) · a página mostra a organização de quem convidou · sem logo do WhatsApp e sem "oficial" (D-60).</p></div>` + B.join('');
 </script>
 </body>

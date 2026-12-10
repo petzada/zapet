@@ -47,7 +47,7 @@
   --color-on-bubble-out: #ffffff;
   --color-qr-bg: #ffffff;              /* o QR é sempre escuro sobre branco, para o celular ler */
   --color-qr-fg: #111111;
-  /* Site (zapet.com.br) — só o site usa; o painel continua sóbrio. Direção C "bento editorial", 2026-12-10. */
+  /* Site (zapet.dev) — só o site usa; o painel continua sóbrio. Direção C "bento editorial", 2026-12-10. */
   --site-bg: #ffffff;
   --site-tile: #f1f1ef;               /* bloco neutro do bento */
   --site-caramel: #e39a4c;            /* caramelo do mascote, para blocos e faixas grandes */

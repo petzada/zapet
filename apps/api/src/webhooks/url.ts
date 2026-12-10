@@ -36,10 +36,9 @@ const BLOCKED_SUFFIXES = [
   '.example',
   '.invalid',
   // O próprio Zapet: um webhook apontando para cá viraria laço.
-  '.zapet.com.br',
   '.zapet.dev',
 ];
-const BLOCKED_HOSTS = new Set(['localhost', 'zapet.com.br', 'zapet.dev']);
+const BLOCKED_HOSTS = new Set(['localhost', 'zapet.dev']);
 
 /** Confere a URL e devolve a forma normalizada que vai para o banco. */
 export function checkWebhookUrl(raw: unknown): UrlCheck {

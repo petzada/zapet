@@ -21,13 +21,13 @@ info:
       deduplique pelo `id` do evento (D-24, D-93.6).
   contact:
     name: Zapet
-    url: https://docs.zapet.com.br
+    url: https://docs.zapet.dev
   license:
     name: Proprietária
     identifier: LicenseRef-Zapet-Proprietary
 
 servers:
-  - url: https://api.zapet.com.br
+  - url: https://api.zapet.dev
     description: Produção (as keys `zp_test_` usam o sandbox simulado, D-26).
 
 security:
@@ -678,7 +678,7 @@ components:
       description: |
         Catálogo fechado de `code` de erro (D-93.3). Todo erro da API usa um destes
         valores; um `code` novo entra aqui antes de ser usado (PLANO.md §1.2, regra 4).
-        Cada um tem página em `https://docs.zapet.com.br/errors/<code>`.
+        Cada um tem página em `https://docs.zapet.dev/errors/<code>`.
       type: string
       enum:
         - invalid_request
@@ -711,7 +711,7 @@ components:
           description: Página da documentação deste erro, escrita para humanos e IA.
           type: string
           format: uri
-          pattern: '^https://docs\.zapet\.com\.br/errors/[a-z_]+$'
+          pattern: '^https://docs\.zapet\.dev/errors/[a-z_]+$'
         title:
           description: Resumo curto do erro, em português. Igual para todo erro com o mesmo `code`.
           type: string
@@ -1178,7 +1178,7 @@ components:
     ProblemInvalidPhone:
       summary: Telefone em formato ambíguo (D-19)
       value:
-        type: https://docs.zapet.com.br/errors/invalid_phone
+        type: https://docs.zapet.dev/errors/invalid_phone
         title: Número inválido
         status: 422
         detail: '"9999-000" não parece um telefone.'
@@ -1190,7 +1190,7 @@ components:
     ProblemInstanceDisconnected:
       summary: Instância desconectada (D-21)
       value:
-        type: https://docs.zapet.com.br/errors/instance_disconnected
+        type: https://docs.zapet.dev/errors/instance_disconnected
         title: Instância desconectada
         status: 409
         detail: O WhatsApp da instância inst_7Kx2 foi desconectado do celular.
@@ -1202,7 +1202,7 @@ components:
     ProblemRateLimited:
       summary: Muitas mensagens por segundo (D-49)
       value:
-        type: https://docs.zapet.com.br/errors/rate_limited
+        type: https://docs.zapet.dev/errors/rate_limited
         title: Muitas requisições
         status: 429
         detail: A instância inst_7Kx2 passou de 10 mensagens por segundo.
@@ -1215,7 +1215,7 @@ components:
     ProblemProviderUnavailable:
       summary: Fornecedor fora (D-75)
       value:
-        type: https://docs.zapet.com.br/errors/provider_unavailable
+        type: https://docs.zapet.dev/errors/provider_unavailable
         title: Instabilidade no fornecedor do WhatsApp
         status: 503
         detail: Instabilidade no fornecedor do WhatsApp, não é o seu código.
@@ -1228,7 +1228,7 @@ components:
     ProblemQuotaExceeded:
       summary: Franquia de instâncias de produção esgotada (D-76)
       value:
-        type: https://docs.zapet.com.br/errors/quota_exceeded
+        type: https://docs.zapet.dev/errors/quota_exceeded
         title: Franquia de instâncias esgotada
         status: 402
         detail: A franquia da conta é de 1 instância de produção, e todas estão em uso.
@@ -1240,7 +1240,7 @@ components:
     ProblemIdempotencyKeyReused:
       summary: Mesma Idempotency-Key com corpo diferente (D-93.4)
       value:
-        type: https://docs.zapet.com.br/errors/idempotency_key_reused
+        type: https://docs.zapet.dev/errors/idempotency_key_reused
         title: Idempotency-Key reutilizada
         status: 422
         detail: Esta Idempotency-Key já foi usada com outro corpo nas últimas 24 h.
@@ -1252,7 +1252,7 @@ components:
     ProblemInstanceModeMismatch:
       summary: Instância e key de modos diferentes (D-93.5)
       value:
-        type: https://docs.zapet.com.br/errors/instance_mode_mismatch
+        type: https://docs.zapet.dev/errors/instance_mode_mismatch
         title: Instância e key de modos diferentes
         status: 409
         detail: A instância inst_7Kx2 é de teste e a key é de produção (zp_live_).

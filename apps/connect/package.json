@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Página pública de conexão (conectar.zapet.com.br).",
+  "description": "Página pública de conexão (conectar.zapet.dev).",
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",

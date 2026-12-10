@@ -27,7 +27,7 @@ export function liveRoutes(): Hono<DashboardEnv> {
     if (!namespaceOf(c.env)) {
       throw new ApiError('not_found', {
         detail: `A rota ${c.req.method} ${c.req.path} não existe.`,
-        hint: 'Confira o método e o caminho na referência da API: https://docs.zapet.com.br',
+        hint: 'Confira o método e o caminho na referência da API: https://docs.zapet.dev',
       });
     }
     await next();

@@ -286,7 +286,6 @@ describe('personalização pela ferramenta (D-32)', () => {
     for (const tool of ['lovable', 'cursor', 'bolt', 'claude_code', 'n8n', 'own_code'] as const) {
       const content = toolContent(tool, 'https://outra.origem.test');
       for (const snippet of content.sendSnippets('inst_abc')) {
-        expect(snippet.text).not.toContain('zapet.com.br');
         expect(snippet.text).not.toContain('zapet.dev');
       }
     }
