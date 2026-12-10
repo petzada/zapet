@@ -179,6 +179,39 @@ describe('quadros de emails.html', () => {
     expect(email.subject).toBe('<script>alert(1)</script> caiu');
   });
 
+  it('sem o número da queda, omite o número em vez de mostrar um "+" sozinho', async () => {
+    const { renderNoticeEmail } = await import('./mailer.js');
+    const at = new Date('2026-12-10T17:30:00Z');
+    const unsubscribeUrl = 'https://app.example.com/avisos/desligar?t=x';
+    const one = renderNoticeEmail(
+      'instance_disconnected',
+      {
+        organization: 'Org',
+        unsubscribeUrl,
+        instances: [{ name: 'Recepção', phone: null, disconnectedAt: at }],
+      },
+      config,
+    );
+    expect(one.preheader).toBe('Às 14h30. Envios voltam 409.');
+    expect(one.text).toContain('O WhatsApp encerrou a sessão deste número às 14h30.');
+    expect(one.text).not.toMatch(/\+(\s|$)/);
+    const many = renderNoticeEmail(
+      'instance_disconnected',
+      {
+        organization: 'Org',
+        unsubscribeUrl,
+        instances: [
+          { name: 'Recepção', phone: '', disconnectedAt: at },
+          { name: 'Cobrança', phone: '5511955554433', disconnectedAt: at },
+        ],
+      },
+      config,
+    );
+    expect(many.text).toContain('+55 11 95555-4433 · 14h30');
+    expect(many.text).not.toMatch(/\+(\s|$)/);
+    expect(many.text).not.toContain(' · 14h30 ·');
+  });
+
   it('link que não é https não vira link clicável', async () => {
     const { renderAccountEmail } = await import('./mailer.js');
     for (const url of ['javascript:alert(1)', 'data:text/html,oi', 'http://example.com/x']) {

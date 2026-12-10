@@ -1,0 +1,115 @@
+// Cron Triggers do Worker da API (SPEC: health check das instâncias no fornecedor; depois, a régua
+// de cobrança da F4-06). O `scheduled` do `src/index.ts` chama `runScheduled`, que escolhe o job
+// pela expressão do trigger. Cada expressão aqui precisa estar em `triggers.crons` do wrangler.jsonc.
+import { connectionStringFromEnv, createDb, type Db } from '@zapet/db';
+import { type EmailEnv, type Mailer, mailerFromEnv } from '@zapet/emails';
+import { parseTenantIds } from '@zapet/flags';
+import { type Provider, WhatsMiauProvider } from '@zapet/provider';
+import type { Env } from '../env.js';
+import { liveInstancesEnabled } from '../instances/live.js';
+import { type CronLogger, consoleCronLogger, runInstanceHealth } from './health.js';
+
+/**
+ * Health check das instâncias (F3-10): a cada 5 minutos. Com o aviso depois de 10 minutos fora
+ * (D-83), o e-mail sai entre 10 e 20 minutos depois da queda.
+ */
+export const INSTANCE_HEALTH_CRON = '*/5 * * * *';
+
+/** Tempo limite de cada consulta de estado ao fornecedor (o padrão do adapter é 15 s). */
+export const CHECK_TIMEOUT_MS = 8_000;
+
+/** Ambiente do Cron: o da API mais o do e-mail (`@zapet/emails`, todos opcionais). */
+export type CronEnv = Env & EmailEnv;
+
+export interface CronOverrides {
+  readonly db?: Db;
+  readonly provider?: Provider | null;
+  readonly mailer?: Mailer | null;
+  readonly now?: () => Date;
+  readonly log?: CronLogger;
+}
+
+export async function runScheduled(
+  cron: string,
+  env: CronEnv,
+  overrides: CronOverrides = {},
+): Promise<void> {
+  const log = overrides.log ?? consoleCronLogger;
+  if (cron !== INSTANCE_HEALTH_CRON) {
+    log({ level: 'warn', event: 'cron.unknown_trigger' });
+    return;
+  }
+  await instanceHealthJob(env, overrides, log);
+}
+
+async function instanceHealthJob(
+  env: CronEnv,
+  overrides: CronOverrides,
+  log: CronLogger,
+): Promise<void> {
+  // Regra 9: só os tenants com `instances.live` ligada. Hoje a flag é `internal`, então a lista
+  // sai de INTERNAL_TENANT_IDS; quando abrir para mais contas, a lista vem do banco.
+  const tenantIds = parseTenantIds(env.INTERNAL_TENANT_IDS).filter((id) =>
+    liveInstancesEnabled(env, id),
+  );
+  if (tenantIds.length === 0) return;
+
+  let db = overrides.db;
+  if (!db) {
+    let connectionString: string;
+    try {
+      connectionString = connectionStringFromEnv(env);
+    } catch {
+      log({ level: 'warn', event: 'cron.health.db_unconfigured' });
+      return;
+    }
+    db = createDb({ connectionString, max: 2 });
+  }
+  try {
+    await runInstanceHealth({
+      db,
+      provider: overrides.provider !== undefined ? overrides.provider : providerFromEnv(env, log),
+      mailer: overrides.mailer !== undefined ? overrides.mailer : mailerFromEnvSafe(env, log),
+      tenantIds,
+      log,
+      ...(overrides.now ? { now: overrides.now } : {}),
+    });
+  } finally {
+    if (!overrides.db) await db.end();
+  }
+}
+
+/** Adapter real pelos secrets, com tempo limite curto. Sem configuração, `null`. */
+function providerFromEnv(env: CronEnv, log: CronLogger): Provider | null {
+  const apiKey = env.WHATSMIAU_API_KEY?.trim();
+  const ingressUrl = env.WHATSMIAU_INGRESS_URL?.trim();
+  const ingressSecret = env.WHATSMIAU_INGRESS_SECRET;
+  if (!apiKey || !ingressUrl || !ingressSecret) return null;
+  try {
+    return new WhatsMiauProvider({
+      apiKey,
+      ingressUrl,
+      ingressSecret,
+      baseUrl: env.WHATSMIAU_API_URL,
+      timeoutMs: CHECK_TIMEOUT_MS,
+      onAlert: (alert) =>
+        log({ level: 'error', event: 'cron.health.provider_alert', alert: alert.kind }),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Envio real só com a configuração completa (chave do MillionSend, remetente, painel). */
+function mailerFromEnvSafe(env: CronEnv, log: CronLogger): Mailer | null {
+  try {
+    return mailerFromEnv(env);
+  } catch (error) {
+    log({
+      level: 'error',
+      event: 'cron.health.mailer_invalid',
+      error_name: error instanceof Error ? error.name : typeof error,
+    });
+    return null;
+  }
+}

@@ -208,6 +208,9 @@ importers:
       '@zapet/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@zapet/emails':
+        specifier: workspace:*
+        version: link:../../packages/emails
       '@zapet/flags':
         specifier: workspace:*
         version: link:../../packages/flags

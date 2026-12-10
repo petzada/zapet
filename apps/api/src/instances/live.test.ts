@@ -223,6 +223,22 @@ describe('instâncias de produção (F3-04)', () => {
     return row.ref;
   }
 
+  /** Episódio de queda da instância (F3-10, migration 0007). */
+  async function episodeOf(
+    session: Session,
+    publicId: string,
+  ): Promise<{ down: boolean; down_phone: string | null }> {
+    const [row] = await db.withTenant(session.tenantId, (tx) =>
+      tx.query<{ down: boolean; down_phone: string | null }>(
+        `SELECT down_since IS NOT NULL AS down, down_phone FROM instances
+          WHERE tenant_id = $1 AND id = $2`,
+        [session.tenantId, fromPublicId('inst', publicId)],
+      ),
+    );
+    if (!row) throw new Error('instância sem linha');
+    return row;
+  }
+
   async function liveCount(session: Session): Promise<number> {
     const [row] = await db.withTenant(session.tenantId, (tx) =>
       tx.query<{ n: number }>(
@@ -609,6 +625,8 @@ describe('instâncias de produção (F3-04)', () => {
         status: 'disconnected',
         connected_phone: null,
       });
+      // Desconectar de propósito não abre episódio de queda: nenhum aviso (F3-10).
+      expect(await episodeOf(ana, inst.id)).toEqual({ down: false, down_phone: null });
       const count = await liveCount(ana);
 
       // Outro número na mesma instância, pelo código de pareamento (D-107).
@@ -633,6 +651,17 @@ describe('instâncias de produção (F3-04)', () => {
         200,
       );
       expect(status).toMatchObject({ status: 'disconnected', connected_phone: null });
+      // A queda lida pelo status abre o episódio com o número que caiu, para o Cron avisar (F3-10).
+      expect(await episodeOf(ana, inst.id)).toEqual({ down: true, down_phone: PHONE_B });
+
+      // Reconectou: o episódio fecha.
+      await expectConnect(await api(anaLive, 'POST', `${LIVE}/${inst.id}/connect`));
+      expect(await episodeOf(ana, inst.id)).toEqual({ down: true, down_phone: PHONE_B });
+      provider.simulateScan(ref, PHONE_B);
+      await expectInstance(await api(anaLive, 'GET', `${LIVE}/${inst.id}/status`), 200);
+      expect(await episodeOf(ana, inst.id)).toEqual({ down: false, down_phone: null });
+      provider.simulateDisconnect(ref);
+      await expectInstance(await api(anaLive, 'GET', `${LIVE}/${inst.id}/status`), 200);
     });
 
     it('phone fora de E.164: 422 invalid_phone, sem chamar o fornecedor', async () => {
