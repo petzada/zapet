@@ -41,7 +41,17 @@ export interface NoticeEmails {
 }
 
 export type AccountKind = keyof AccountEmails;
-export type EmailKind = AccountKind | NoticeKind;
+/** E-mails de quem ainda não tem conta (a lista de espera do site, F1-04). */
+export type LeadKind = 'waitlist_confirmation';
+export type EmailKind = AccountKind | NoticeKind | LeadKind;
+
+/** Só monta a confirmação da lista de espera (prévia e testes). */
+export function renderWaitlistConfirmation(
+  data: t.WaitlistConfirmationData,
+  config: EmailConfig,
+): RenderedEmail {
+  return render(t.waitlistConfirmation(data, config), withMascot(config));
+}
 
 const accountTemplates: {
   readonly [K in AccountKind]: (data: AccountEmails[K], config: EmailConfig) => EmailContent;
@@ -137,6 +147,23 @@ export class Mailer {
     options: SendOptions = {},
   ): Promise<SendResult> {
     return this.#deliver(kind, to, renderAccountEmail(kind, data, this.#config), options);
+  }
+
+  /**
+   * Confirmação de quem entrou na lista de espera (F1-04). Use uma `idempotencyKey` derivada do
+   * e-mail (sem o e-mail em claro): uma nova tentativa não manda duas confirmações.
+   */
+  async sendWaitlistConfirmation(
+    to: string,
+    data: t.WaitlistConfirmationData,
+    options: SendOptions = {},
+  ): Promise<SendResult> {
+    return this.#deliver(
+      'waitlist_confirmation',
+      to,
+      renderWaitlistConfirmation(data, this.#config),
+      options,
+    );
   }
 
   async notify<K extends NoticeKind>(

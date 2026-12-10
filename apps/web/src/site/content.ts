@@ -2,6 +2,8 @@
 // Agência nunca tem preço em tela (D-85). Extras de agência saem como "em breve" (D-68).
 // Diferença para o quadro: o aviso do teste é só por e-mail (D-95 tirou o WhatsApp do MVP).
 // Preços, franquias e o valor do número extra vêm do @zapet/pricing: nenhum valor fica escrito aqui.
+// O domínio vem de `config.ts`.
+
 import {
   AGENCY_NAME,
   EXTRA_INSTANCE_CENTS,
@@ -11,6 +13,7 @@ import {
   type SelfServePlan,
   type SelfServePlanId,
 } from '@zapet/pricing';
+import { SITE } from './config.ts';
 
 const tier = (id: SelfServePlanId): SelfServePlan =>
   PRICE_TABLE.find((p) => p.id === id) as SelfServePlan;
@@ -31,7 +34,7 @@ export const PROMPT_TAB = 'Prompt p/ Lovable';
 export const PROMPT = `Quando um paciente marcar consulta, mande
 uma confirmação pelo WhatsApp com a Zapet.
 Use zapet.messages.send e a key do .env.
-Docs: docs.zapet.com.br/llms.txt`;
+Docs: docs.${SITE.domain}/llms.txt`;
 
 export const STEPS = ['Crie a instância', 'Conecte pelo QR', 'Cole o prompt'] as const;
 

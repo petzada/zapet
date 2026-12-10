@@ -1,5 +1,5 @@
 // Lista de espera do site (F1-03, D-66 fase 1): `POST /v1/waitlist`. Rota interna, fora do
-// contrato público da OpenAPI: quem chama é o formulário de `zapet.com.br` (quadro S1 de
+// contrato público da OpenAPI: quem chama é o formulário do site (`SITE_ORIGINS`; quadro S1 de
 // `design/telas/site.html`), direto do navegador, sem key.
 //
 // Corpo: `{ email, consent: true, consent_version, turnstile_token }`.
@@ -15,11 +15,29 @@
 // um limite por IP (binding `WAITLIST_RATE_LIMITER`, constantes no `wrangler.jsonc`) segura
 // quem martela a rota, inclusive para descobrir quem já está na lista: `429 rate_limited`.
 // Nada de e-mail em log nem no Sentry (D-73): o erro do banco sobe sem a mensagem original.
+//
+// Depois de gravar (F1-04), em `waitUntil`: o contato vai para o segmento da lista no MillionSend
+// e quem entrou agora recebe a confirmação (`followup.ts`). Falha ali nunca muda a resposta.
 import { connectionStringFromEnv, createDb, type Db } from '@zapet/db';
+import {
+  type ContactList,
+  isEmailError,
+  type Mailer,
+  mailerFromEnv,
+  millionSendContactsFromEnv,
+} from '@zapet/emails';
 import { type Context, Hono } from 'hono';
 import { type FetchLike, verifyTurnstile } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
+import type { Logger } from '../log.js';
+import { siteOrigins } from '../middleware/site-cors.js';
+import type { ErrorReporter } from '../sentry.js';
+import {
+  type WaitlistFollowUpDeps,
+  type WaitlistFollowUpStep,
+  waitlistFollowUp,
+} from './followup.js';
 
 /**
  * Versão vigente do texto de aceite do formulário ("Aceito receber e-mails do Zapet sobre o
@@ -37,6 +55,18 @@ export interface WaitlistRoutesOptions {
   readonly fetch?: FetchLike;
   /** Abre o banco da requisição. Padrão: Hyperdrive ou `DATABASE_URL`, uma conexão. */
   readonly openDb?: (connectionString: string) => Db;
+  /** Log das falhas do MillionSend, só com metadados. Padrão: nenhum. */
+  readonly logger?: Logger;
+  /** Sentry das falhas do MillionSend. Padrão: nenhum. */
+  readonly reporter?: ErrorReporter;
+  /**
+   * MillionSend (F1-04). Padrão: do ambiente (`MILLIONSEND_API_KEY`, `EMAIL_FROM`,
+   * `EMAIL_APP_URL`...). Nos testes, os fakes; `null` desliga.
+   */
+  readonly millionSend?: {
+    readonly contacts?: ContactList | null;
+    readonly mailer?: Mailer | null;
+  };
 }
 
 interface WaitlistConfig {
@@ -44,7 +74,9 @@ interface WaitlistConfig {
   readonly connectionString: string;
 }
 
-type WaitlistEnv = { Bindings: Env };
+type WaitlistEnv = { Bindings: Env; Variables: { requestId?: string } };
+
+const ROUTE = '/v1/waitlist';
 
 const MAX_EMAIL_LENGTH = 320;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
@@ -90,6 +122,7 @@ export function waitlistRoutes(options: WaitlistRoutesOptions = {}): Hono<Waitli
         // A mensagem do driver pode trazer a linha recusada (com o e-mail): não sobe.
         throw new WaitlistStoreError();
       });
+      await scheduleFollowUp(c, options, { email, created: result.created });
       c.header('Cache-Control', 'no-store');
       return c.json(
         {
@@ -107,6 +140,59 @@ export function waitlistRoutes(options: WaitlistRoutesOptions = {}): Hono<Waitli
   });
 
   return app;
+}
+
+/**
+ * Agenda o pós-cadastro (contato no segmento e confirmação) em `waitUntil` e volta na hora. Sem
+ * contexto de execução (testes com `app.request`), devolve a promessa, que nunca rejeita.
+ */
+function scheduleFollowUp(
+  c: Context<WaitlistEnv>,
+  options: WaitlistRoutesOptions,
+  lead: { email: string; created: boolean },
+): Promise<void> | undefined {
+  const requestId = c.get('requestId') ?? 'none';
+  const onFailure = (step: WaitlistFollowUpStep, error: unknown) => {
+    const kind = isEmailError(error) ? `:${error.kind}` : '';
+    const status = isEmailError(error) ? (error.status ?? 0) : 0;
+    options.logger?.({
+      level: 'warn',
+      event: `waitlist_${step}_failed`,
+      request_id: requestId,
+      method: 'POST',
+      route: ROUTE,
+      status,
+      error_name: `${error instanceof Error ? error.name : typeof error}${kind}`,
+    });
+    // O `EmailError` só carrega status e o `name` do fornecedor: nada do lead.
+    options.reporter?.capture(error, { requestId, method: 'POST', route: ROUTE, status });
+  };
+
+  let deps: WaitlistFollowUpDeps;
+  try {
+    const env = c.env;
+    const configured = options.millionSend;
+    deps = {
+      contacts:
+        configured?.contacts !== undefined ? configured.contacts : millionSendContactsFromEnv(env),
+      segmentId: env.MILLIONSEND_WAITLIST_SEGMENT_ID?.trim() || null,
+      mailer: configured?.mailer !== undefined ? configured.mailer : mailerFromEnv(env),
+      siteUrl: siteOrigins(env)[0],
+      onFailure,
+    };
+  } catch (error) {
+    // Configuração inválida (ex.: `EMAIL_FROM` malformado): avisa e segue sem o pós-cadastro.
+    onFailure('confirmation', error);
+    return undefined;
+  }
+  // Sem MillionSend configurado: pula em silêncio.
+  if (!deps.mailer && !(deps.contacts && deps.segmentId)) return undefined;
+
+  const running = waitlistFollowUp(deps, lead);
+  const ctx = executionContext(c);
+  if (!ctx) return running;
+  ctx.waitUntil(running);
+  return undefined;
 }
 
 /** Falha ao gravar na lista, sem a mensagem original do banco (que pode ter o e-mail). */

@@ -8,6 +8,7 @@ import {
   Scripts,
   ScrollRestoration,
 } from 'react-router';
+import { SITE } from './site/config.ts';
 import { SITE_ICONS } from './site/Icon.tsx';
 // Ordem do kit: tokens, componentes, moldura. Por último, o que é só do site.
 import '@zapet/ui/tokens.css';
@@ -38,6 +39,14 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
         <ScrollRestoration />
         <Scripts />
+        {/* Cloudflare Web Analytics (D-104): sem cookie. Sem token na config, fica desligado. */}
+        {SITE.webAnalyticsToken ? (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: SITE.webAnalyticsToken })}
+          />
+        ) : null}
       </body>
     </html>
   );

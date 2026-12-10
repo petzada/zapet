@@ -18,7 +18,14 @@
 //
 // Lista de espera do site (F1-03), em POST /v1/waitlist. Usa o TURNSTILE_SECRET_KEY (o widget
 // precisa ter o domínio do site) e o banco; sem eles, responde 404:
-//   wrangler secret put SITE_ORIGINS          (origens do site, ex.: https://zapet.com.br)
+//   wrangler secret put SITE_ORIGINS          (origens do site, ex.: https://zapet.dev; a
+//                                              primeira também vai no e-mail de confirmação)
+// Depois de gravar (F1-04), sem atrasar a resposta: o lead vira contato no segmento da lista no
+// MillionSend e, se entrou agora, recebe a confirmação. Falha no MillionSend não derruba o
+// cadastro. Sem as variáveis, pula em silêncio:
+//   wrangler secret put MILLIONSEND_API_KEY              (chave full_access: contatos e envio)
+//   wrangler secret put MILLIONSEND_WAITLIST_SEGMENT_ID  (UUID do segmento "Zapet — lista de espera")
+//   (a confirmação usa também EMAIL_FROM e EMAIL_APP_URL, abaixo)
 //
 // Instâncias de produção (F3-04), atrás da flag `instances.live`: só os tenants de
 // INTERNAL_TENANT_IDS chegam ao fornecedor (D-109). Sem os três obrigatórios, 503
@@ -36,7 +43,7 @@
 //
 // Aviso de número desconectado (F3-10), pelo Cron. Sem os três obrigatórios, as quedas ficam
 // pendentes e nenhum e-mail sai:
-//   wrangler secret put MILLIONSEND_API_KEY       (obrigatório: chave sending_access)
+//   wrangler secret put MILLIONSEND_API_KEY       (obrigatório; full_access por causa da lista)
 //   wrangler secret put EMAIL_FROM                (obrigatório: remetente verificado)
 //   wrangler secret put EMAIL_APP_URL             (obrigatório: origem https do painel)
 //   wrangler secret put EMAIL_UNSUBSCRIBE_SECRET  (opcional: 32+ caracteres, link "Desligar avisos")
@@ -56,7 +63,12 @@
   "compatibility_date": "2026-12-01",
   // Exigido pelo @sentry/cloudflare (fornecedores/stack.md §8).
   "compatibility_flags": ["nodejs_compat"],
-  // Domínio próprio (api.zapet.com.br) depende da zona no Cloudflare (#83); até lá, *.workers.dev.
+  // Domínio próprio da API pública: api.zapet.dev (custom domain), ligado pela API da Cloudflare,
+  // fora do deploy do CI (o token do CI pode não ter permissão de DNS e quebraria o main). Sem
+  // `routes` aqui, o `wrangler deploy` não toca nos custom domains já ligados (só chama a API de
+  // domínios quando há `custom_domain` no arquivo). Com a rota no arquivo, o `wrangler dev`
+  // também reescreveria a URL e o `Origin` para produção, e o login local recusaria a origem.
+  // O `*.workers.dev` continua ligado até a F1-07 (#98).
   "workers_dev": true,
   // Id da versão publicada, usado como `release` do Sentry.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

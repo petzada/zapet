@@ -1,9 +1,13 @@
+import type { EmailEnv } from '@zapet/emails';
 import type { WebhookQueueMessage } from './webhooks/queue.js';
 
 // Bindings do Worker da API (wrangler.jsonc). Segredo nunca entra no código nem no
 // wrangler.jsonc (D-110): tudo o que é opcional aqui chega por `wrangler secret put`.
+//
+// E-mail (`EmailEnv` do @zapet/emails): MILLIONSEND_API_KEY, MILLIONSEND_API_URL, EMAIL_FROM,
+// EMAIL_REPLY_TO, EMAIL_APP_URL, EMAIL_MASCOT_URL, EMAIL_UNSUBSCRIBE_SECRET.
 
-export interface Env {
+export interface Env extends EmailEnv {
   /** DSN do Sentry (secret). Sem ele, o Sentry fica desligado e valem só os logs da Cloudflare. */
   readonly SENTRY_DSN?: string;
   /**
@@ -74,6 +78,12 @@ export interface Env {
   // Lista de espera do site (F1-03). Usa o `TURNSTILE_SECRET_KEY` e o banco acima.
   /** Origens do site que chamam `POST /v1/waitlist` do navegador, separadas por vírgula. */
   readonly SITE_ORIGINS?: string;
+  /**
+   * UUID do segmento "Zapet — lista de espera" no MillionSend (F1-04). Com `MILLIONSEND_API_KEY`
+   * (chave `full_access`: contatos não aceitam `sending_access`), cada lead vira contato nele.
+   * Sem os dois, o contato não é sincronizado; a lista no banco segue igual.
+   */
+  readonly MILLIONSEND_WAITLIST_SEGMENT_ID?: string;
   /** Limite por IP da lista de espera (binding `ratelimits` do wrangler.jsonc, não é secret). */
   readonly WAITLIST_RATE_LIMITER?: {
     limit(options: { key: string }): Promise<{ success: boolean }>;

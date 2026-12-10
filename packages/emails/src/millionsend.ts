@@ -31,7 +31,8 @@ export interface MillionSendOptions {
   readonly timeoutMs?: number;
 }
 
-function kindFor(status: number, name: string | null): EmailErrorKind {
+/** Tipo do erro a partir do status HTTP (e do `name` do corpo). */
+export function kindFor(status: number, name: string | null): EmailErrorKind {
   if (status === 422 && name === 'all_recipients_suppressed') return 'suppressed';
   if (status === 401 || status === 403) return 'unauthorized';
   if (status === 409) return 'conflict';
@@ -41,7 +42,7 @@ function kindFor(status: number, name: string | null): EmailErrorKind {
 }
 
 /** Só o `name` do erro (ex.: `validation_error`): curto e sem dado pessoal. */
-function errorName(raw: string): string | null {
+export function errorName(raw: string): string | null {
   try {
     const body = JSON.parse(raw) as unknown;
     if (body && typeof body === 'object') {
@@ -59,7 +60,8 @@ function errorName(raw: string): string | null {
   return null;
 }
 
-function retryAfter(response: Response): number | undefined {
+/** Segundos do `Retry-After` (número ou data HTTP). */
+export function retryAfter(response: Response): number | undefined {
   const raw = response.headers.get('retry-after');
   if (!raw) return undefined;
   const seconds = Number(raw);

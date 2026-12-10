@@ -5,6 +5,10 @@
 //
 // A versão muda por PR junto com o texto. A lista de espera e o cadastro gravam a versão
 // aceita (D-60, D-93.16).
+//
+// Os endereços (site, painel, página de conexão) vêm do domínio de `site/config.ts`.
+
+import { SITE } from '../site/config.ts';
 
 /** Versão vigente da política (data do texto, no mesmo formato da versão dos termos). */
 export const PRIVACY_POLICY_VERSION = '2026-12-10';
@@ -66,7 +70,7 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
           `Encarregado de dados (DPO): [PREENCHER: nome do encarregado], pelo e-mail ${DPO_EMAIL}`,
         ],
       },
-      'Esta política vale para o site zapet.com.br, a lista de espera, o painel (app.zapet.com.br), a API, a documentação, a página de conexão (conectar.zapet.com.br), os e-mails que mandamos e o suporte.',
+      `Esta política vale para o site ${SITE.domain}, a lista de espera, o painel (app.${SITE.domain}), a API, a documentação, a página de conexão (conectar.${SITE.domain}), os e-mails que mandamos e o suporte.`,
       { h3: 'Os dois papéis do Zapet' },
       {
         list: [

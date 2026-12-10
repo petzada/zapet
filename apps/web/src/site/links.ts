@@ -19,7 +19,7 @@ export const LINKS: {
   waitlist: `#${WAITLIST_ID}`,
   /** A página chega na F1-06, antes do site ir ao ar (F1-05). */
   privacy: '/privacidade',
-  /** docs.zapet.com.br chega na F5-05. */
+  /** A doc (docs.<domínio>) chega na F5-05. */
   docs: undefined,
   /** Termos de uso chegam na F4-09. */
   terms: undefined,
