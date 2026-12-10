@@ -12,6 +12,7 @@ import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
+import { panelCors } from './middleware/panel-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
@@ -54,6 +55,9 @@ export function createApp(
 
   // API pública fechada para o navegador (D-79): 403 antes de qualquer rota `/v1`.
   app.use('/v1/*', blockBrowserRequests());
+  // Única exceção: o painel, de outra origem e com cookie, só nas origens de AUTH_TRUSTED_ORIGINS.
+  app.use('/auth/*', panelCors());
+  app.use('/dashboard/*', panelCors());
 
   // Login do painel, fora da API pública. Sem secrets configurados, responde 404.
   app.route(
