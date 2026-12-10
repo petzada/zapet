@@ -92,6 +92,7 @@ export function parseCreatedAt(value: string | null | undefined): number | null 
 export function toCharge(raw: RawCharge): Charge {
   return {
     id: raw.id,
+    method: 'card',
     amountCents: raw.amount,
     status: STATUS[raw.status] ?? 'pending',
     key: keyFromMetadata(raw.metadata),

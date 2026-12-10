@@ -313,6 +313,8 @@ describe('webhook do AbacatePay', () => {
       type: 'transparent.completed',
       kind: 'charge.paid',
       chargeId: 'card_1',
+      mandateId: null,
+      reference: null,
       live: true,
       mark: 'ours',
     });

@@ -139,6 +139,7 @@ export class FakeGateway implements BillingGateway {
     this.cards.set(permanent, payer.email);
     const charge: Charge = {
       id: this.#id('card_fake_'),
+      method: 'card',
       amountCents: request.amountCents,
       status,
       key: keyFromMetadata(metadata),
@@ -224,6 +225,7 @@ export class FakeGateway implements BillingGateway {
       const id = this.#id('card_fake_');
       this.charges.set(id, {
         id,
+        method: 'card',
         amountCents: 9900,
         status: 'approved',
         key: null,

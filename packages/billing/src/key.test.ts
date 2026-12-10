@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   chargeKey,
+  correlationIdFor,
   GatewayError,
   isValidCnpj,
   isValidCpf,
+  keyFromCorrelationId,
   keyFromMetadata,
   METADATA_MARK,
   markOf,
+  markOfCorrelationId,
   metadataFor,
   normalizeCellphone,
   normalizePayer,
@@ -94,5 +97,24 @@ describe('titular', () => {
       expect(error?.kind).toBe('invalid_input');
       expect(error?.message).not.toContain(value.trim() || '#');
     }
+  });
+});
+
+describe('marca da Woovi no correlationID (D-126)', () => {
+  it('a chave vira zapet-... e volta igual', () => {
+    const key = chargeKey({ purpose: 'monthly', ref: 'sub_1', attempt: '2027-01:2' });
+    const correlationId = correlationIdFor(key);
+    expect(correlationId).toBe('zapet-monthly:sub_1:2027-01:2');
+    expect(keyFromCorrelationId(correlationId)).toBe(key);
+    expect(markOfCorrelationId(correlationId)).toBe('ours');
+  });
+
+  it('o que não tem o prefixo, ou não forma uma chave, é de outro sistema', () => {
+    expect(markOfCorrelationId('garimpo-conta-1')).toBe('foreign');
+    expect(markOfCorrelationId('zapet-inventado')).toBe('foreign');
+    expect(markOfCorrelationId('')).toBe('absent');
+    expect(markOfCorrelationId(undefined)).toBe('absent');
+    expect(keyFromCorrelationId('zapet-inventado')).toBeNull();
+    expect(() => correlationIdFor('garimpo:cartao:x')).toThrow(GatewayError);
   });
 });

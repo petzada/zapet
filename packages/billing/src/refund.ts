@@ -1,6 +1,6 @@
 // Reembolso pela API (D-114, D-115). Sempre o valor total; a taxa não volta.
 import { isAlreadyRefunded, isGatewayError, isSettled } from './errors.js';
-import type { BillingGateway } from './types.js';
+import type { GatewayCore } from './types.js';
 
 /**
  * - `refunded`: devolvido agora.
@@ -14,7 +14,7 @@ import type { BillingGateway } from './types.js';
 export type RefundOutcome = 'refunded' | 'already_refunded' | 'settled' | 'refused' | 'unknown';
 
 export async function refundCharge(
-  gateway: Pick<BillingGateway, 'refundCharge'>,
+  gateway: Pick<GatewayCore, 'refundCharge'>,
   chargeId: string,
   reason?: string,
 ): Promise<RefundOutcome> {

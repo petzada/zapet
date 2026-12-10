@@ -1,6 +1,6 @@
 // Webhooks de cobrança: verificação, descarte do que não é do Zapet (D-126) e conferência na API
 // antes de aplicar qualquer coisa (D-127). O corpo do webhook nunca é a fonte da verdade.
-import type { BillingGateway, Charge, WebhookEvent, WebhookRequest } from './types.js';
+import type { Charge, GatewayCore, WebhookEvent, WebhookRequest } from './types.js';
 
 const encoder = new TextEncoder();
 
@@ -33,11 +33,13 @@ export async function hmacSha256Base64(key: string, body: string): Promise<strin
   return btoa(binary);
 }
 
-export type DiscardReason = 'malformed' | 'unsupported' | 'foreign' | 'unmarked';
+/** `ping`: o teste de cadastro do endereço no painel da Woovi (sem assinatura, sem evento). */
+export type DiscardReason = 'malformed' | 'unsupported' | 'foreign' | 'unmarked' | 'ping';
 
 /**
  * O que fazer com uma entrega. `status` é a resposta HTTP sugerida.
- * - `reject` (401): prova inválida. O AbacatePay não repete 401.
+ * - `reject` (401): prova inválida. O AbacatePay não repete 401 (a Woovi repete: ela tenta de novo
+ *   em toda resposta acima de 400, até 8 vezes).
  * - `unavailable` (503): segredo não configurado (falha fechada) ou a API não respondeu na
  *   conferência. O gateway repete depois.
  * - `discard` (200): não é do Zapet ou não interessa (D-126).
@@ -59,8 +61,12 @@ function discard(reason: DiscardReason): WebhookDecision {
   return { action: 'discard', status: 200, reason };
 }
 
+/**
+ * Triagem de webhook de cobrança, para os dois gateways. Eventos de mandato e de devolução do Pix
+ * passam pela `screenPixWebhook` (`pix-webhook.ts`), que usa esta para as cobranças.
+ */
 export async function screenWebhook(
-  gateway: BillingGateway,
+  gateway: Pick<GatewayCore, 'verifyWebhook' | 'parseWebhook' | 'getCharge'>,
   request: WebhookRequest,
 ): Promise<WebhookDecision> {
   const verification = await gateway.verifyWebhook(request);
@@ -69,7 +75,15 @@ export async function screenWebhook(
 
   const event = gateway.parseWebhook(request.rawBody);
   if (!event) return discard('malformed');
-  if (event.kind === 'other' || !event.chargeId) return discard('unsupported');
+  return screenChargeEvent(gateway, event);
+}
+
+/** A parte da triagem depois da verificação: descarte pela marca e conferência na API. */
+export async function screenChargeEvent(
+  gateway: Pick<GatewayCore, 'getCharge'>,
+  event: WebhookEvent,
+): Promise<WebhookDecision> {
+  if (!event.kind.startsWith('charge.') || !event.chargeId) return discard('unsupported');
   // Outro sistema da mesma conta: descarta sem nem consultar a API.
   if (event.mark === 'foreign') return discard('foreign');
 
