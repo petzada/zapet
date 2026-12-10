@@ -6,6 +6,7 @@ import { createDb, type Db } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import type { Env } from '../env.js';
+import { fromPublicId } from '../ids.js';
 import type { LogEntry } from '../log.js';
 import { createMemoryMailer } from './mailer.js';
 import { CURRENT_TERMS_VERSION } from './terms.js';
@@ -177,7 +178,11 @@ describe('E2E: cadastro por link mágico (F2-01)', () => {
       { id: account.user_id, email, role: 'owner', auth_user_id: body.user.id },
     ]);
     expect(rows.projects).toEqual([
-      { id: account.default_project_id, name: 'Projeto padrão', is_default: true },
+      {
+        id: fromPublicId('proj', account.default_project_id),
+        name: 'Projeto padrão',
+        is_default: true,
+      },
     ]);
     expect(rows.terms).toHaveLength(1);
     expect(rows.terms[0]).toMatchObject({

@@ -1,8 +1,13 @@
 // Projetos da conta (D-13, D-80, D-105): CRUD, escopo do seletor global e a regra "nenhuma
 // instância sem projeto". Tudo dentro da transação do tenant (`withTenant`), com o filtro por
 // `tenant_id` em toda consulta e a RLS como segunda barreira (PLANO §1.2 regra 3, D-56, D-121).
+//
+// Ids: o CRUD trabalha com o uuid interno (`projects.id`); a rota converte para o id público
+// `proj_...` (D-18, `../ids.ts`). As duas funções que outras fatias chamam com entrada da
+// requisição (`resolveProjectScope`, `projectForNewInstance`) recebem o id público.
 import { type Db, isUuid, type TenantTx } from '@zapet/db';
 import { ApiError } from '../errors.js';
+import { fromPublicId, toPublicId } from '../ids.js';
 
 /** Teto antiabuso de projetos por conta (constante no código, D-110). */
 export const MAX_PROJECTS_PER_TENANT = 100;
@@ -147,7 +152,8 @@ export async function deleteProject(db: Db, tenantId: string, projectId: string)
 
 /**
  * Escopo do seletor global a partir de `?project_id=`. Ausente, vazio ou `all` = todos os
- * projetos. Um id precisa ser de um projeto da conta; senão, `404 not_found`.
+ * projetos. Um id público `proj_...` precisa ser de um projeto da conta; senão, `404 not_found`.
+ * O escopo devolvido traz o uuid interno, pronto para a consulta.
  */
 export async function resolveProjectScope(
   tx: TenantTx,
@@ -156,13 +162,14 @@ export async function resolveProjectScope(
 ): Promise<ProjectScope> {
   const value = raw?.trim();
   if (!value || value === ALL_PROJECTS) return { kind: 'all' };
-  const project = await findProject(tx, tenantId, value);
+  const project = await findProject(tx, tenantId, fromPublicId('proj', value) ?? '');
   return { kind: 'project', projectId: project.id };
 }
 
 /**
- * Regra "nenhuma instância sem projeto" (D-80): o projeto de uma instância nova. Sem
- * `projectId`, vai para o projeto padrão; com ele, precisa ser um projeto da conta. Chame dentro
+ * Regra "nenhuma instância sem projeto" (D-80): o uuid do projeto de uma instância nova. Sem
+ * `projectId`, vai para o projeto padrão; com ele (id público `proj_...`), precisa ser um projeto
+ * da conta, senão `404 not_found`. Chame dentro
  * da mesma transação do `INSERT` da instância: o `FOR SHARE` segura o projeto até o commit.
  */
 export async function projectForNewInstance(
@@ -178,12 +185,13 @@ export async function projectForNewInstance(
     if (!row) throw new Error('projects: conta sem projeto padrão');
     return String(row.id);
   }
-  if (!isUuid(projectId)) throw projectNotFound(projectId);
+  const uuid = fromPublicId('proj', projectId);
+  if (!uuid) throw projectNotFound('');
   const [row] = await tx.query<{ id: string }>(
     'SELECT id FROM projects WHERE tenant_id = $1 AND id = $2 FOR SHARE',
-    [tenantId, projectId],
+    [tenantId, uuid],
   );
-  if (!row) throw projectNotFound(projectId);
+  if (!row) throw projectNotFound(uuid);
   return String(row.id);
 }
 
@@ -244,8 +252,9 @@ export function requireName(raw: unknown): string {
 }
 
 function projectNotFound(projectId: string): ApiError {
-  // O id volta no `detail` só se tiver o formato de um id: nada de eco de entrada arbitrária.
-  const shown = isUuid(projectId) ? ` ${projectId}` : '';
+  // O id volta no `detail` só no formato público e só se for um id válido: nada de eco de
+  // entrada arbitrária nem do uuid interno.
+  const shown = isUuid(projectId) ? ` ${toPublicId('proj', projectId)}` : '';
   return new ApiError('not_found', {
     detail: `O projeto${shown} não existe nesta conta.`,
     hint: 'Confira o id no seletor de projeto do painel.',

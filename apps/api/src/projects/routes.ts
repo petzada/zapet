@@ -4,7 +4,7 @@
 //
 // - `GET    /dashboard/projects`      → lista do seletor global (padrão primeiro).
 // - `POST   /dashboard/projects`      → cria `{ name }`.
-// - `GET    /dashboard/projects/:id`  → um projeto.
+// - `GET    /dashboard/projects/:id`  → um projeto (`:id` é o id público `proj_...`, D-18).
 // - `PATCH  /dashboard/projects/:id`  → renomeia `{ name }`.
 // - `DELETE /dashboard/projects/:id`  → exclui projeto vazio (nunca o padrão).
 //
@@ -17,6 +17,7 @@ import { authConfigFromEnv } from '../auth/config.js';
 import { unconfiguredMailer } from '../auth/mailer.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
+import { fromPublicId, toPublicId } from '../ids.js';
 import {
   createProject,
   deleteProject,
@@ -102,7 +103,7 @@ export function projectsRoutes(): Hono<ProjectsEnv> {
   });
 
   app.get('/:id', async (c) => {
-    const project = await getProject(c.get('db'), c.get('tenantId'), c.req.param('id'));
+    const project = await getProject(c.get('db'), c.get('tenantId'), projectIdParam(c));
     return send(c, projectBody(project));
   });
 
@@ -111,14 +112,14 @@ export function projectsRoutes(): Hono<ProjectsEnv> {
     const project = await renameProject(
       c.get('db'),
       c.get('tenantId'),
-      c.req.param('id'),
+      projectIdParam(c),
       body.name,
     );
     return send(c, projectBody(project));
   });
 
   app.delete('/:id', async (c) => {
-    await deleteProject(c.get('db'), c.get('tenantId'), c.req.param('id'));
+    await deleteProject(c.get('db'), c.get('tenantId'), projectIdParam(c));
     c.header('Cache-Control', 'no-store');
     return c.body(null, 204);
   });
@@ -126,10 +127,18 @@ export function projectsRoutes(): Hono<ProjectsEnv> {
   return app;
 }
 
+/**
+ * Id do path: só `proj_...` (D-18). Malformado ou de outro recurso vira um uuid impossível, e o
+ * store responde `404 not_found` como para um projeto de outra conta.
+ */
+function projectIdParam(c: Context<ProjectsEnv>): string {
+  return fromPublicId('proj', c.req.param('id')) ?? '';
+}
+
 /** Corpo de um projeto: campos em inglês e snake_case (D-17), datas em ISO 8601 UTC. */
 export function projectBody(project: Project) {
   return {
-    id: project.id,
+    id: toPublicId('proj', project.id),
     name: project.name,
     is_default: project.isDefault,
     instance_count: project.instanceCount,

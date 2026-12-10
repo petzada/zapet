@@ -5,6 +5,7 @@ import { createDb, type Db } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import { ApiError } from '../errors.js';
+import { toPublicId } from '../ids.js';
 import {
   createProject,
   deleteProject,
@@ -163,16 +164,23 @@ describe('projetos: camada de dados (F2-02)', () => {
     await db.withTenant(a.tenantId, async (tx) => {
       expect(await projectForNewInstance(tx, a.tenantId)).toBe(a.defaultProjectId);
       expect(await projectForNewInstance(tx, a.tenantId, null)).toBe(a.defaultProjectId);
-      expect(await projectForNewInstance(tx, a.tenantId, extra.id)).toBe(extra.id);
+      expect(await projectForNewInstance(tx, a.tenantId, toPublicId('proj', extra.id))).toBe(
+        extra.id,
+      );
     });
     await expectApiError(
-      db.withTenant(a.tenantId, (tx) => projectForNewInstance(tx, a.tenantId, b.defaultProjectId)),
+      db.withTenant(a.tenantId, (tx) =>
+        projectForNewInstance(tx, a.tenantId, toPublicId('proj', b.defaultProjectId)),
+      ),
       'not_found',
     );
-    await expectApiError(
-      db.withTenant(a.tenantId, (tx) => projectForNewInstance(tx, a.tenantId, 'proj_x')),
-      'not_found',
-    );
+    // Malformado, ou o uuid cru no lugar do id público: 404.
+    for (const raw of ['proj_x', a.defaultProjectId]) {
+      await expectApiError(
+        db.withTenant(a.tenantId, (tx) => projectForNewInstance(tx, a.tenantId, raw)),
+        'not_found',
+      );
+    }
     await deleteProject(db, a.tenantId, extra.id);
   });
 
@@ -181,13 +189,17 @@ describe('projetos: camada de dados (F2-02)', () => {
       expect(await resolveProjectScope(tx, a.tenantId, undefined)).toEqual({ kind: 'all' });
       expect(await resolveProjectScope(tx, a.tenantId, '')).toEqual({ kind: 'all' });
       expect(await resolveProjectScope(tx, a.tenantId, 'all')).toEqual({ kind: 'all' });
-      expect(await resolveProjectScope(tx, a.tenantId, a.defaultProjectId)).toEqual({
+      expect(
+        await resolveProjectScope(tx, a.tenantId, toPublicId('proj', a.defaultProjectId)),
+      ).toEqual({
         kind: 'project',
         projectId: a.defaultProjectId,
       });
     });
     await expectApiError(
-      db.withTenant(a.tenantId, (tx) => resolveProjectScope(tx, a.tenantId, b.defaultProjectId)),
+      db.withTenant(a.tenantId, (tx) =>
+        resolveProjectScope(tx, a.tenantId, toPublicId('proj', b.defaultProjectId)),
+      ),
       'not_found',
     );
   });

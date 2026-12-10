@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import postgres from 'postgres';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
+import { toPublicId } from '../ids.js';
 import { type Auth, CONSENT_COOKIE, createAuth, readCookie } from './better-auth.js';
 import { type AuthConfig, authConfigFromEnv } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
@@ -216,7 +217,8 @@ function meBody(user: SessionUser, account: AccountSummary | null) {
       user_id: account.userId,
       role: account.role,
       tenant_status: account.tenantStatus,
-      default_project_id: account.defaultProjectId,
+      // Id público do projeto (D-18), o mesmo das rotas `/dashboard/projects`.
+      default_project_id: account.defaultProjectId && toPublicId('proj', account.defaultProjectId),
     },
     terms: {
       current_version: CURRENT_TERMS_VERSION,

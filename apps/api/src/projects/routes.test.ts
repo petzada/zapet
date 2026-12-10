@@ -10,6 +10,7 @@ import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.
 import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
+import { fromPublicId } from '../ids.js';
 import { schema } from '../test/openapi.js';
 
 const BASE = 'http://localhost:8787';
@@ -146,6 +147,7 @@ describe('projetos pelo painel (F2-02)', () => {
     const created = await call(ana, 'POST', PROJECTS, { name: 'Clínica Sorriso' });
     expect(created.status).toBe(201);
     const project = (await created.json()) as ProjectBody;
+    expect(project.id).toMatch(/^proj_[0-9A-Za-z]{22}$/);
     expect(project).toMatchObject({
       name: 'Clínica Sorriso',
       is_default: false,
@@ -177,6 +179,15 @@ describe('projetos pelo painel (F2-02)', () => {
       'validation_failed',
     );
     await expectProblem(await call(ana, 'GET', `${PROJECTS}/nao-e-um-id`), 404, 'not_found');
+    // O uuid interno no path não vale: só o id público `proj_...` (D-18).
+    expect(ana.defaultProjectId).toMatch(/^proj_[0-9A-Za-z]{22}$/);
+    const uuid = String(fromPublicId('proj', ana.defaultProjectId));
+    const raw = await expectProblem(
+      await call(ana, 'GET', `${PROJECTS}/${uuid}`),
+      404,
+      'not_found',
+    );
+    expect(raw.detail).not.toContain(uuid);
   });
 
   it('sem sessão é 401; mudança vinda de outra origem é recusada', async () => {
