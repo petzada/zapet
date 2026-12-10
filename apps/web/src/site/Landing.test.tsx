@@ -153,7 +153,7 @@ describe('preços (quadros 06 e 07)', () => {
     const { root, more, out, picked, press } = pricing();
     press(more, 60);
     expect(out.textContent).toBe(
-      'Com 50+ números, o plano é o Agência, com preço combinado por volume. Fale com a gente.',
+      'Com 50+ números, o plano é o Agência, com preço combinado por volume. Fale com a gente pelo chat.',
     );
     expect(
       within(section(root, '.reco')).getByRole('link', { name: 'Falar com a gente' }),

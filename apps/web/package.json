@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@react-router/node": "^8.5.3",
+    "@zapet/pricing": "workspace:*",
     "@zapet/ui": "workspace:*",
     "isbot": "^5.2.5",
     "react": "^19.3.1",

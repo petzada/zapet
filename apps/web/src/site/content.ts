@@ -1,7 +1,31 @@
 // Textos e dados da landing, como estão em design/telas/site.html (quadros 01, 05, 06 e 07).
 // Agência nunca tem preço em tela (D-85). Extras de agência saem como "em breve" (D-68).
 // Diferença para o quadro: o aviso do teste é só por e-mail (D-95 tirou o WhatsApp do MVP).
-import type { PlanId } from './recommend.ts';
+// Preços, franquias e o valor do número extra vêm do @zapet/pricing: nenhum valor fica escrito aqui.
+import {
+  AGENCY_NAME,
+  EXTRA_INSTANCE_CENTS,
+  formatBRL,
+  type PlanId,
+  PLANS as PRICE_TABLE,
+  type SelfServePlan,
+  type SelfServePlanId,
+} from '@zapet/pricing';
+
+const tier = (id: SelfServePlanId): SelfServePlan =>
+  PRICE_TABLE.find((p) => p.id === id) as SelfServePlan;
+const numbersLabel = (n: number): string => `${n} ${n === 1 ? 'número' : 'números'}`;
+const monthly = (p: SelfServePlan): string => formatBRL(p.monthlyCents);
+const perNumber = (p: SelfServePlan): string => formatBRL(Math.round(p.monthlyCents / p.included));
+const audiencePlan = (p: SelfServePlan): string =>
+  `${p.name} · ${numbersLabel(p.included)} · ${monthly(p)}/mês`;
+
+/** Número extra acima da franquia (D-10). */
+export const EXTRA_PRICE = formatBRL(EXTRA_INSTANCE_CENTS);
+
+const SOLO = tier('solo');
+const BUILDER = tier('builder');
+const CONSTRUCTOR = tier('constructor');
 
 export const PROMPT_TAB = 'Prompt p/ Lovable';
 export const PROMPT = `Quando um paciente marcar consulta, mande
@@ -23,19 +47,19 @@ export const AUDIENCES: readonly Audience[] = [
     id: 'vibecoder',
     label: 'Vibecoder',
     use: 'Seu app no Lovable ou no Bolt avisa os clientes no WhatsApp. Um prompt e pronto.',
-    plan: 'Solo · 1 número · R$ 37/mês',
+    plan: audiencePlan(SOLO),
   },
   {
     id: 'freelancer',
     label: 'Freelancer',
     use: 'Entregue sistemas para clínicas e conecte o WhatsApp de cada uma por link, sem pedir o celular emprestado.',
-    plan: 'Builder · 3 números · R$ 97/mês',
+    plan: audiencePlan(BUILDER),
   },
   {
     id: 'agencia',
     label: 'Agência',
     use: 'Um projeto por cliente, keys separadas e uma fatura só, do 1º ao 10º número.',
-    plan: 'Constructor · 10 números · R$ 247/mês',
+    plan: audiencePlan(CONSTRUCTOR),
   },
 ];
 
@@ -81,7 +105,7 @@ export const BILLING_FAQ: readonly Question[] = [
   },
   {
     q: 'O que acontece se eu passar do plano?',
-    a: 'Você pode somar números extras por R$ 39,90 cada ou trocar de plano. O painel mostra o que sai mais barato.',
+    a: `Você pode somar números extras por ${EXTRA_PRICE} cada ou trocar de plano. O painel mostra o que sai mais barato.`,
   },
 ];
 
@@ -111,50 +135,42 @@ export interface Plan {
   summary: readonly string[];
 }
 
-export const PLANS: readonly Plan[] = [
-  {
-    id: 'solo',
-    name: 'Solo',
-    included: '1 número',
-    price: 'R$ 37',
+function selfServe(p: SelfServePlan, features: readonly Feature[]): Plan {
+  const each = perNumber(p);
+  return {
+    id: p.id,
+    name: p.name,
+    included: numbersLabel(p.included),
+    price: monthly(p),
     unit: '/mês',
-    perNumber: 'R$ 37 por número',
-    features: ALL_PLANS,
-    summary: ['1 número · R$ 37', 'Número extra R$ 39,90'],
-  },
-  {
-    id: 'builder',
-    name: 'Builder',
-    included: '3 números',
-    price: 'R$ 97',
-    unit: '/mês',
-    perNumber: 'R$ 32,33 por número',
-    features: ALL_PLANS,
-    summary: ['3 números · R$ 32,33 cada', 'Número extra R$ 39,90'],
-  },
-  {
-    id: 'constructor',
-    name: 'Constructor',
-    included: '10 números',
-    price: 'R$ 247',
-    unit: '/mês',
-    perNumber: 'R$ 24,70 por número',
-    features: [
-      { text: 'Tudo do Builder' },
-      { text: 'Link de conexão com a sua marca', soon: true },
-      { text: 'Membros de time', soon: true },
+    perNumber: `${each} por número`,
+    features,
+    summary: [
+      p.included === 1
+        ? `${numbersLabel(1)} · ${each}`
+        : `${numbersLabel(p.included)} · ${each} cada`,
+      `Número extra ${EXTRA_PRICE}`,
     ],
-    summary: ['10 números · R$ 24,70 cada', 'Número extra R$ 39,90'],
-  },
+  };
+}
+
+export const PLANS: readonly Plan[] = [
+  selfServe(SOLO, ALL_PLANS),
+  selfServe(BUILDER, ALL_PLANS),
+  selfServe(CONSTRUCTOR, [
+    { text: `Tudo do ${BUILDER.name}` },
+    { text: 'Link de conexão com a sua marca', soon: true },
+    { text: 'Membros de time', soon: true },
+  ]),
   {
-    id: 'agencia',
-    name: 'Agência',
+    id: 'agency',
+    name: AGENCY_NAME,
     included: 'quantos números precisar',
     price: 'Sob medida',
     unit: '',
     perNumber: 'preço combinado por volume',
     features: [
-      { text: 'Tudo do Constructor' },
+      { text: `Tudo do ${CONSTRUCTOR.name}` },
       { text: 'Painel do cliente com a sua marca', soon: true },
       { text: 'Conversa direta com o fundador' },
     ],
@@ -165,13 +181,19 @@ export const PLANS: readonly Plan[] = [
 /** Célula do comparativo: texto, incluído, não incluído ou "em breve". */
 export type Cell = string | 'yes' | 'no' | 'soon';
 
-export const COMPARE_HEAD = ['Solo', 'Builder', 'Constructor', 'Agência'] as const;
+export const COMPARE_HEAD = [SOLO.name, BUILDER.name, CONSTRUCTOR.name, AGENCY_NAME] as const;
 
 export const COMPARE_ROWS: readonly { label: string; cells: readonly [Cell, Cell, Cell, Cell] }[] =
   [
-    { label: 'Números incluídos', cells: ['1', '3', '10', 'sob medida'] },
-    { label: 'Preço por número', cells: ['R$ 37', 'R$ 32,33', 'R$ 24,70', 'combinado'] },
-    { label: 'Número extra', cells: ['R$ 39,90', 'R$ 39,90', 'R$ 39,90', 'combinado'] },
+    {
+      label: 'Números incluídos',
+      cells: [`${SOLO.included}`, `${BUILDER.included}`, `${CONSTRUCTOR.included}`, 'sob medida'],
+    },
+    {
+      label: 'Preço por número',
+      cells: [perNumber(SOLO), perNumber(BUILDER), perNumber(CONSTRUCTOR), 'combinado'],
+    },
+    { label: 'Número extra', cells: [EXTRA_PRICE, EXTRA_PRICE, EXTRA_PRICE, 'combinado'] },
     { label: 'API, webhook, MCP, Playground e Inbox', cells: ['yes', 'yes', 'yes', 'yes'] },
     { label: 'Keys separadas por projeto', cells: ['yes', 'yes', 'yes', 'yes'] },
     { label: 'Link de conexão com a marca Zapet', cells: ['yes', 'yes', 'yes', 'yes'] },
