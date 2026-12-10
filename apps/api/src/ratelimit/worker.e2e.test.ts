@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
 import type { RateLimitDecision } from './bucket.js';
 import { readLimitName, sendLimitName } from './client.js';
+import type { SendOutcome } from './testing/e2e-worker.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url).href);
 
@@ -67,6 +68,27 @@ describe('E2E no Worker local: rate limit em Durable Object (F2-09)', () => {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     const again = (await burst(instance, 20)).filter((d) => d.allowed).length;
     expect(again).toBeGreaterThanOrEqual(10);
+  });
+
+  it('rota de envio: 20 envios juntos passam, o 21º é 429 rate_limited com Retry-After', {
+    timeout: 60_000,
+  }, async () => {
+    const response = await fetch(`${base}/__ratelimit/send-burst`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count: 21 }),
+    });
+    expect(response.status).toBe(200);
+    const outcomes = (await response.json()) as SendOutcome[];
+    const sent = outcomes.filter((o) => o.status === 201 || o.status === 202);
+    expect(sent).toHaveLength(20);
+    for (const o of sent) expect(o.limit).toBe('20');
+    expect(sent.map((o) => Number(o.remaining)).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 20 }, (_, i) => i),
+    );
+    expect(outcomes.filter((o) => o.status === 429)).toEqual([
+      { status: 429, code: 'rate_limited', retryAfter: '1', limit: '20', remaining: '0' },
+    ]);
   });
 
   it('leitura: 50 por key passam, a 51ª é recusada', { timeout: 60_000 }, async () => {
