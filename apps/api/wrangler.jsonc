@@ -75,8 +75,17 @@
     }
   ],
   // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
-  "durable_objects": { "bindings": [{ "name": "SANDBOX", "class_name": "SandboxInstance" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] }],
+  // Idempotência do envio (F2-08, D-47): um DO por tenant, com storage SQLite.
+  "durable_objects": {
+    "bindings": [
+      { "name": "SANDBOX", "class_name": "SandboxInstance" },
+      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] },
+    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] }
+  ],
   // Entrega dos webhooks (F2-10, D-24): o próprio Worker produz e consome. As novas tentativas
   // (8 em ~21 h) são mensagens novas com `delaySeconds`, controladas pelo banco; o `max_retries`
   // só cobre erro inesperado do consumidor. A fila precisa existir na conta:

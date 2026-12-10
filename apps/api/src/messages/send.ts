@@ -149,6 +149,33 @@ async function startSandbox(
   return { chat, attempt };
 }
 
+/**
+ * Contato de um `chat_id`, sem enviar nada: usado na repetição da idempotência (F2-08), que não
+ * guarda telefone nem nome. `null` se o contato não existe mais (ou a consulta falhou).
+ */
+export async function findChat(
+  deps: Pick<SendDeps, 'sandbox' | 'live'>,
+  input: { readonly auth: ApiKeyAuth; readonly instance: SendTarget; readonly chatId: string },
+): Promise<Chat | null> {
+  try {
+    if (input.instance.mode === 'test') {
+      const sandbox = deps.sandbox;
+      if (!sandbox) return null;
+      const target: SandboxTarget = {
+        tenantId: input.auth.tenantId,
+        projectId: input.instance.projectId,
+        instanceId: input.instance.id,
+        phone: sandboxPhone(input.instance.id),
+      };
+      return await sandboxChat(sandbox, target, input.chatId);
+    }
+    const found = await deps.live?.resolveChat?.(input.auth, input.instance, input.chatId);
+    return found?.chat ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** No sandbox, o `chat_id` sai dos eventos já gravados (envios e mensagens recebidas). */
 async function sandboxChat(sandbox: SandboxClient, target: SandboxTarget, chatId: string) {
   const events = await sandbox.events(target);

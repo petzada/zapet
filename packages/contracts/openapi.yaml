@@ -342,6 +342,17 @@ paths:
 
         **Sandbox (`zp_test_`):** os finais `0400`, `0409`, `0429` e `0500` simulam
         erros (D-93.10); o final `0500` volta `202` e, logo depois, `message.failed`.
+
+        **Repetição segura (D-47, D-93.4):** com `Idempotency-Key`, a mesma key e o
+        mesmo corpo devolvem a mesma resposta por 24 h, sem enviar de novo; corpo
+        diferente gera `422 idempotency_key_reused`. Sem key, uma mensagem idêntica
+        (instância + destinatário + conteúdo) repetida em até 10 s não é enviada de
+        novo: volta `200` com a mensagem original e o header `Zapet-Duplicate-Of`.
+        `Zapet-Dedupe: off` desliga esse dedupe. Timeout ou `503` deixam o estado
+        desconhecido: repita com a mesma `Idempotency-Key`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ZapetDedupe"
       requestBody:
         required: true
         content:
@@ -354,6 +365,20 @@ paths:
               image:
                 $ref: "#/components/examples/MessageSendImage"
       responses:
+        "200":
+          description: |
+            Repetição sem `Idempotency-Key` em até 10 s (dedupe, D-47): nada foi enviado
+            de novo. O corpo é a mensagem original.
+          headers:
+            Zapet-Duplicate-Of:
+              $ref: "#/components/headers/ZapetDuplicateOf"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                duplicate:
+                  $ref: "#/components/examples/MessageSent"
         "201":
           description: O WhatsApp aceitou o envio dentro do limite de espera.
           content:
@@ -473,12 +498,27 @@ components:
       in: header
       required: false
       description: |
-        Torna o POST seguro para repetir por 24 h: a mesma key devolve a mesma
-        resposta. A mesma key com corpo diferente gera `422 idempotency_key_reused` (D-47, D-93.4).
+        Torna o POST seguro para repetir por 24 h (D-47, D-93.4). A key vale por
+        tenant: a mesma key com o mesmo corpo devolve a mesma resposta (mesmo status,
+        mesmo `id`) sem enviar de novo; com corpo diferente gera
+        `422 idempotency_key_reused`. Só resposta de sucesso fica guardada: depois de
+        um erro (timeout, `503`), repita com a mesma key. Uma repetição que chega
+        enquanto a primeira ainda está em andamento espera por ela. Fora do tamanho
+        aceito: `400 invalid_request`.
       schema:
         type: string
         minLength: 1
         maxLength: 255
+    ZapetDedupe:
+      name: Zapet-Dedupe
+      in: header
+      required: false
+      description: |
+        `off` desliga o dedupe automático desta requisição (D-47), para quem precisa
+        mesmo repetir a mesma mensagem em menos de 10 s.
+      schema:
+        type: string
+        enum: ["off"]
     ZapetSignature:
       name: Zapet-Signature
       in: header
@@ -489,6 +529,11 @@ components:
         pattern: '^t=\d+,v1=[0-9a-f]{64}$'
 
   headers:
+    ZapetDuplicateOf:
+      description: Id (`msg_...`) da mensagem original que esta requisição repetiu (D-93.4).
+      schema:
+        type: string
+        pattern: "^msg_[A-Za-z0-9]+$"
     RetryAfter:
       description: Segundos até poder tentar de novo. Igual ao `retry_after` do corpo.
       schema:
@@ -531,6 +576,8 @@ components:
               $ref: "#/components/examples/ProblemProviderUnavailable"
             instanceModeMismatch:
               $ref: "#/components/examples/ProblemInstanceModeMismatch"
+            idempotencyKeyReused:
+              $ref: "#/components/examples/ProblemIdempotencyKeyReused"
 
   schemas:
     ErrorCode:
@@ -1096,6 +1143,18 @@ components:
         code: quota_exceeded
         hint: Confirme uma instância extra (R$ 39,90/mês, pró-rata) no painel, em Instâncias. Pela API, nenhuma instância é criada acima da franquia.
         request_id: req_3Kp7Yd
+
+    ProblemIdempotencyKeyReused:
+      summary: Mesma Idempotency-Key com corpo diferente (D-93.4)
+      value:
+        type: https://docs.zapet.com.br/errors/idempotency_key_reused
+        title: Idempotency-Key reutilizada
+        status: 422
+        detail: Esta Idempotency-Key já foi usada com outro corpo nas últimas 24 h.
+        instance: /v1/instances/inst_7Kx2aP9/messages
+        code: idempotency_key_reused
+        hint: Gere uma key nova para cada mensagem diferente e reuse a mesma só ao repetir a mesma requisição.
+        request_id: req_8Jm3Pd
 
     ProblemInstanceModeMismatch:
       summary: Instância e key de modos diferentes (D-93.5)

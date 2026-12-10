@@ -34,6 +34,13 @@ import {
   type WebhookQueueMessage,
   webhookQueueFromEnv,
 } from '../webhooks/queue.js';
+import {
+  handleIdempotencyRequest,
+  IdempotencyClient,
+  IdempotencyEngine,
+  type IdempotencyNamespace,
+  MemoryIdempotencyStorage,
+} from './idempotency-store.js';
 import { messagesRoutes } from './routes.js';
 import type { LateFailure } from './send.js';
 
@@ -43,6 +50,9 @@ const SLOW = '/v1/_slow/instances';
 const LIVE = '/v1/_live/instances';
 const HOOKS = '/v1/_hooks/instances';
 const HOOKS_DOWN = '/v1/_hooks_down/instances';
+/** Envio com a guarda de idempotência (F2-08): DO falso por tenant, como o binding `IDEMPOTENCY`. */
+const IDEM = '/v1/_idem/instances';
+const IDEM_FAST = '/v1/_idem_fast/instances';
 const FAST_WAIT_MS = 30;
 
 interface MessageBody {
@@ -153,6 +163,21 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   const refs = new Map<string, string>();
   const live = liveProvider(fake, refs);
   const late: LateFailure[] = [];
+  const idemObjects = new Map<string, MemoryIdempotencyStorage>();
+  const idemNamespace: IdempotencyNamespace = {
+    idFromName: (name: string) => name,
+    get: (id: never) => {
+      const name = id as unknown as string;
+      let storage = idemObjects.get(name);
+      if (!storage) {
+        storage = new MemoryIdempotencyStorage();
+        idemObjects.set(name, storage);
+      }
+      const engine = new IdempotencyEngine(storage);
+      return { fetch: (request: Request) => handleIdempotencyRequest(engine, request) };
+    },
+  };
+  const idempotency = new IdempotencyClient(idemNamespace);
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (entry) => logs.push(entry),
@@ -175,6 +200,11 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   };
   app.route(HOOKS, messagesRoutes({ webhookQueue: hooksQueue }));
   app.route(HOOKS_DOWN, messagesRoutes({ webhookQueue: downQueue }));
+  app.route(IDEM, messagesRoutes({ sandbox: sandboxClient, idempotency, waitMs: 5_000 }));
+  app.route(
+    IDEM_FAST,
+    messagesRoutes({ sandbox: sandboxClient, idempotency, waitMs: FAST_WAIT_MS }),
+  );
   app.route(
     LIVE,
     messagesRoutes({
@@ -352,12 +382,22 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   });
 
   describe('contrato (OpenAPI)', () => {
-    it('declara POST com 201, 202, 4XX e 5XX', () => {
+    it('declara POST com 200 (dedupe), 201, 202, 4XX e 5XX e os headers da F2-08', () => {
       const doc = parse(openapiYaml) as {
-        paths: Record<string, { post?: { responses: Record<string, unknown> } }>;
+        paths: Record<
+          string,
+          { post?: { responses: Record<string, unknown>; parameters?: { $ref: string }[] } }
+        >;
       };
       const responses = doc.paths['/v1/instances/{instance_id}/messages']?.post?.responses ?? {};
-      expect(Object.keys(responses).sort()).toEqual(['201', '202', '4XX', '5XX']);
+      expect(Object.keys(responses).sort()).toEqual(['200', '201', '202', '4XX', '5XX']);
+      const dedupe = responses['200'] as { headers?: Record<string, unknown> };
+      expect(Object.keys(dedupe.headers ?? {})).toEqual(['Zapet-Duplicate-Of']);
+      const params = doc.paths['/v1/instances/{instance_id}/messages']?.post?.parameters ?? [];
+      expect(params.map((p) => p.$ref)).toEqual([
+        '#/components/parameters/IdempotencyKey',
+        '#/components/parameters/ZapetDedupe',
+      ]);
     });
   });
 
@@ -680,6 +720,291 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         body: JSON.stringify({ to: '11 95555-4444', text: 'x' }),
       });
       await expectProblem(response, 401, 'invalid_api_key');
+    });
+  });
+
+  describe('idempotência e dedupe (F2-08, D-47, D-93.4)', () => {
+    const sendIdem = (
+      key: string,
+      instanceId: string,
+      body: unknown,
+      headers: Record<string, string> = {},
+      base = IDEM,
+    ) =>
+      request(`${base}/${instanceId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      });
+    const sentCount = async (session: Session, instanceId: string) =>
+      (await events(session, instanceId)).filter((e) => e.type === 'message.sent').length;
+
+    it('mesma key + mesmo corpo: mesma resposta, sem enviar de novo', async () => {
+      const key = crypto.randomUUID();
+      const first = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1001', text: 'Pedido 1' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        201,
+      );
+      const before = await sentCount(ana, anaInstance);
+      // Mesmo corpo com as chaves em outra ordem: continua sendo o mesmo corpo.
+      const again = await sendIdem(
+        anaTest,
+        anaInstance,
+        { text: 'Pedido 1', to: '11 97777-1001' },
+        { 'Idempotency-Key': key },
+      );
+      const replay = await expectMessage(again, 201);
+      expect(replay).toEqual(first);
+      expect(again.headers.get('Zapet-Duplicate-Of')).toBeNull();
+      expect(await sentCount(ana, anaInstance)).toBe(before);
+    });
+
+    it('o DO não guarda telefone nem nome; a repetição por chat_id devolve o contato igual', async () => {
+      const phoneSend = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1009', text: 'Oi' },
+          { 'Zapet-Dedupe': 'off' },
+        ),
+        201,
+      );
+      const chatId = phoneSend.chat.chat_id;
+      const key = crypto.randomUUID();
+      const first = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: chatId, text: 'Pelo chat' },
+          { 'Idempotency-Key': key },
+        ),
+        201,
+      );
+      expect(first.chat.phone).toBe('+5511977771009');
+      const replay = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: chatId, text: 'Pelo chat' },
+          { 'Idempotency-Key': key },
+        ),
+        201,
+      );
+      expect(replay).toEqual(first);
+
+      // Nada do que ficou nos DOs de idempotência tem o telefone (D-62, D-63).
+      const stored = JSON.stringify(
+        [...idemObjects.values()].flatMap((storage) => [...storage.data.values()]),
+      );
+      expect(stored).toContain(chatId);
+      expect(stored).not.toContain('77771009');
+      expect(stored).not.toContain('"phone"');
+    });
+
+    it('mesma key + corpo diferente: 422 idempotency_key_reused, nada enviado', async () => {
+      const key = crypto.randomUUID();
+      await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1002', text: 'Pedido 2' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        201,
+      );
+      const before = await sentCount(ana, anaInstance);
+      const problem = await expectProblem(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1002', text: 'Pedido 3' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        422,
+        'idempotency_key_reused',
+      );
+      expect(problem.title).toBe('Idempotency-Key reutilizada');
+      expect(problem.hint).toMatch(/key nova/);
+      expect(await sentCount(ana, anaInstance)).toBe(before);
+    });
+
+    it('sem key, repetição idêntica em 10 s: 200 + Zapet-Duplicate-Of, sem enviar', async () => {
+      const message = { to: '11 97777-1003', text: 'Clique duplo' };
+      const first = await expectMessage(await sendIdem(anaTest, anaInstance, message), 201);
+      const before = await sentCount(ana, anaInstance);
+      const again = await sendIdem(anaTest, anaInstance, { ...message, to: '(11) 97777-1003' });
+      const duplicate = await expectMessage(again, 200);
+      expect(again.headers.get('Zapet-Duplicate-Of')).toBe(first.id);
+      expect(duplicate).toEqual(first);
+      expect(await sentCount(ana, anaInstance)).toBe(before);
+
+      // Conteúdo diferente não é repetição; `Zapet-Dedupe: off` força o envio.
+      const other = await expectMessage(
+        await sendIdem(anaTest, anaInstance, { ...message, text: 'Outra coisa' }),
+        201,
+      );
+      expect(other.id).not.toBe(first.id);
+      const forced = await expectMessage(
+        await sendIdem(anaTest, anaInstance, message, { 'Zapet-Dedupe': 'off' }),
+        201,
+      );
+      expect(forced.id).not.toBe(first.id);
+      expect(await sentCount(ana, anaInstance)).toBe(before + 2);
+    });
+
+    it('a key é por tenant: a mesma key em B não colide com A', async () => {
+      const key = crypto.randomUUID();
+      const biaInstance = await newTestInstance(biaTest);
+      const fromAna = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1004', text: 'De A' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        201,
+      );
+      const fromBia = await expectMessage(
+        await sendIdem(
+          biaTest,
+          biaInstance,
+          { to: '11 97777-1004', text: 'De B' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        201,
+      );
+      expect(fromBia.id).not.toBe(fromAna.id);
+      expect(fromBia.instance_id).toBe(biaInstance);
+      expect(await sentCount(bia, biaInstance)).toBe(1);
+      // E o dedupe de A também não alcança B (DO por tenant).
+      expect(idemObjects.size).toBeGreaterThanOrEqual(2);
+    });
+
+    it('erro não fica guardado: a mesma key repete o envio de verdade', async () => {
+      const key = crypto.randomUUID();
+      // Final 0409: o sandbox simula a instância desconectada (D-93.10).
+      const failing = { to: '11 97777-0409', text: 'Vai falhar' };
+      await expectProblem(
+        await sendIdem(anaTest, anaInstance, failing, { 'Idempotency-Key': key }),
+        409,
+        'instance_disconnected',
+      );
+      await expectProblem(
+        await sendIdem(anaTest, anaInstance, failing, { 'Idempotency-Key': key }),
+        409,
+        'instance_disconnected',
+      );
+      // A vaga ficou livre: a key serve para outro corpo, sem 422.
+      await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1005', text: 'Agora vai' },
+          {
+            'Idempotency-Key': key,
+          },
+        ),
+        201,
+      );
+    });
+
+    it('202 queued também se repete igual, com o mesmo id', async () => {
+      const key = crypto.randomUUID();
+      const release = sandbox.hold();
+      const message = { to: '11 97777-1006', text: 'Demorou' };
+      const first = await expectMessage(
+        await sendIdem(anaTest, anaInstance, message, { 'Idempotency-Key': key }, IDEM_FAST),
+        202,
+      );
+      release();
+      const replay = await expectMessage(
+        await sendIdem(anaTest, anaInstance, message, { 'Idempotency-Key': key }, IDEM_FAST),
+        202,
+      );
+      expect(replay).toEqual(first);
+    });
+
+    it('repetição com a primeira em andamento espera e devolve a mesma resposta', async () => {
+      const key = crypto.randomUUID();
+      const message = { to: '11 97777-1007', text: 'Ao mesmo tempo' };
+      const before = await sentCount(ana, anaInstance);
+      const release = sandbox.hold();
+      const firstPromise = sendIdem(anaTest, anaInstance, message, { 'Idempotency-Key': key });
+      // Espera a primeira reservar a vaga no DO antes de mandar a segunda.
+      await eventually(async () =>
+        [...idemObjects.values()].some((s) =>
+          [...s.data.values()].some((e) => e.state === 'pending'),
+        )
+          ? true
+          : undefined,
+      );
+      const secondPromise = sendIdem(anaTest, anaInstance, message, { 'Idempotency-Key': key });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      const [first, second] = await Promise.all([firstPromise, secondPromise]);
+      const a = await expectMessage(first, 201);
+      const b = await expectMessage(second, 201);
+      expect(b).toEqual(a);
+      expect(await sentCount(ana, anaInstance)).toBe(before + 1);
+    });
+
+    it('headers inválidos: 400 invalid_request', async () => {
+      await expectProblem(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1008', text: 'x' },
+          {
+            'Idempotency-Key': 'k'.repeat(256),
+          },
+        ),
+        400,
+        'invalid_request',
+      );
+      await expectProblem(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1008', text: 'x' },
+          {
+            'Zapet-Dedupe': 'talvez',
+          },
+        ),
+        400,
+        'invalid_request',
+      );
+    });
+
+    it('o DO guarda só hashes do pedido, nunca o corpo cru', () => {
+      const entries = [...idemObjects.values()].flatMap((s) => [...s.data.entries()]);
+      expect(entries.length).toBeGreaterThan(0);
+      for (const [slot, entry] of entries) {
+        expect(slot).toMatch(/^(key|dedupe):[0-9a-f]{64}$/);
+        expect(entry.fp).toMatch(/^(dedupe:)?[0-9a-f]{64}$/);
+      }
+      const dump = JSON.stringify(entries);
+      for (const needle of ['Pedido', 'Clique duplo', 'Ao mesmo tempo', 'Demorou']) {
+        expect(dump).not.toContain(needle);
+      }
     });
   });
 

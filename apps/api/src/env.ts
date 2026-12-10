@@ -36,6 +36,8 @@ export interface Env {
 
   /** Sandbox das instâncias de teste (F2-06, D-26): Durable Object `SandboxInstance`. */
   readonly SANDBOX?: DurableObjectNamespace;
+  /** `Idempotency-Key` e dedupe do envio (F2-08, D-47): Durable Object `IdempotencyStore`. */
+  readonly IDEMPOTENCY?: DurableObjectNamespace;
 
   // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
   // devolve as mensagens.
