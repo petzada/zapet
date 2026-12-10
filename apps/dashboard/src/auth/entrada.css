@@ -1,0 +1,495 @@
+/* Entrada (design/telas/entrada.html). Requer tokens.css, components.css e shell.css do
+   @zapet/ui, mais o shell.css da casca (corpo da página).
+   - a moldura `.auth` ocupa a janela em vez dos 1280 px do quadro;
+   - as peças que o quadro traz em <style> (`.or`, `.addr`, `.terms`, `.crumb`...) vêm para cá
+     com os mesmos valores;
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.d`) viram :hover, :focus-visible
+     e :disabled, com os valores do kit;
+   - campos e botões de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+
+.auth.entrada {
+  width: 100%;
+  min-height: 100dvh;
+  border-radius: 0;
+}
+
+/* ── Peças do quadro ── */
+.entrada .or {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.entrada .or::before,
+.entrada .or::after {
+  content: "";
+  height: 1px;
+  background: var(--color-divider);
+}
+.entrada .gbtn .g {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.entrada .last {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--color-accent-bg);
+  color: var(--color-accent-strong);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.entrada .stack {
+  display: grid;
+  gap: var(--space-3);
+}
+.entrada .addr {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  font-weight: 700;
+  min-width: 0;
+}
+.entrada .addr span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.entrada .addr .lnk {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-caption);
+}
+.entrada .row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.entrada .row > .btn.grow {
+  flex: 1;
+}
+.entrada .btn .ic {
+  width: 14px;
+  height: 14px;
+}
+.entrada .sp-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.entrada .sp-between .timer,
+.entrada .sp-between .lnk {
+  flex: none;
+  white-space: nowrap;
+}
+.entrada .qlabel {
+  font-size: var(--text-small);
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+.entrada .qlabel span {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.entrada .opts.g2 {
+  grid-template-columns: 1fr 1fr;
+}
+.entrada .opts.g3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.entrada .opts .opt {
+  grid-template-columns: 20px minmax(0, 1fr);
+  padding: var(--space-3);
+}
+.entrada .opt b {
+  font-size: var(--text-small);
+}
+.entrada .other {
+  margin-top: var(--space-3);
+}
+.entrada .terms {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  position: relative;
+}
+.entrada .terms .cbx {
+  margin-top: 1px;
+}
+.entrada .terms a,
+.entrada .nolink {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.entrada .btn.l .g,
+.entrada .btn.l .last {
+  visibility: hidden;
+}
+.entrada .terms a {
+  text-decoration: underline;
+}
+.entrada .crumb {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.entrada .crumb .progress {
+  width: 120px;
+  margin: 0;
+}
+.entrada .inline-err {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-danger-text);
+}
+.entrada .inline-err .ic,
+.entrada .note-warn .ic,
+.entrada .note-info .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+}
+.entrada .note-warn,
+.entrada .note-info {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.entrada .note-warn {
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.entrada .note-info {
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+}
+.entrada .inp .pre {
+  color: var(--color-text-muted);
+  padding-right: var(--space-3);
+  margin-right: var(--space-3);
+  box-shadow: 1px 0 0 var(--color-border);
+  height: 60%;
+  display: inline-flex;
+  align-items: center;
+}
+.entrada .invite {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+}
+.entrada .invite .avt {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}
+.entrada .invite b {
+  display: block;
+  font-size: var(--text-small);
+}
+.entrada .invite span {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.entrada .otp {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+}
+.entrada .otp .pair span {
+  width: 48px;
+  height: 56px;
+}
+.entrada .otp .pair .sep {
+  width: 10px;
+}
+.entrada .wa {
+  display: grid;
+  gap: 6px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.entrada .wa .bub {
+  max-width: none;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.entrada .bannerwrap {
+  position: absolute;
+  left: 50%;
+  top: var(--space-6);
+  transform: translateX(-50%);
+  width: 560px;
+  max-width: calc(100% - var(--space-8));
+  z-index: 2;
+}
+.entrada .foot .missing {
+  color: var(--color-warn-text);
+  font-weight: 700;
+}
+.entrada .lead b {
+  color: var(--color-text);
+}
+/* Esqueleto do card no tamanho final (S1, "Volta do Google carregando"). */
+.entrada .acard .sk:nth-child(1) {
+  width: 60%;
+  height: 22px;
+}
+.entrada .acard .sk:nth-child(2) {
+  width: 90%;
+}
+.entrada .acard .sk:nth-child(n + 3) {
+  height: var(--control-lg);
+}
+.entrada .mascot {
+  height: auto;
+}
+.entrada .top .r .who {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: right;
+}
+
+/* ── Elementos de verdade com as classes do kit ── */
+.entrada button.lnk {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.entrada .fine .lnk,
+.entrada .addr .lnk {
+  font-size: var(--text-caption);
+}
+.entrada .lead .lnk {
+  font-size: inherit;
+}
+.entrada button.lnk:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+.entrada label.opt {
+  position: relative;
+  cursor: pointer;
+}
+.entrada :where(a.btn, .top a, .bot a) {
+  color: inherit;
+  text-decoration: none;
+}
+.entrada a.btn.gho,
+.entrada a.btn.sec {
+  color: var(--color-text);
+}
+.entrada a.lnk,
+.entrada .fine a,
+.entrada .lead a {
+  cursor: pointer;
+}
+.entrada .bot a:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+.entrada input.inp,
+.entrada .inp input {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  width: 100%;
+  min-width: 0;
+}
+.entrada .inp input {
+  background: transparent;
+  padding: 0;
+  height: 100%;
+  flex: 1;
+}
+.entrada input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.entrada .field .inp {
+  width: 100%;
+}
+
+/* Hover, foco e desligado: os valores de `.h`, `.f` e `.d` do kit. */
+.entrada .btn:disabled {
+  background: var(--color-fill-1);
+  color: var(--color-text-disabled);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.entrada .btn.gho:disabled {
+  background: transparent;
+}
+.entrada .btn.pri:hover:not(:disabled, .l) {
+  background: var(--color-primary-hover);
+}
+.entrada .btn.pri:active:not(:disabled, .l) {
+  background: var(--color-primary-pressed);
+}
+.entrada .btn.sec:hover:not(:disabled, .l),
+.entrada input.inp:hover:not(:focus-visible, .e, :disabled),
+.entrada div.inp:hover:not(:focus-within, .e),
+.entrada label.opt:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.entrada .btn.sec:active:not(:disabled, .l) {
+  background: var(--color-fill-2);
+}
+.entrada .btn.gho:hover:not(:disabled, .l) {
+  background: var(--color-tint-hover);
+}
+.entrada .btn.gho:active:not(:disabled, .l) {
+  background: var(--color-tint-pressed);
+}
+.entrada .btn:focus-visible,
+.entrada .opt:has(input:focus-visible),
+.entrada .lnk:focus-visible,
+.entrada :any-link:focus-visible,
+.entrada .terms input:focus-visible + .cbx {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.entrada input.inp:focus-visible:not(.e),
+.entrada div.inp:focus-within:not(.e) {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.entrada .inp:disabled,
+.entrada .inp.d {
+  box-shadow: none;
+  color: var(--color-text-disabled);
+}
+
+/* Código de 6 casas: um campo só, invisível, por cima das casas desenhadas.
+   Colar distribui sozinho e o celular abre o teclado numérico. */
+.entrada .otpbox {
+  position: relative;
+  display: inline-flex;
+}
+.entrada .otpbox input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  cursor: text;
+  font-size: var(--text-body);
+}
+.entrada .otpbox input:disabled {
+  cursor: not-allowed;
+}
+
+/* O desafio do Turnstile só aparece quando a verificação desconfia. */
+.turnstile-slot {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  transform: translateX(-50%);
+  z-index: 10;
+}
+
+/* ── Celular (quadro 09, 375 px) ── */
+@media (max-width: 640px) {
+  .auth.entrada {
+    padding: var(--space-5) var(--space-4);
+  }
+  .entrada .top .wm {
+    font-size: 18px;
+  }
+  .entrada .top .r .first,
+  .entrada .top .r .who {
+    display: none;
+  }
+  .entrada .mid {
+    justify-content: flex-start;
+    padding: var(--space-4) 0;
+  }
+  .entrada .mascot {
+    width: 88px;
+  }
+  .entrada .acard,
+  .entrada .acard.w {
+    width: 100%;
+    padding: var(--space-5);
+    gap: var(--space-4);
+  }
+  .entrada .acard h1 {
+    font-size: var(--text-title-sm);
+    line-height: var(--leading-title-sm);
+  }
+  .entrada .otp .pair {
+    gap: 4px;
+  }
+  .entrada .otp .pair span {
+    width: 38px;
+    height: 48px;
+  }
+  .entrada .otp .pair .sep {
+    width: 8px;
+  }
+  .entrada .crumb .progress {
+    width: 72px;
+  }
+  .entrada .opts.g3 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .entrada .acard .foot {
+    flex-wrap: wrap;
+  }
+  .entrada .acard .foot .btn.pri {
+    width: 100%;
+    height: var(--control-lg);
+  }
+  .entrada .bot {
+    gap: var(--space-4);
+  }
+}
