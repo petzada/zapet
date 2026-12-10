@@ -11,7 +11,9 @@
 // - `500 internal_error`: não salvou. O site mantém o e-mail no campo e oferece tentar de novo.
 //
 // Anti-abuso: Turnstile invisível (D-101), com o mesmo secret do cadastro (F2-01). Quando o
-// siteverify recusa, o site mostra o desafio interativo e reenvia com o token novo.
+// siteverify recusa, o site mostra o desafio interativo e reenvia com o token novo. Antes dele,
+// um limite por IP (binding `WAITLIST_RATE_LIMITER`, constantes no `wrangler.jsonc`) segura
+// quem martela a rota, inclusive para descobrir quem já está na lista: `429 rate_limited`.
 // Nada de e-mail em log nem no Sentry (D-73): o erro do banco sobe sem a mensagem original.
 import { connectionStringFromEnv, createDb, type Db } from '@zapet/db';
 import { type Context, Hono } from 'hono';
@@ -56,6 +58,14 @@ export function waitlistRoutes(options: WaitlistRoutesOptions = {}): Hono<Waitli
     // Sem Turnstile ou sem banco configurado, a rota não existe (como `/auth/*`).
     const config = configFromEnv(c.env);
     if (!config) throw notFound(c.req.method, c.req.path);
+
+    if (!(await withinRateLimit(c.env, c.req.header('cf-connecting-ip')))) {
+      throw new ApiError('rate_limited', {
+        detail: 'Muitas tentativas de entrar na lista a partir desta rede.',
+        hint: 'Espere um minuto e envie de novo.',
+        retryAfter: WAITLIST_RETRY_AFTER_SECONDS,
+      });
+    }
 
     const body = await readJson(c.req.raw);
     // Primeiro o que não gasta o token do Turnstile, que só vale uma vez.
@@ -122,6 +132,24 @@ function waitlistError(
   init: { detail: string; hint: string },
 ): WaitlistError {
   return new WaitlistError(reason, init);
+}
+
+/** Período do `WAITLIST_RATE_LIMITER` no `wrangler.jsonc` (a Cloudflare aceita 10 ou 60 s). */
+export const WAITLIST_RETRY_AFTER_SECONDS = 60;
+
+/**
+ * Limite por IP. Sem o binding (testes, `wrangler dev` antigo), ou se ele falhar, deixa passar:
+ * o Turnstile continua valendo e a lista não cai por causa do limitador.
+ */
+async function withinRateLimit(env: Env | undefined, ip: string | undefined): Promise<boolean> {
+  const limiter = env?.WAITLIST_RATE_LIMITER;
+  if (!limiter) return true;
+  try {
+    const { success } = await limiter.limit({ key: ip?.trim() || 'sem-ip' });
+    return success;
+  } catch {
+    return true;
+  }
 }
 
 function configFromEnv(env: Env | undefined): WaitlistConfig | null {

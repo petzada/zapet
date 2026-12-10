@@ -12,7 +12,12 @@ import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnst
 import type { Env } from '../env.js';
 import type { LogEntry } from '../log.js';
 import { schema } from '../test/openapi.js';
-import { WAITLIST_CONSENT_VERSION, WAITLIST_ERROR_HEADER, WaitlistStoreError } from './routes.js';
+import {
+  WAITLIST_CONSENT_VERSION,
+  WAITLIST_ERROR_HEADER,
+  WAITLIST_RETRY_AFTER_SECONDS,
+  WaitlistStoreError,
+} from './routes.js';
 
 const BASE = 'http://localhost:8787';
 const PATH = '/v1/waitlist';
@@ -268,6 +273,52 @@ describe('POST /v1/waitlist (F1-03, quadro S1 do site)', () => {
       const response = await app.request('/v1/health', { headers: { Origin: SITE } }, env);
       expect(response.status).toBe(403);
       expect(((await response.json()) as Problem).code).toBe('browser_requests_blocked');
+    });
+  });
+
+  describe('limite por IP (antes do Turnstile)', () => {
+    function limiter(allowed: number) {
+      const keys: string[] = [];
+      return {
+        keys,
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key);
+          return { success: keys.filter((k) => k === key).length <= allowed };
+        },
+      };
+    }
+
+    it('acima do limite: 429 rate_limited com Retry-After, sem gastar o token nem gravar', async () => {
+      const rl = limiter(1);
+      const limited: Env = { ...env, WAITLIST_RATE_LIMITER: rl };
+      expect((await post(form('limite1@exemplo.test'), {}, limited)).status).toBe(201);
+
+      const calls = siteverify.calls.length;
+      const response = await post(form('limite2@exemplo.test'), {}, limited);
+      const body = await expectProblem(response, 429, 'rate_limited');
+      expect(body.retry_after).toBe(WAITLIST_RETRY_AFTER_SECONDS);
+      expect(response.headers.get('Retry-After')).toBe(String(WAITLIST_RETRY_AFTER_SECONDS));
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
+      expect(siteverify.calls.length).toBe(calls);
+      expect(await rows('limite2@exemplo.test')).toEqual([]);
+      // A chave é o IP de quem enviou, nunca o e-mail.
+      expect(rl.keys).toEqual(['203.0.113.7', '203.0.113.7']);
+
+      // Outro IP segue entrando.
+      const other = await post(
+        form('limite3@exemplo.test'),
+        { 'cf-connecting-ip': '198.51.100.9' },
+        limited,
+      );
+      expect(other.status).toBe(201);
+    });
+
+    it('limitador com falha não derruba a lista (o Turnstile continua valendo)', async () => {
+      const broken: Env = {
+        ...env,
+        WAITLIST_RATE_LIMITER: { limit: () => Promise.reject(new Error('binding fora')) },
+      };
+      expect((await post(form('limite4@exemplo.test'), {}, broken)).status).toBe(201);
     });
   });
 
