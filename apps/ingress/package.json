@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/ingress",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker de entrada dos eventos do fornecedor (D-93.8, D-108).",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}

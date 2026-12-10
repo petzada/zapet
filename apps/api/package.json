@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker da API pública /v1, relay, MCP e agente de suporte (Hono).",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}

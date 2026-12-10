@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Site e documentação (React Router v7 com prerender + Fumadocs).",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}

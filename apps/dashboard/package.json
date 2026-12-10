@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/dashboard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Painel (Vite + React SPA) em app.zapet.com.br.",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}

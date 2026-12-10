@@ -1,0 +1,21 @@
+{
+  "name": "@zapet/emails",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "E-mails transacionais.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}
