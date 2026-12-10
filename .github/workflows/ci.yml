@@ -170,7 +170,7 @@ jobs:
           # senha, banco) para o caso de uma mensagem de erro do driver citar só um pedaço.
           node -e '
             const u = new URL(process.env.MIGRATION_DATABASE_URL);
-            const parts = [u.hostname, u.username, decodeURIComponent(u.password), u.pathname.slice(1)];
+            const parts = [u.hostname, u.username, u.password, decodeURIComponent(u.password), u.pathname.slice(1)];
             for (const v of parts) if (v && v.length > 3) console.log("::add-mask::" + v);
           ' 2>/dev/null || echo "::warning::MIGRATION_DATABASE_URL não é uma URL válida; segue só com a máscara padrão do GitHub."
           pnpm --filter @zapet/db build
