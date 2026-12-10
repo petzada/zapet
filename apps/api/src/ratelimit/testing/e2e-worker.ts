@@ -6,7 +6,9 @@
 //   latência do HTTP do teste.
 // - `POST /__ratelimit/send-burst` dispara `count` envios juntos pela rota de envio de verdade
 //   (`messagesRoutes` no `createApp`), com os DOs `RateLimiter` e `SandboxInstance` do runtime.
-//   Só a key e o banco são fixados (como em `http.test.ts`): aqui importa o limite.
+//   Só a key e o banco são fixados (como em `http.test.ts`): aqui importa o limite. A
+//   idempotência (F2-08) roda antes, com o DO `IdempotencyStore`; os textos diferem, então
+//   nenhum envio é duplicata do outro.
 import type { Db } from '@zapet/db';
 import { Hono } from 'hono';
 import { createApp } from '../../app.js';
@@ -19,12 +21,14 @@ import { SandboxClient } from '../../sandbox/client.js';
 import { type RateLimitDecision, READ_POLICY, SEND_POLICY } from '../bucket.js';
 import { RateLimitClient } from '../client.js';
 
+export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
 export { RateLimiter } from '../durable-object.js';
 
 interface E2eEnv {
   readonly RATE_LIMIT: DurableObjectNamespace;
   readonly SANDBOX: DurableObjectNamespace;
+  readonly IDEMPOTENCY: DurableObjectNamespace;
 }
 
 /** Resultado de um envio da rajada, só com o que o teste confere. */

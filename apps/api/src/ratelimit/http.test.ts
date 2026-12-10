@@ -12,6 +12,13 @@ import { toPublicId } from '../ids.js';
 import { sandboxPhone } from '../instances/store.js';
 import type { ApiKeyAuth, ApiKeyEnv } from '../keys/middleware.js';
 import type { LogEntry } from '../log.js';
+import {
+  handleIdempotencyRequest,
+  IdempotencyClient,
+  IdempotencyEngine,
+  type IdempotencyNamespace,
+  MemoryIdempotencyStorage,
+} from '../messages/idempotency-store.js';
 import { messagesRoutes } from '../messages/routes.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine } from '../sandbox/engine.js';
@@ -78,7 +85,26 @@ function fakeDb(auth: ApiKeyAuth): Db {
   } as unknown as Db;
 }
 
-function setup(options: { binding?: boolean; failing?: boolean } = {}) {
+/** Idempotência da F2-08 em memória (um engine por nome de DO). */
+function memoryIdempotency(): IdempotencyClient {
+  const objects = new Map<string, IdempotencyEngine>();
+  const namespace: IdempotencyNamespace = {
+    idFromName: (name: string) => name,
+    get: (id: never) => {
+      const name = id as unknown as string;
+      let engine = objects.get(name);
+      if (!engine) {
+        engine = new IdempotencyEngine(new MemoryIdempotencyStorage());
+        objects.set(name, engine);
+      }
+      const current = engine;
+      return { fetch: (request: Request) => handleIdempotencyRequest(current, request) };
+    },
+  };
+  return new IdempotencyClient(namespace);
+}
+
+function setup(options: { binding?: boolean; failing?: boolean; idempotency?: boolean } = {}) {
   const clock = { now: 0 };
   const limiter = fakeRateLimit(clock);
   const sandboxNamespace = fakeSandbox();
@@ -109,7 +135,14 @@ function setup(options: { binding?: boolean; failing?: boolean } = {}) {
       },
     }),
   };
-  routes.route('/', messagesRoutes({ sandbox, waitMs: 1_000 }));
+  routes.route(
+    '/',
+    messagesRoutes({
+      sandbox,
+      waitMs: 1_000,
+      ...(options.idempotency && { idempotency: memoryIdempotency() }),
+    }),
+  );
   app.route(MOUNT, routes);
   const env = {
     ...(options.binding !== false && {
@@ -128,12 +161,16 @@ function setup(options: { binding?: boolean; failing?: boolean } = {}) {
     return instanceId;
   }
 
-  const send = (instanceId: string, to = '11 98888-7777') =>
+  const send = (
+    instanceId: string,
+    to = '11 98888-7777',
+    extra: { text?: string; headers?: Record<string, string> } = {},
+  ) =>
     app.request(
       new Request(`${BASE}${MOUNT}/${toPublicId('inst', instanceId)}/messages`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, text: 'oi' }),
+        headers: { 'Content-Type': 'application/json', ...extra.headers },
+        body: JSON.stringify({ to, text: extra.text ?? 'oi' }),
       }),
       undefined,
       env,
@@ -203,6 +240,29 @@ describe('rate limit do envio: 10 msg/s por instância, rajada de 20 (F2-09)', (
       if ((await t.send(instance)).status === 201) allowed++;
     }
     expect(allowed).toBe(10);
+  });
+
+  it('idempotência antes do limite (F2-08): repetição não gasta ficha e o 429 não fica na key', async () => {
+    const t = setup({ idempotency: true });
+    const instance = await t.newInstance();
+    const keyed = { text: 'pedido 42', headers: { 'Idempotency-Key': 'pedido-42' } };
+    expect((await t.send(instance, undefined, keyed)).status).toBe(201);
+    // Repetir a mesma key devolve o guardado sem gastar ficha: o balde segue com 19.
+    const replay = await t.send(instance, undefined, keyed);
+    expect(replay.status).toBe(201);
+    // Duplicata sem key em 10 s também não gasta.
+    expect((await t.send(instance, undefined, { text: 'dup' })).status).toBe(201);
+    expect((await t.send(instance, undefined, { text: 'dup' })).status).toBe(200);
+    // Sobram 18 fichas: 18 envios distintos passam, o seguinte é 429.
+    for (let i = 0; i < 18; i++) {
+      expect((await t.send(instance, undefined, { text: `msg ${i}` })).status).toBe(201);
+    }
+    const blocked = { text: 'pedido 43', headers: { 'Idempotency-Key': 'pedido-43' } };
+    expect((await t.send(instance, undefined, blocked)).status).toBe(429);
+    // O 429 não ficou guardado: com ficha de volta, a mesma key envia de verdade.
+    t.clock.now = 100;
+    expect((await t.send(instance, undefined, blocked)).status).toBe(201);
+    expect(await t.sentEvents(instance)).toBe(21);
   });
 
   it('cada instância tem o próprio balde, com tenant e instância no nome do DO', async () => {

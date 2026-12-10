@@ -17,7 +17,6 @@ import { requestSandboxPump, type WebhookQueueMessage } from '../queue.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
-export { SandboxInstance } from '../../sandbox/durable-object.js';
 
 interface E2eEnv extends Env {
   readonly E2E_RECEIVER_ORIGIN?: string;
