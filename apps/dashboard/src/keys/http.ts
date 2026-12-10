@@ -1,11 +1,15 @@
 // `KeysApi` de verdade: as rotas `/dashboard/keys` da API (F2-03), com o cookie de sessão do
-// painel. A resposta vem em snake_case; aqui vira o `ApiKeyItem` da tela.
+// painel. A resposta vem em snake_case (`ApiKeyBody` de `@zapet/contracts`); aqui vira o
+// `ApiKeyItem` da tela. A leitura continua defensiva: um corpo fora do contrato vira erro.
 //
 // A API ainda não tem rota para renomear nem para trocar a key: este cliente não oferece
 // `rename` nem `rotate`, e o menu da linha mostra só o que existe.
+import {
+  type ApiKeyBody,
+  type CreateApiKeyRequest,
+  DASHBOARD_KEYS_PATH as KEYS_PATH,
+} from '@zapet/contracts';
 import type { ApiKeyItem, CreatedKey, KeyMode, KeysApi } from './api';
-
-const KEYS_PATH = '/dashboard/keys';
 
 export interface KeysApiOptions {
   /** Origem da API, sem barra no fim. */
@@ -40,7 +44,9 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 /** Corpo de uma key da API → key da tela. `null` se o corpo não tem o formato esperado. */
 export function toApiKeyItem(body: unknown): ApiKeyItem | null {
   if (!isObject(body)) return null;
-  const { id, project_id, mode, prefix, created_at } = body;
+  const { id, project_id, mode, prefix, created_at } = body as Partial<
+    Record<keyof ApiKeyBody, unknown>
+  >;
   if (
     typeof id !== 'string' ||
     typeof project_id !== 'string' ||
@@ -99,7 +105,8 @@ export function createKeysApi(options: KeysApiOptions): KeysApi {
       return body.data.flatMap((item) => toApiKeyItem(item) ?? []);
     },
     async create({ projectId, mode, name }): Promise<CreatedKey> {
-      const body = await call('POST', '', { project_id: projectId, mode, name });
+      const request: CreateApiKeyRequest = { project_id: projectId, mode, name };
+      const body = await call('POST', '', request);
       const secret = isObject(body) ? body.key : undefined;
       if (typeof secret !== 'string' || secret === '') throw new KeysRequestError(201, null);
       return { key: one(201, body), secret };

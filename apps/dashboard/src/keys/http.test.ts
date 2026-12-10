@@ -1,9 +1,10 @@
+import type { ApiKeyBody } from '@zapet/contracts';
 import { describe, expect, it } from 'vitest';
 import { createKeysApi, KeysRequestError, toApiKeyItem } from './http';
 
 const API = 'https://api.exemplo.test';
 
-const body = {
+const body: ApiKeyBody = {
   id: 'key_7Kx2aP9',
   project_id: 'proj_abc',
   mode: 'live',

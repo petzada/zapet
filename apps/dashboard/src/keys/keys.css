@@ -72,7 +72,7 @@
   padding: 0;
 }
 .keys .klist li + li {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .keys .grp {
   margin: 0;
@@ -119,7 +119,7 @@
 .keys .k > code {
   font: 600 12px / 1 var(--font-mono);
   background: var(--color-fill-1);
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: 6px;
   justify-self: start;
 }
@@ -139,7 +139,7 @@
   color: var(--color-warn-text);
   font-weight: 700;
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
   margin-top: 2px;
 }
@@ -199,7 +199,7 @@
 .keys .row-sk {
   width: 100%;
   height: 48px;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 @media (prefers-reduced-motion: no-preference) {
   .keys .sk {
@@ -260,7 +260,7 @@
   font-size: var(--text-title-sm);
 }
 .keys .first p {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
@@ -307,7 +307,7 @@
 .keys .keybox code {
   flex: 1;
   min-width: 0;
-  font: 600 13px / 1.4 var(--font-mono);
+  font: 600 var(--text-small) / 1.4 var(--font-mono);
   overflow-wrap: anywhere;
   font-variant-ligatures: none;
   user-select: all;
@@ -317,8 +317,8 @@
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
   color: var(--color-code-text);
-  background: rgba(255, 255, 255, 0.1);
-  font: 700 12px / 1.2 var(--font-sans);
+  background: color-mix(in srgb, var(--color-code-text) 10%, transparent);
+  font: 700 var(--text-caption) / 1.2 var(--font-sans);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -334,7 +334,7 @@
   flex: none;
 }
 .keys .keybox .copy:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--color-code-text) 18%, transparent);
 }
 .keys .keybox .copy:focus-visible,
 .keys .keybox code:focus-visible {
