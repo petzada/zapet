@@ -18,6 +18,14 @@ export {
   toolContent,
 } from './content';
 export {
+  createInicioApi,
+  formatPhone,
+  INICIO_POLL_MS,
+  type InicioApiOptions,
+  InicioRequestError,
+  toSnapshot,
+} from './http';
+export {
   CELEBRATION_MS,
   Inicio,
   type InicioProps,

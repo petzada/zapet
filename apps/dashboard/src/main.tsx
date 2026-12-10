@@ -8,7 +8,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
-import { Inicio, type InicioApi } from './inicio';
+import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import {
   createProjectsApi,
   createSessionApi,
@@ -20,11 +20,7 @@ import {
 interface Services {
   readonly shell: ShellServices;
   readonly entrada: EntradaServices;
-  /**
-   * Sandbox do Início (F2-22). Por enquanto só existe com dados falsos, no `pnpm dev`: as rotas
-   * de painel do checklist ainda não existem na API, então em produção a página segue no aviso
-   * de "em construção" em vez de mostrar dados inventados.
-   */
+  /** Sandbox do Início (F2-22): rotas `/dashboard/inicio/*` da API (F2-15), ou o fake no dev. */
   readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
 }
 
@@ -80,6 +76,7 @@ async function services(): Promise<Services> {
       auth: createAuthApi({ baseUrl: apiUrl }),
       turnstile: createTurnstile(siteKey),
     },
+    inicio: { api: createInicioApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
   };
 }
 
