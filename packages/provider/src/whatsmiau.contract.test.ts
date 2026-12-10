@@ -22,6 +22,11 @@ const apiKey = process.env.WHATSMIAU_API_KEY?.trim();
 const SCAN_TIMEOUT_MS = 180_000;
 const POLL_MS = 3_000;
 
+/** Só os 4 últimos dígitos: telefone nunca vai inteiro para log (D-40). */
+function masked(phone: string): string {
+  return `+…${phone.slice(-4)}`;
+}
+
 function requiredPhone(name: string): string {
   const value = process.env[name]?.trim() ?? '';
   if (!isE164(value)) throw new Error(`${name} ausente ou fora de E.164 para a rodada real.`);
@@ -41,7 +46,7 @@ describeProviderContract(
       bringOnline: async (ref) => {
         const { pairingCode } = await provider.connect(ref, { phone });
         process.stderr.write(
-          `\n>>> Código de pareamento para ${phone}: ${pairingCode ?? '(o fornecedor não devolveu)'}\n`,
+          `\n>>> Código de pareamento para ${masked(phone)}: ${pairingCode ?? '(o fornecedor não devolveu)'}\n`,
         );
         const deadline = Date.now() + SCAN_TIMEOUT_MS;
         while (Date.now() < deadline) {

@@ -246,6 +246,26 @@ describe('WhatsMiauProvider: envio', () => {
     expect((error as Error).message).toContain('não reenviar');
   });
 
+  it('erro de envio não carrega telefone nem conteúdo da mensagem (D-40)', async () => {
+    const { sim, provider, ref } = await online();
+    const text = 'conteúdo sigiloso do cliente';
+    const failures: (() => Response)[] = [
+      () => Response.json({ error: 'bad request', text }, { status: 400 }),
+      () => Response.json({ error: 'erro interno', number: RECIPIENT.phone }, { status: 500 }),
+      () => Response.json({ status: 'PENDING' }),
+    ];
+    for (const failure of failures) {
+      sim.respondOnce(/^POST \/message/, failure);
+      const error = await provider
+        .send(ref, { to: RECIPIENT, content: { type: 'text', text } })
+        .catch((reason: unknown) => reason);
+      expect(error).toBeInstanceOf(ProviderError);
+      const message = (error as Error).message;
+      expect(message).not.toContain(text);
+      expect(message).not.toContain(RECIPIENT.phone.slice(1));
+    }
+  });
+
   it('2xx sem id de mensagem é erro (não inventa id para o eco)', async () => {
     const { sim, provider, ref } = await online();
     sim.respondOnce(/^POST \/message/, () => Response.json({ status: 'PENDING' }));
