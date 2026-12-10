@@ -1,31 +1,28 @@
 // `InstanciasApi` de verdade: rotas de sessão do painel em `/dashboard/instances`, com o cookie
 // de sessão (nunca uma API key: `/v1/instances` é da key do projeto e recusa navegador).
 //
-// ATENÇÃO: estas rotas ainda não existem na API. O cliente foi escrito contra o contrato da
-// instância em `@zapet/contracts` (`Instance`, `InstanceList`, `InstanceUpdateRequest`), no
-// mesmo desenho das outras rotas de painel (`/dashboard/keys`: `?project_id=` e `?mode=`):
-//
-// - `GET    /dashboard/instances?project_id=&mode=test` → `InstanceList`
-// - `POST   /dashboard/instances`                       → `{ project_id, mode, name }` → `Instance`
-// - `PATCH  /dashboard/instances/{id}`                  → `{ name }` → `Instance`
-// - `DELETE /dashboard/instances/{id}`                  → `204`
-// - `GET    /dashboard/instances/{id}/settings`         → `InstanceSettingsBody`
-// - `PATCH  /dashboard/instances/{id}/settings`         → parte de `InstanceSettingsBody` → o todo
+// O formato das rotas está em `@zapet/contracts` (`dashboard-instances.ts`): a instância volta
+// como a pública (`Instance`, `InstanceList`) e as configurações em `InstanceSettingsBody`.
+// ATENÇÃO: as rotas ainda não existem na API; a fatia de backend implementa esse contrato.
 //
 // Erros em problem+json (D-21): `hint` e `detail` chegam prontos para a tela.
-import type { Instance, InstanceList, InstanceStatus } from '@zapet/contracts';
+import {
+  DASHBOARD_INSTANCES_PATH,
+  type DashboardInstanceCreateRequest,
+  type Instance,
+  type InstanceList,
+  type InstanceSettingsBody,
+  type InstanceSettingsUpdateRequest,
+  type InstanceStatus,
+  type InstanceUpdateRequest,
+  isInstanceSettingsBody,
+} from '@zapet/contracts';
 import { formatPhone } from '../inicio';
 import type { InstanceSettings, InstanceSettingsPatch, InstanciasApi, TestInstance } from './api';
 
-export const DASHBOARD_INSTANCES_PATH = '/dashboard/instances';
+export { DASHBOARD_INSTANCES_PATH, type InstanceSettingsBody };
 /** Maior página da lista (D-50). Cabe com folga: são até 5 instâncias de teste por projeto. */
 export const LIST_PAGE_LIMIT = 100;
-
-/** Configurações da instância como a API as manda (snake_case, D-17). Ainda sem contrato. */
-export interface InstanceSettingsBody {
-  readonly store_conversations: boolean;
-  readonly mcp_send: boolean;
-}
 
 export interface InstanciasApiOptions {
   /** Origem da API, sem barra no fim. */
@@ -69,14 +66,6 @@ function isInstance(value: unknown): value is Instance {
 
 function isInstanceList(value: unknown): value is InstanceList {
   return isObject(value) && Array.isArray(value.data) && value.data.every(isInstance);
-}
-
-function isSettings(value: unknown): value is InstanceSettingsBody {
-  return (
-    isObject(value) &&
-    typeof value.store_conversations === 'boolean' &&
-    typeof value.mcp_send === 'boolean'
-  );
 }
 
 /** Instância da API → instância da tela (camelCase, telefone formatado). */
@@ -137,7 +126,8 @@ export function createInstanciasApi(options: InstanciasApiOptions): InstanciasAp
     body?: unknown,
   ): Promise<InstanceSettings> {
     const response = await call(method, `/${encodeURIComponent(instanceId)}/settings`, body);
-    if (!isSettings(response.body)) throw new InstanciasRequestError(response.status, null);
+    if (!isInstanceSettingsBody(response.body))
+      throw new InstanciasRequestError(response.status, null);
     return toSettings(response.body);
   }
 
@@ -152,12 +142,17 @@ export function createInstanciasApi(options: InstanciasApiOptions): InstanciasAp
       if (!isInstanceList(response.body)) throw new InstanciasRequestError(response.status, null);
       return response.body.data.map(toInstance);
     },
-    create: (projectId, name) =>
-      instance('POST', '', { project_id: projectId, mode: 'test', name }),
-    rename: (instanceId, name) => instance('PATCH', `/${encodeURIComponent(instanceId)}`, { name }),
+    create(projectId, name) {
+      const body: DashboardInstanceCreateRequest = { project_id: projectId, mode: 'test', name };
+      return instance('POST', '', body);
+    },
+    rename(instanceId, name) {
+      const body: InstanceUpdateRequest = { name };
+      return instance('PATCH', `/${encodeURIComponent(instanceId)}`, body);
+    },
     settings: (instanceId) => settings('GET', instanceId),
     saveSettings(instanceId, patch: InstanceSettingsPatch) {
-      const body: Partial<InstanceSettingsBody> = {
+      const body: InstanceSettingsUpdateRequest = {
         ...(patch.storeConversations !== undefined && {
           store_conversations: patch.storeConversations,
         }),
