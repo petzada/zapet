@@ -1,0 +1,619 @@
+// `WhatsMiauProvider`: o adapter real da interface `Provider` (F3-01).
+//
+// Segue `fornecedores/wm-*.md` e `fornecedores/ALINHAMENTO.md` (W1, W2, W13, W17, W18). Tudo que
+// sai daqui já está nos tipos de `types.ts`: nenhuma rota, estado, texto ou payload do fornecedor
+// atravessa a interface (D-02). As mensagens de erro são internas (log e Sentry) e nunca copiam o
+// corpo da resposta do fornecedor nem o conteúdo da mensagem (D-40).
+//
+// O que a doc do fornecedor não descreve e este adapter assume (a validar na rodada real, D-109):
+// - resposta de envio com o id em `key.id` (padrão Evolution);
+// - 404 para instância inexistente nas rotas além de `delete`;
+// - número conectado em `ownerJid`/`wuid`/`owner`/`number` de `connectionState` ou `fetchInstances`;
+// - `connect` de instância já conectada com `connected: true` ou sem `base64`;
+// - `?number=` na query de `connect` para o código de pareamento.
+import { ProviderError } from './errors.js';
+import type {
+  ConnectOptions,
+  ConnectResult,
+  CreatedInstance,
+  InstanceState,
+  InstanceStatus,
+  OutgoingMessage,
+  Provider,
+  ProviderAlert,
+  ProviderOperation,
+  QrCode,
+  Recipient,
+  SendResult,
+} from './types.js';
+import { type RandomBytes, ulid } from './ulid.js';
+import { assertOutgoingMessage, isE164 } from './validation.js';
+
+export const WHATSMIAU_BASE_URL = 'https://api.whatsmiau.dev/v2';
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+/**
+ * Header com o segredo do `apps/ingress` (D-122.2). O fornecedor não assina webhooks: ele repete
+ * este header em toda entrega, e o ingress recusa o que chegar sem ele.
+ */
+export const INGRESS_SECRET_HEADER = 'x-zapet-ingress-secret';
+
+/** Tamanho mínimo do segredo do ingress (bytes de texto). */
+const MIN_INGRESS_SECRET_LENGTH = 32;
+
+/**
+ * Lista completa de eventos documentados (`wm-webhooks.md` §4). Sem a lista, o fornecedor não
+ * entrega nada (W2), então toda instância nasce com todos (D-122.2).
+ */
+export const WHATSMIAU_WEBHOOK_EVENTS = [
+  'messages.upsert',
+  'messages.edited',
+  'messages.undecryptable',
+  'messages.update',
+  'messages.set',
+  'connection.update',
+  'contacts.upsert',
+  'messages.delete',
+  'group-participants.update',
+  'call',
+] as const;
+
+/** `instanceName` que o Zapet cria: `zp_<ulid>`, 29 caracteres (W1, D-122.1). */
+const INSTANCE_NAME = /^zp_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+
+/** Novas tentativas do `delete` quando o fornecedor responde 502 (D-122.6). */
+const DELETE_RETRY_PAUSES_MS = [500, 1_500] as const;
+
+const PNG_DATA_URI = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+const BASE64 = /^[A-Za-z0-9+/]+=*$/;
+
+export interface WhatsMiauOptions {
+  /** `WHATSMIAU_API_KEY`: chave da conta mestre. Só do ambiente (D-110). */
+  readonly apiKey: string;
+  /** `WHATSMIAU_INGRESS_URL`: URL https pública do `apps/ingress`. */
+  readonly ingressUrl: string;
+  /** `WHATSMIAU_INGRESS_SECRET`: segredo que o ingress confere em `INGRESS_SECRET_HEADER`. */
+  readonly ingressSecret: string;
+  /** `WHATSMIAU_API_URL`, opcional. Padrão: `WHATSMIAU_BASE_URL`. */
+  readonly baseUrl?: string | undefined;
+  readonly fetch?: typeof fetch;
+  readonly timeoutMs?: number;
+  /** Sinal para o alerta crítico (conta suspensa, credencial recusada). Nunca lança. */
+  readonly onAlert?: (alert: ProviderAlert) => void;
+  /** Para testes. */
+  readonly now?: () => number;
+  readonly random?: RandomBytes;
+  readonly wait?: (ms: number) => Promise<void>;
+}
+
+type Method = 'GET' | 'POST' | 'DELETE';
+
+interface RequestOptions {
+  readonly body?: unknown;
+  readonly accept?: string;
+  /** Status que voltam para quem chamou em vez de virar erro. */
+  readonly pass?: readonly number[];
+}
+
+type Json = Record<string, unknown>;
+
+export class WhatsMiauProvider implements Provider {
+  readonly name = 'whatsmiau';
+
+  readonly #apiKey: string;
+  readonly #ingressUrl: string;
+  readonly #ingressSecret: string;
+  readonly #baseUrl: string;
+  readonly #fetch: typeof fetch;
+  readonly #timeoutMs: number;
+  readonly #onAlert: ((alert: ProviderAlert) => void) | undefined;
+  readonly #now: () => number;
+  readonly #random: RandomBytes | undefined;
+  readonly #wait: (ms: number) => Promise<void>;
+
+  constructor(options: WhatsMiauOptions) {
+    const apiKey = options.apiKey.trim();
+    if (!apiKey) throw new TypeError('Chave do fornecedor ausente.');
+    if (!/^https:\/\/[^\s/?#@]+(?:\/\S*)?$/i.test(options.ingressUrl)) {
+      // O fornecedor só aceita URL https pública (W2) e exige https para mandar headers.
+      throw new TypeError('URL do ingress precisa ser https.');
+    }
+    if (options.ingressSecret.length < MIN_INGRESS_SECRET_LENGTH) {
+      throw new TypeError(
+        `Segredo do ingress precisa de ao menos ${MIN_INGRESS_SECRET_LENGTH} caracteres.`,
+      );
+    }
+    this.#apiKey = apiKey;
+    this.#ingressUrl = options.ingressUrl;
+    this.#ingressSecret = options.ingressSecret;
+    this.#baseUrl = (options.baseUrl?.trim() || WHATSMIAU_BASE_URL).replace(/\/+$/, '');
+    this.#fetch = options.fetch ?? ((...args) => fetch(...args));
+    this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.#onAlert = options.onAlert;
+    this.#now = options.now ?? Date.now;
+    this.#random = options.random;
+    this.#wait = options.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+  }
+
+  async create(): Promise<CreatedInstance> {
+    const ref = `zp_${ulid(this.#now(), this.#random)}`;
+    const response = await this.#request('create', 'POST', '/instance/create', {
+      body: {
+        instanceName: ref,
+        // Inbox sem histórico anterior (D-118): só pode ser definido aqui (W13).
+        syncFullHistory: false,
+        webhook: {
+          enabled: true,
+          url: this.#ingressUrl,
+          headers: { [INGRESS_SECRET_HEADER]: this.#ingressSecret },
+          events: [...WHATSMIAU_WEBHOOK_EVENTS],
+          base64: false,
+        },
+      },
+    });
+    const body = await readJson(response, 'create');
+    const state = mapState(body.state);
+    // Recém-criada nunca está conectada: um `open` aqui seria leitura errada da resposta.
+    return { ref, state: state === null || state === 'connected' ? 'disconnected' : state };
+  }
+
+  async connect(ref: string, options: ConnectOptions = {}): Promise<ConnectResult> {
+    if (options.phone !== undefined && !isE164(options.phone)) {
+      throw new ProviderError('invalid_phone', 'Número do pareamento fora do formato E.164.');
+    }
+    const name = instanceName(ref);
+    const query = options.phone === undefined ? '' : `?number=${options.phone.slice(1)}`;
+    const response = await this.#request('connect', 'GET', `/instance/connect/${name}${query}`);
+    const body = await readJson(response, 'connect');
+    if (body.connected === true) return connectedResult();
+
+    const qr = pngDataUri(body.base64);
+    if (qr === null) {
+      // Sem QR e sem `connected`: só aceita se a instância de fato estiver conectada.
+      const status = await this.status(ref);
+      if (status.state === 'connected') return connectedResult();
+      throw new ProviderError('provider_unavailable', 'Conexão iniciada sem QR.', {
+        retryAfter: 5,
+      });
+    }
+    const pairingCode = options.phone === undefined ? null : normalizePairingCode(body.pairingCode);
+    return { state: 'awaiting_scan', qr: { image: qr }, pairingCode };
+  }
+
+  async qr(ref: string): Promise<QrCode | null> {
+    const status = await this.status(ref);
+    // Só busca a imagem com a conexão aberta esperando leitura: fora disso não há QR, e a
+    // chamada não deve abrir uma sessão nova sem `connect`.
+    if (status.state !== 'awaiting_scan' && status.state !== 'connecting') return null;
+    const response = await this.#request(
+      'qr',
+      'GET',
+      `/instance/connect/${instanceName(ref)}/image`,
+      { accept: 'image/png', pass: [204] },
+    );
+    if (response.status === 204) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length === 0) return null;
+    return { image: `data:image/png;base64,${toBase64(bytes)}` };
+  }
+
+  async status(ref: string): Promise<InstanceStatus> {
+    const name = instanceName(ref);
+    const response = await this.#request('status', 'GET', `/instance/connectionState/${name}`);
+    const body = await readJson(response, 'status');
+    if (body.suspended === true) {
+      this.#alert({
+        kind: 'account_suspended',
+        operation: 'status',
+        reason: suspensionReason(body.suspension_reason),
+      });
+      return { state: 'disconnected', phone: null };
+    }
+    const state = mapState(body.state ?? asJson(body.instance)?.state) ?? 'disconnected';
+    if (state !== 'connected') return { state, phone: null };
+    const phone = phoneFrom(body) ?? (await this.#phoneFromList(name));
+    return { state, phone };
+  }
+
+  async send(ref: string, message: OutgoingMessage): Promise<SendResult> {
+    assertOutgoingMessage(message);
+    const name = instanceName(ref);
+    const status = await this.status(ref);
+    if (status.state !== 'connected') {
+      throw new ProviderError('instance_disconnected', `Instância ${ref} não está conectada.`);
+    }
+    const { path, body } = sendRequest(message);
+    // Uma tentativa só: o fornecedor não tem idempotência e repetir duplicaria a mensagem
+    // (D-122.3). Quem decide o que fazer com a falha é a API.
+    const response = await this.#request('send', 'POST', `${path}/${name}`, { body });
+    const sent = await readJson(response, 'send');
+    const providerMessageId = messageIdFrom(sent);
+    if (providerMessageId === null) {
+      throw new ProviderError(
+        'provider_unavailable',
+        'Envio aceito sem id de mensagem: resultado incerto, não reenviar.',
+      );
+    }
+    return { providerMessageId, acceptedAt: new Date(this.#now()).toISOString() };
+  }
+
+  async disconnect(ref: string): Promise<void> {
+    const name = instanceName(ref);
+    const status = await this.status(ref);
+    if (status.state === 'disconnected') return;
+    try {
+      await this.#request('disconnect', 'DELETE', `/instance/logout/${name}`);
+    } catch (error) {
+      // Corrida com uma queda do lado do celular: se já caiu, o objetivo foi atingido.
+      if (error instanceof ProviderError && error.code !== 'not_found') {
+        const again = await this.status(ref);
+        if (again.state === 'disconnected') return;
+      }
+      throw error;
+    }
+  }
+
+  async delete(ref: string): Promise<void> {
+    // Ref que o Zapet nunca criou não existe no fornecedor: nada a apagar.
+    if (!INSTANCE_NAME.test(ref)) return;
+    for (let attempt = 0; ; attempt++) {
+      const response = await this.#request('delete', 'DELETE', `/instance/delete/${ref}`, {
+        // 404: já não existe; 409: exclusão em andamento; 502: o fornecedor guardou o registro
+        // para nova tentativa (W17, D-122.6).
+        pass: [404, 409, 502],
+      });
+      if (response.status !== 502) return;
+      const pause = DELETE_RETRY_PAUSES_MS[attempt];
+      if (pause === undefined) {
+        throw new ProviderError('provider_unavailable', 'Exclusão não confirmada; repetir.', {
+          retryAfter: 30,
+        });
+      }
+      await this.#wait(pause);
+    }
+  }
+
+  // ---- HTTP ----
+
+  async #request(
+    operation: ProviderOperation,
+    method: Method,
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      response = await this.#fetch(`${this.#baseUrl}${path}`, {
+        method,
+        headers: {
+          apikey: this.#apiKey,
+          Accept: options.accept ?? 'application/json',
+          ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        signal: AbortSignal.timeout(this.#timeoutMs),
+      });
+    } catch (error) {
+      // Rede ou tempo esgotado. Num `send`, a mensagem pode ter saído: nunca repetir sozinho.
+      throw new ProviderError(
+        'provider_unavailable',
+        operation === 'send'
+          ? 'Fornecedor sem resposta no envio: resultado incerto, não reenviar.'
+          : `Fornecedor sem resposta (${operation}).`,
+        { retryAfter: 5, cause: error },
+      );
+    }
+    if (response.ok || options.pass?.includes(response.status)) return response;
+    throw await this.#failure(operation, response);
+  }
+
+  /** Erro do catálogo para uma resposta de erro. Nunca copia o corpo (D-02). */
+  async #failure(operation: ProviderOperation, response: Response): Promise<ProviderError> {
+    const status = response.status;
+    const where = `${operation}, HTTP ${status}`;
+    switch (true) {
+      case status === 404:
+        return new ProviderError('not_found', `Instância não existe no fornecedor (${where}).`);
+      case status === 400 || status === 413 || status === 422:
+        return new ProviderError('validation_failed', `Fornecedor recusou o pedido (${where}).`);
+      case status === 401 || status === 403:
+        this.#alert({ kind: 'credentials_rejected', operation });
+        return new ProviderError('provider_unavailable', `Credencial recusada (${where}).`, {
+          retryAfter: 60,
+        });
+      case status === 423: {
+        // Conta mestre suspensa (W18, D-122.5): 503 para o cliente + alerta crítico.
+        const body = asJson(await response.json().catch(() => null));
+        this.#alert({
+          kind: 'account_suspended',
+          operation,
+          reason: suspensionReason(body?.suspension_reason),
+        });
+        return new ProviderError(
+          'provider_unavailable',
+          `Conta no fornecedor suspensa (${where}).`,
+          {
+            retryAfter: 300,
+          },
+        );
+      }
+      case status === 429:
+        return new ProviderError('rate_limited', `Fornecedor pediu para esperar (${where}).`, {
+          retryAfter: retryAfter(response.headers.get('retry-after')) ?? 5,
+        });
+      default:
+        return new ProviderError('provider_unavailable', `Fornecedor falhou (${where}).`, {
+          retryAfter: status >= 500 ? 30 : 5,
+        });
+    }
+  }
+
+  async #phoneFromList(name: string): Promise<string | null> {
+    const response = await this.#request('status', 'GET', '/instance/fetchInstances');
+    const body: unknown = await response.json().catch(() => null);
+    const list = Array.isArray(body) ? body : asJson(body)?.data;
+    if (!Array.isArray(list)) return null;
+    for (const item of list) {
+      const entry = asJson(item);
+      if (entry === null) continue;
+      const nested = asJson(entry.instance);
+      if (entry.id === name || entry.instanceName === name || nested?.instanceName === name) {
+        return phoneFrom(entry);
+      }
+    }
+    return null;
+  }
+
+  #alert(alert: ProviderAlert): void {
+    try {
+      this.#onAlert?.(alert);
+    } catch {
+      // O alerta é melhor esforço: nunca derruba a operação.
+    }
+  }
+}
+
+// ---- Configuração pelo ambiente ----
+
+/** Nomes exatos dos secrets/vars do Worker (D-110: nunca no código). */
+export interface WhatsMiauEnv {
+  readonly WHATSMIAU_API_KEY?: string | undefined;
+  readonly WHATSMIAU_INGRESS_URL?: string | undefined;
+  readonly WHATSMIAU_INGRESS_SECRET?: string | undefined;
+  readonly WHATSMIAU_API_URL?: string | undefined;
+}
+
+export function whatsMiauFromEnv(
+  env: WhatsMiauEnv,
+  extra: Pick<WhatsMiauOptions, 'onAlert' | 'fetch'> = {},
+): WhatsMiauProvider {
+  const apiKey = env.WHATSMIAU_API_KEY?.trim();
+  const ingressUrl = env.WHATSMIAU_INGRESS_URL?.trim();
+  const ingressSecret = env.WHATSMIAU_INGRESS_SECRET?.trim();
+  if (!apiKey || !ingressUrl || !ingressSecret) {
+    throw new ProviderError('provider_unavailable', 'Fornecedor não configurado no ambiente.');
+  }
+  return new WhatsMiauProvider({
+    apiKey,
+    ingressUrl,
+    ingressSecret,
+    baseUrl: env.WHATSMIAU_API_URL,
+    ...extra,
+  });
+}
+
+// ---- Tradução (só aqui o fornecedor existe) ----
+
+function connectedResult(): ConnectResult {
+  return { state: 'connected', qr: null, pairingCode: null };
+}
+
+/** Ref que não segue `zp_<ulid>` nunca foi criada pelo Zapet: `not_found` sem ir à rede. */
+function instanceName(ref: string): string {
+  if (!INSTANCE_NAME.test(ref)) {
+    throw new ProviderError('not_found', `Instância ${ref} não existe no provider.`);
+  }
+  return ref;
+}
+
+/** Estados do fornecedor: `connectionState` (`closed`) e `connection.update` (`close`). */
+function mapState(raw: unknown): InstanceState | null {
+  switch (raw) {
+    case 'open':
+      return 'connected';
+    case 'connecting':
+      return 'connecting';
+    case 'qr-code':
+    case 'qrcode':
+      return 'awaiting_scan';
+    case 'closed':
+    case 'close':
+      return 'disconnected';
+    default:
+      return null;
+  }
+}
+
+function suspensionReason(raw: unknown): 'billing' | 'administrative' | 'unknown' {
+  if (raw === 'administrative') return 'administrative';
+  if (typeof raw === 'string' && raw.startsWith('billing')) return 'billing';
+  return 'unknown';
+}
+
+function pngDataUri(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw === '') return null;
+  if (PNG_DATA_URI.test(raw)) return raw;
+  return BASE64.test(raw) ? `data:image/png;base64,${raw}` : null;
+}
+
+/** `ABCD1234` ou `abcd-1234` viram `ABCD-1234`; formato desconhecido fica como veio. */
+function normalizePairingCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const compact = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (compact.length === 8) return `${compact.slice(0, 4)}-${compact.slice(4)}`;
+  return compact === '' ? null : raw.trim();
+}
+
+/** Número em E.164 a partir de um JID (`5511...@s.whatsapp.net`, `5511...:12@...`) ou dígitos. */
+function phoneFrom(source: Json): string | null {
+  const nested = asJson(source.instance);
+  for (const holder of [source, nested]) {
+    if (holder === null) continue;
+    for (const field of ['ownerJid', 'wuid', 'owner', 'number', 'phone']) {
+      const value = holder[field];
+      if (typeof value !== 'string' || value.includes('@lid')) continue;
+      const digits = value.split(/[@:]/)[0]?.replace(/^\+/, '') ?? '';
+      const phone = `+${digits}`;
+      if (/^\d+$/.test(digits) && isE164(phone)) return phone;
+    }
+  }
+  return null;
+}
+
+function messageIdFrom(body: Json): string | null {
+  const candidates = [
+    asJson(body.key)?.id,
+    asJson(asJson(body.data)?.key)?.id,
+    body.messageId,
+    body.id,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return null;
+}
+
+function number(to: Recipient): string {
+  return 'phone' in to ? to.phone.slice(1) : to.address;
+}
+
+function jid(to: Recipient): string {
+  return 'phone' in to ? `${to.phone.slice(1)}@s.whatsapp.net` : to.address;
+}
+
+/** Rota e corpo de cada tipo de conteúdo (`wm-messages-chat.md` §2 e §3.1). */
+function sendRequest(message: OutgoingMessage): { path: string; body: Json } {
+  const to = number(message.to);
+  const quoted =
+    message.quotedMessageId === undefined
+      ? {}
+      : { quoted: { key: { id: message.quotedMessageId } } };
+  const content = message.content;
+  switch (content.type) {
+    case 'text':
+      return {
+        path: '/message/sendText',
+        body: {
+          number: to,
+          text: content.text,
+          ...(content.linkPreview === undefined ? {} : { linkPreview: content.linkPreview }),
+          ...quoted,
+        },
+      };
+    case 'image':
+    case 'video':
+      return {
+        path: '/message/sendMedia',
+        body: {
+          number: to,
+          mediatype: content.type,
+          media: content.media.url,
+          ...optional('mimetype', content.media.mimeType),
+          ...optional('caption', content.caption),
+          ...quoted,
+        },
+      };
+    case 'document':
+      return {
+        path: '/message/sendMedia',
+        body: {
+          number: to,
+          mediatype: 'document',
+          media: content.media.url,
+          fileName: content.filename,
+          ...optional('mimetype', content.media.mimeType),
+          ...optional('caption', content.caption),
+          ...quoted,
+        },
+      };
+    case 'audio':
+      // A doc só tem o áudio gravado na hora (PTT); `voice: false` sai igual por enquanto.
+      return {
+        path: '/message/sendWhatsAppAudio',
+        body: { number: to, audio: content.media.url, ...quoted },
+      };
+    case 'sticker':
+      return {
+        path: '/message/sendSticker',
+        body: { number: to, sticker: content.media.url, ...quoted },
+      };
+    case 'location':
+      return {
+        path: '/message/sendLocation',
+        body: {
+          number: to,
+          latitude: content.latitude,
+          longitude: content.longitude,
+          ...optional('name', content.name),
+          ...optional('address', content.address),
+          ...quoted,
+        },
+      };
+    case 'contact':
+      return {
+        path: '/message/sendContact',
+        body: {
+          number: to,
+          contact: [{ fullName: content.name, phoneNumber: content.phone.slice(1) }],
+          ...quoted,
+        },
+      };
+    case 'reaction':
+      // `fromMe: false`: a reação do Zapet é a uma mensagem recebida. Reagir à própria
+      // mensagem precisa de `fromMe` na interface (a validar com o uso).
+      return {
+        path: '/message/sendReaction',
+        body: {
+          reaction: content.emoji,
+          key: { remoteJid: jid(message.to), id: content.messageId, fromMe: false },
+        },
+      };
+  }
+}
+
+function optional(field: string, value: string | undefined): Json {
+  return value === undefined ? {} : { [field]: value };
+}
+
+function asJson(value: unknown): Json | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Json)
+    : null;
+}
+
+async function readJson(response: Response, operation: ProviderOperation): Promise<Json> {
+  const raw = await response.text().catch(() => '');
+  if (raw.trim() === '') return {};
+  try {
+    return asJson(JSON.parse(raw)) ?? {};
+  } catch {
+    throw new ProviderError(
+      'provider_unavailable',
+      `Resposta do fornecedor não é JSON (${operation}).`,
+    );
+  }
+}
+
+function retryAfter(header: string | null): number | undefined {
+  if (header === null) return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : undefined;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}

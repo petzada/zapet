@@ -133,6 +133,22 @@ export type ProviderOperation =
   | 'delete';
 
 /**
+ * Sinal operacional que a implementação levanta sem interromper a chamada, para a API disparar o
+ * alerta crítico (D-122.5). Já vem normalizado: nenhum estado ou texto do fornecedor (D-02).
+ *
+ * - `account_suspended`: a conta mestre no fornecedor está suspensa; nada funciona até alguém
+ *   resolver no painel do fornecedor. `reason` diz se é cobrança ou decisão administrativa.
+ * - `credentials_rejected`: o fornecedor recusou a credencial do Zapet (revogada ou errada).
+ */
+export type ProviderAlert =
+  | {
+      readonly kind: 'account_suspended';
+      readonly operation: ProviderOperation;
+      readonly reason: 'billing' | 'administrative' | 'unknown';
+    }
+  | { readonly kind: 'credentials_rejected'; readonly operation: ProviderOperation };
+
+/**
  * Fornecedor de WhatsApp.
  *
  * Regras que toda implementação cumpre (verificadas pela suíte de contrato):
