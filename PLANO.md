@@ -215,7 +215,7 @@ Cada onda tem no máximo **quatro implementadores ao mesmo tempo**, cada um com 
 
 ## 5. Como passar uma fatia para um agente
 
-Modelo de briefing, colado no início da sessão do agente:
+Cada fatia já é uma issue em `petzada/zapet` com tudo abaixo; o briefing é "implemente a issue #n" (ver ORQUESTRADOR.md). Modelo, para uso fora do orquestrador:
 
 ```
 Fatia: <ID> · <Faz>
