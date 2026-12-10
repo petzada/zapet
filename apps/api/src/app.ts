@@ -1,0 +1,165 @@
+// App Hono da API pública (D-55). Toda requisição ganha um `request_id`; todo erro sai em
+// problem+json completo (D-21) e os inesperados vão para o Sentry e para os Workers Logs
+// só com metadados (D-73).
+import { buildProblem, type ErrorCode, type HealthResponse, type Problem } from '@zapet/contracts';
+import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/flags';
+import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { Env } from './env.js';
+import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { consoleLogger, type Logger } from './log.js';
+import { generateRequestId } from './request-id.js';
+import { type ErrorReporter, sentryReporter } from './sentry.js';
+
+export interface AppVariables {
+  requestId: string;
+  flags: Flags<FlagName>;
+}
+
+export interface AppEnv {
+  Bindings: Env;
+  Variables: AppVariables;
+}
+
+export interface AppDeps {
+  readonly reporter: ErrorReporter;
+  readonly logger: Logger;
+}
+
+export const DEBUG_ERROR_MESSAGE = 'Erro forçado para conferir o Sentry (F0-06).';
+
+const INTERNAL_ERROR_DETAIL = 'Erro inesperado do nosso lado. Não é o seu código.';
+const INTERNAL_ERROR_HINT =
+  'Tente de novo em instantes. Se repetir, mande o request_id ao suporte.';
+
+export function createApp(
+  deps: AppDeps = { reporter: sentryReporter, logger: consoleLogger },
+): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.use(async (c, next) => {
+    const requestId = generateRequestId();
+    c.set('requestId', requestId);
+    c.set('flags', createFlags({ internalTenantIds: parseTenantIds(c.env?.INTERNAL_TENANT_IDS) }));
+    deps.reporter.bindRequest(requestId);
+    await next();
+  });
+
+  app.get('/v1/health', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ status: 'ok' } satisfies HealthResponse);
+  });
+
+  // Rota interna, fora do contrato público: força um erro para provar o Sentry em produção.
+  // Sem `DEBUG_TOKEN` configurado, ou com o token errado, é indistinguível de uma rota que
+  // não existe.
+  app.get('/_debug/sentry', async (c) => {
+    const token = c.env?.DEBUG_TOKEN?.trim();
+    const authorization = c.req.header('Authorization') ?? '';
+    if (!token || !(await safeEqual(authorization, `Bearer ${token}`))) {
+      throw routeNotFound(c.req.method, c.req.path);
+    }
+    throw new Error(DEBUG_ERROR_MESSAGE);
+  });
+
+  app.notFound((c) => {
+    const problem = problemFromApiError(routeNotFound(c.req.method, c.req.path), {
+      requestId: requestIdOf(c.get('requestId')),
+      path: c.req.path,
+    });
+    return problemResponse(problem);
+  });
+
+  app.onError((error, c) => {
+    const requestId = requestIdOf(c.get('requestId'));
+    const path = c.req.path;
+    const problem = toProblem(error, requestId, path);
+
+    if (problem.status >= 500) {
+      const report = {
+        requestId,
+        method: c.req.method,
+        route: c.req.routePath,
+        status: problem.status,
+      };
+      deps.reporter.capture(error, report);
+      deps.logger({
+        level: 'error',
+        event: 'request_failed',
+        request_id: report.requestId,
+        method: report.method,
+        route: report.route,
+        status: report.status,
+        error_name: error instanceof Error ? error.name : typeof error,
+      });
+    }
+    return problemResponse(problem);
+  });
+
+  return app;
+}
+
+function toProblem(error: unknown, requestId: string, path: string): Problem {
+  if (error instanceof ApiError) {
+    return problemFromApiError(error, { requestId, path });
+  }
+  if (error instanceof HTTPException && error.status < 500) {
+    const code = codeForClientStatus(error.status);
+    return buildProblem({
+      code,
+      detail:
+        code === 'invalid_request'
+          ? 'A requisição não pôde ser lida.'
+          : 'A requisição foi recusada.',
+      instance: path,
+      request_id: requestId,
+    });
+  }
+  return buildProblem({
+    code: 'internal_error',
+    detail: INTERNAL_ERROR_DETAIL,
+    hint: INTERNAL_ERROR_HINT,
+    instance: path,
+    request_id: requestId,
+  });
+}
+
+/** `code` do catálogo para um 4xx que não nasceu de um `ApiError` (ex.: corpo ilegível). */
+function codeForClientStatus(status: number): ErrorCode {
+  switch (status) {
+    case 401:
+      return 'invalid_api_key';
+    case 404:
+      return 'not_found';
+    case 429:
+      return 'rate_limited';
+    default:
+      return 'invalid_request';
+  }
+}
+
+function routeNotFound(method: string, path: string): ApiError {
+  return new ApiError('not_found', {
+    detail: `A rota ${method} ${path} não existe.`,
+    hint: 'Confira o método e o caminho na referência da API: https://docs.zapet.com.br',
+  });
+}
+
+/** Se o middleware nem chegou a rodar, o erro ainda sai com um `request_id` válido. */
+function requestIdOf(value: string | undefined): string {
+  return value ?? generateRequestId();
+}
+
+/** Compara dois segredos em tempo constante (compara os SHA-256, que têm o mesmo tamanho). */
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ]);
+  const va = new Uint8Array(ha);
+  const vb = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < va.length; i++) diff |= (va[i] ?? 0) ^ (vb[i] ?? 0);
+  return diff === 0;
+}
