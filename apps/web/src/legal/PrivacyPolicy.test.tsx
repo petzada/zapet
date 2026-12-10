@@ -77,7 +77,6 @@ describe('política de privacidade (F1-06)', () => {
       '[PREENCHER: endereço completo]',
       '[PREENCHER: nome do encarregado]',
       '[PREENCHER: e-mail do encarregado]',
-      '[PREENCHER: região do banco na Neon]',
       '[PREENCHER: país onde o WhatsMiau trata os dados]',
       '[PREENCHER: mecanismo de transferência adotado, por exemplo cláusulas-padrão contratuais da ANPD]',
       '[PREENCHER: prazo de guarda das conversas de suporte]',

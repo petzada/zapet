@@ -154,7 +154,7 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
           'Histórico: a Inbox começa quando o número é conectado. Não buscamos mensagens anteriores.',
           'Arquivos enviados pela API ficam 24 horas, só o tempo de entregar a mensagem.',
           'Modo só relay: você pode desligar a Inbox por instância. Aí nada é guardado; as mensagens só passam para o seu webhook, e o registro de entregas esconde o conteúdo depois da entrega.',
-          'Apagar e exportar: você pode apagar ou exportar os dados de um contato a qualquer momento, pela API ou pelo painel, para atender um pedido dele.',
+          'Apagar e exportar: você pode apagar ou exportar os dados de um contato a qualquer momento, para atender um pedido dele.',
           'O conteúdo das mensagens nunca vai para registros de erro nem para o agente de suporte.',
         ],
       },
@@ -180,7 +180,7 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
               'Neon',
               'Banco de dados',
               'Dados da conta, de uso, de cobrança e da Inbox',
-              '[PREENCHER: região do banco na Neon]',
+              'Brasil (AWS São Paulo)',
             ],
             [
               'WhatsMiau',
@@ -209,7 +209,7 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
             [
               'Sentry',
               'Registro de erros técnicos',
-              'Identificador da requisição, rota, método, resultado e navegador. Sem corpo da requisição, cookies, dados de usuário ou conteúdo de mensagem',
+              'Identificadores técnicos (da requisição, da conta e da instância), rota, método, resultado e navegador. Sem corpo da requisição, cookies ou conteúdo de mensagem',
               'EUA',
             ],
             [
@@ -244,7 +244,7 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
             ['E-mail da lista de espera', 'Até você sair da lista ou pedir a exclusão'],
             [
               'Conta e dados de uso',
-              'Enquanto a conta existir. Depois do cancelamento ou de uma fatura sem pagamento, tudo é apagado 30 dias após o vencimento, com aviso por e-mail 5 dias antes',
+              'Enquanto a conta existir. Depois do cancelamento ou de uma fatura sem pagamento, tudo é apagado 30 dias após o vencimento, com aviso por e-mail 5 dias antes. Ficam só os registros que as linhas abaixo mandam guardar por mais tempo',
             ],
             ['Mensagens e metadados da Inbox', '90 dias'],
             ['Mídia da Inbox', '30 dias'],
