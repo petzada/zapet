@@ -7,7 +7,9 @@
 // - `GET  /dashboard/keys/:id`         → uma key (`:id` é o id público `key_...`, D-18).
 // - `POST /dashboard/keys/:id/revoke`  → revoga na hora (idempotente).
 //
-// Erros em problem+json pelo `onError` do app (D-21), com `code` do catálogo.
+// Erros em problem+json pelo `onError` do app (D-21), com `code` do catálogo. Formato das
+// respostas em `@zapet/contracts` (`ApiKeyBody`, regra 1 do PLANO §1.2).
+import type { ApiKeyBody, ApiKeyCreatedBody, ApiKeyListBody } from '@zapet/contracts';
 import { type Context, Hono } from 'hono';
 import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
@@ -27,7 +29,7 @@ export function keysRoutes(): Hono<KeysEnv> {
       projectId: c.req.query('project_id') ?? null,
       mode: c.req.query('mode') ?? null,
     });
-    return send(c, { data: keys.map(apiKeyBody), has_more: false });
+    return send(c, { data: keys.map(apiKeyBody), has_more: false } satisfies ApiKeyListBody);
   });
 
   app.post('/', async (c) => {
@@ -38,7 +40,8 @@ export function keysRoutes(): Hono<KeysEnv> {
       name: body.name,
     });
     // A key em claro sai só aqui. `no-store` impede que um cache intermediário a guarde.
-    return send(c, { ...apiKeyBody(created.apiKey), key: created.secret }, 201);
+    const response: ApiKeyCreatedBody = { ...apiKeyBody(created.apiKey), key: created.secret };
+    return send(c, response, 201);
   });
 
   app.get('/:id', async (c) => {
@@ -66,7 +69,7 @@ function keyIdParam(c: Context<KeysEnv>): string {
  * Corpo de uma key na lista: só o prefixo visível, nunca o hash nem a key inteira. Campos em
  * inglês e snake_case (D-17), datas em ISO 8601 UTC.
  */
-export function apiKeyBody(key: ApiKey) {
+export function apiKeyBody(key: ApiKey): ApiKeyBody {
   return {
     id: toPublicId('key', key.id),
     project_id: toPublicId('proj', key.projectId),
