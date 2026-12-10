@@ -1,0 +1,165 @@
+/* Zapet — páginas legais (/privacidade). Mesma moldura do site (site.css); aqui fica só o
+   texto longo em largura de leitura. Só tokens do @zapet/ui. */
+
+.legal {
+  padding: var(--space-12) var(--space-10) var(--space-16);
+}
+.legal article {
+  max-width: var(--layout-prose);
+  margin: 0 auto;
+}
+
+.legal .legal-head {
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--color-divider);
+}
+.legal .eyebrow {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+.legal h1 {
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-tight);
+  font-weight: var(--weight-heavy);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.legal .legal-ver {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--color-text-muted);
+}
+.legal .mono {
+  font-family: var(--font-mono);
+}
+
+.legal h2 {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-tight);
+  font-weight: var(--weight-heavy);
+  margin: var(--space-12) 0 var(--space-4);
+  scroll-margin-top: var(--space-6);
+}
+.legal h3 {
+  font-size: var(--text-title-sm);
+  line-height: var(--leading-title-sm);
+  font-weight: var(--weight-bold);
+  margin: var(--space-8) 0 var(--space-2);
+}
+.legal p,
+.legal li {
+  font-size: var(--text-body-lg);
+  line-height: var(--leading-body-lg);
+}
+.legal p {
+  margin: var(--space-3) 0;
+}
+.legal ul {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-6);
+}
+.legal li + li {
+  margin-top: var(--space-2);
+}
+.legal a {
+  color: inherit;
+  font-weight: var(--weight-semibold);
+  text-underline-offset: var(--space-1);
+}
+
+/* Sumário */
+.legal .legal-toc {
+  margin-top: var(--space-8);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--site-tile);
+}
+.legal .legal-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: var(--space-8);
+}
+.legal .legal-toc li {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  margin: 0 0 var(--space-2);
+  break-inside: avoid;
+}
+.legal .legal-toc a {
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  color: var(--color-text-muted);
+}
+.legal .legal-toc a:hover {
+  color: var(--color-text);
+}
+
+/* Tabelas */
+.legal .legal-table {
+  overflow-x: auto;
+  margin: var(--space-4) 0;
+}
+.legal table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+.legal th,
+.legal td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.legal thead th {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.legal tbody th {
+  font-weight: var(--weight-semibold);
+}
+
+/* Marcador de dado que o fundador ainda precisa preencher */
+.legal mark.fill {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  font-weight: var(--weight-semibold);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+}
+
+.site .sfoot a[aria-current="page"] {
+  color: var(--color-text);
+}
+
+@media (min-width: 1024px) {
+  .site .legal {
+    padding-inline: max(var(--space-10), calc((100% - var(--layout-site)) / 2));
+  }
+}
+@media (max-width: 1023px) {
+  .legal {
+    padding: var(--space-8) var(--space-5) var(--space-12);
+  }
+  .legal h1 {
+    font-size: var(--text-title-lg);
+    line-height: var(--leading-title-lg);
+  }
+  .legal .legal-toc ol {
+    columns: 1;
+  }
+  .legal table {
+    min-width: 560px;
+  }
+}
