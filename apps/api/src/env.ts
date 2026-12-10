@@ -1,3 +1,5 @@
+import type { WebhookQueueMessage } from './webhooks/queue.js';
+
 // Bindings do Worker da API (wrangler.jsonc). Segredo nunca entra no código nem no
 // wrangler.jsonc (D-110): tudo o que é opcional aqui chega por `wrangler secret put`.
 
@@ -34,6 +36,13 @@ export interface Env {
 
   /** Sandbox das instâncias de teste (F2-06, D-26): Durable Object `SandboxInstance`. */
   readonly SANDBOX?: DurableObjectNamespace;
+
+  // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
+  // devolve as mensagens.
+  /** Fila de entrega `zapet-webhook-deliveries` (produtor e consumidor no wrangler.jsonc). */
+  readonly WEBHOOK_DELIVERIES?: Queue<WebhookQueueMessage>;
+  /** Chave que cifra os segredos dos endpoints no banco, 32+ caracteres (secret). */
+  readonly WEBHOOK_SECRETS_KEY?: string;
 
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */
