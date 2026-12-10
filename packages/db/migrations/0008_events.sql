@@ -1,4 +1,4 @@
--- 0006_events: tradução dos eventos do fornecedor para os eventos Zapet (F3-03, D-19, D-24,
+-- 0008_events: tradução dos eventos do fornecedor para os eventos Zapet (F3-03, D-19, D-24,
 -- D-93.6, D-93.7, D-93.12, D-122.3).
 --
 -- - `chats`: o `chat_id` estável de cada contato ou grupo por instância. LID e telefone do mesmo
