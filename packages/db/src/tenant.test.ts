@@ -21,6 +21,7 @@ const TABLES = [
   'chats',
   'provider_messages',
   'instance_connections',
+  'inbox_messages',
 ] as const;
 
 interface Seed {
@@ -70,6 +71,13 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO provider_messages
          (tenant_id, instance_id, provider_message_id, message_id, chat_id, from_me, source, state)
        VALUES ($1, $2, 'EXEMPLO1', $3, $4, false, 'phone', 'received')`,
+      [tenantId, instance?.id, `msg_${name.padEnd(22, '0').slice(0, 22)}`, chatId],
+    );
+    // Inbox (F3-06, migration 0011): tabela particionada, entra pela tabela-mãe.
+    await tx.query(
+      `INSERT INTO inbox_messages
+         (tenant_id, instance_id, id, chat_id, from_me, source, type, created_at)
+       VALUES ($1, $2, $3, $4, false, 'phone', 'text', now())`,
       [tenantId, instance?.id, `msg_${name.padEnd(22, '0').slice(0, 22)}`, chatId],
     );
     await tx.query(
