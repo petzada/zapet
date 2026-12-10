@@ -232,7 +232,6 @@ describe('WooviGateway: Pix Automático', () => {
     const { gateway: g, calls } = gateway([
       json(installment),
       json({ refunds: [] }),
-      json({ refunds: [] }),
       json({
         refund: {
           value: 3_000,
@@ -249,8 +248,8 @@ describe('WooviGateway: Pix Automático', () => {
     });
     expect(receipt.status).toBe('IN_PROCESSING');
     expect(calls[1]?.url.pathname).toBe('/api/v1/transaction/E123/refund');
-    expect(calls[3]?.url.pathname).toBe('/api/v1/refund');
-    expect(body(calls[3])).toEqual({
+    expect(calls[2]?.url.pathname).toBe('/api/v1/refund');
+    expect(body(calls[2])).toEqual({
       transactionEndToEndId: 'E123',
       correlationID: correlationIdFor(refundKey),
       value: 3_000,
@@ -260,11 +259,6 @@ describe('WooviGateway: Pix Automático', () => {
     // Repetir com a mesma chave devolve o mesmo reembolso, sem pedir outro.
     const again = gateway([
       json(installment),
-      json({
-        refunds: [
-          { value: 3_000, status: 'IN_PROCESSING', correlationID: correlationIdFor(refundKey) },
-        ],
-      }),
       json({
         refunds: [
           { value: 3_000, status: 'IN_PROCESSING', correlationID: correlationIdFor(refundKey) },
@@ -280,7 +274,7 @@ describe('WooviGateway: Pix Automático', () => {
         })
       ).status,
     ).toBe('IN_PROCESSING');
-    expect(again.calls).toHaveLength(3);
+    expect(again.calls).toHaveLength(2);
   });
 });
 
@@ -349,6 +343,25 @@ describe('WooviGateway: Pix avulso', () => {
     expect(await refundCharge(g, `charge:${CORRELATION}`)).toBe('already_refunded');
   });
 
+  it('reembolso total já pedido e ainda fora do total: devolve o mesmo recibo, sem pedir outro', async () => {
+    const paid = { charge: { ...RAW_CHARGE.charge, status: 'COMPLETED' } };
+    const { gateway: g, calls } = gateway([
+      json(paid),
+      json({
+        refunds: [
+          {
+            value: 2_900,
+            status: 'PENDING',
+            correlationID: `${CORRELATION}:refund`,
+            refundId: 'r1',
+          },
+        ],
+      }),
+    ]);
+    expect(await g.refundCharge(`charge:${CORRELATION}`)).toEqual({ ref: 'r1', status: 'PENDING' });
+    expect(calls).toHaveLength(2);
+  });
+
   it('lista com skip/limit e só dá fim com pageInfo.hasNextPage false', async () => {
     const { gateway: g, calls } = gateway([
       json({ charges: [RAW_CHARGE.charge], pageInfo: { hasNextPage: true } }),
@@ -367,12 +380,12 @@ describe('WooviGateway: Pix avulso', () => {
 
   it('erro sem dado pessoal: e-mail e números mascarados; 5xx é desconhecido', async () => {
     const { gateway: g } = gateway([
-      json({ errors: [{ message: 'CPF 529.982.247-25 de fulano@example.com inválido' }] }, 400),
+      json({ errors: [{ message: 'CPF 000.000.000-00 de fulano@example.com inválido' }] }, 400),
       json({}, 503),
     ]);
     const rejected = await g.getCharge(`charge:${CORRELATION}`).catch((e: unknown) => e);
     expect(isGatewayError(rejected) && rejected.kind).toBe('rejected');
-    expect(String((rejected as Error).message)).not.toMatch(/529|fulano/);
+    expect(String((rejected as Error).message)).not.toMatch(/000.000|fulano/);
     const unknown = await g.getCharge(`charge:${CORRELATION}`).catch((e: unknown) => e);
     expect(isGatewayError(unknown) && unknown.kind).toBe('unknown');
   });

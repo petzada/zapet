@@ -368,6 +368,11 @@ export interface WooviOptions {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+interface Loaded {
+  readonly charge: PixCharge;
+  readonly refunds: readonly RawRefund[];
+}
+
 export class WooviGateway implements PixGateway {
   readonly id = 'woovi' as const;
   readonly #appId: string;
@@ -515,7 +520,7 @@ export class WooviGateway implements PixGateway {
     return body === null ? [] : readRefunds(body);
   }
 
-  async #getPixCharge(correlationId: string): Promise<PixCharge> {
+  async #getPixCharge(correlationId: string): Promise<Loaded> {
     const body = await this.#request(
       'consultar cobrança',
       'GET',
@@ -523,10 +528,12 @@ export class WooviGateway implements PixGateway {
     );
     const charge = readPixCharge(body, this.live);
     if (!charge) throw new GatewayError('unknown', 'Woovi: cobrança fora do formato.');
-    return pixPaid(charge) ? withRefunds(charge, await this.#chargeRefunds(correlationId)) : charge;
+    if (!pixPaid(charge)) return { charge, refunds: [] };
+    const refunds = await this.#chargeRefunds(correlationId);
+    return { charge: withRefunds(charge, refunds), refunds };
   }
 
-  async #getInstallment(globalId: string): Promise<PixCharge> {
+  async #getInstallment(globalId: string): Promise<Loaded> {
     const body = await this.#request(
       'consultar parcela',
       'GET',
@@ -539,14 +546,20 @@ export class WooviGateway implements PixGateway {
       const mandate = await this.getMandate(installment.mandateId);
       installment = { ...installment, key: mandate.key };
     }
-    return pixPaid(installment) && installment.endToEndId
-      ? withRefunds(installment, await this.#transactionRefunds(installment.endToEndId))
-      : installment;
+    if (!pixPaid(installment) || !installment.endToEndId)
+      return { charge: installment, refunds: [] };
+    const refunds = await this.#transactionRefunds(installment.endToEndId);
+    return { charge: withRefunds(installment, refunds), refunds };
+  }
+
+  /** A cobrança e as devoluções já pedidas para ela (só consultadas quando está paga). */
+  #load(id: string): Promise<Loaded> {
+    const ref = parsePixRef(id);
+    return ref.type === 'charge' ? this.#getPixCharge(ref.id) : this.#getInstallment(ref.id);
   }
 
   async getCharge(id: string): Promise<PixCharge> {
-    const ref = parsePixRef(id);
-    return ref.type === 'charge' ? this.#getPixCharge(ref.id) : this.#getInstallment(ref.id);
+    return (await this.#load(id)).charge;
   }
 
   async listCharges(options: ChargeListOptions = {}): Promise<ChargePage> {
@@ -598,29 +611,26 @@ export class WooviGateway implements PixGateway {
   // --------------------------------------------------------------------------------------------
 
   async refundCharge(id: string, reason?: string): Promise<RefundReceipt> {
-    const charge = await this.getCharge(id);
+    const { charge, refunds } = await this.#load(id);
+    // Reembolso total: um por cobrança, com `correlationID` fixo. Já pedido (ex.: tempo esgotado
+    // antes) mas ainda fora do total: devolve o mesmo recibo, sem pedir de novo.
+    const correlationId = `${refundBase(charge)}:refund`;
+    const same = refunds.find((r) => r.correlationId === correlationId);
+    if (same) return { ref: same.ref, status: same.status };
     if (charge.status === 'refunded') {
       throw new GatewayError('rejected', ALREADY_REFUNDED_MESSAGE, { status: 400 });
     }
     if (!pixPaid(charge)) throw new GatewayError('rejected', NOT_PAID_MESSAGE, { status: 400 });
     return this.#refund(charge, {
       amountCents: charge.amountCents - charge.refundedCents,
-      // Reembolso total: um por cobrança. Repetir cai em "já reembolsada" acima.
-      correlationId: `${refundBase(charge)}:refund`,
+      correlationId,
       ...(reason ? { reason } : {}),
     });
   }
 
   async refundPix(request: PixRefundRequest): Promise<RefundReceipt> {
     const correlationId = correlationIdFor(request.key);
-    const charge = await this.getCharge(request.chargeId);
-    const ref = parsePixRef(charge.id);
-    const refunds =
-      ref.type === 'charge'
-        ? await this.#chargeRefunds(ref.id)
-        : charge.endToEndId
-          ? await this.#transactionRefunds(charge.endToEndId)
-          : [];
+    const { charge, refunds } = await this.#load(request.chargeId);
     // Mesma chave: o reembolso já foi pedido. Devolve o mesmo recibo (idempotência).
     const same = refunds.find((r) => r.correlationId === correlationId);
     if (same) return { ref: same.ref, status: same.status };
