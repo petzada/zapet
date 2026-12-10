@@ -9,11 +9,14 @@
 //
 // O painel pode mandar `ping` (texto) e recebe `pong` sem acordar o DO (Hibernation API).
 // Qualquer outra mensagem do painel é ignorada.
-import type { WebhookEvent } from '@zapet/contracts';
+import {
+  DASHBOARD_LIVE_PING,
+  DASHBOARD_LIVE_PONG,
+  type DashboardLiveMessage,
+} from '@zapet/contracts';
 
-export type LiveMessage =
-  | { readonly type: 'ready'; readonly project_id: string }
-  | { readonly type: 'event'; readonly event: WebhookEvent };
+/** Formato no pacote de contratos (regra 1 do PLANO §1.2): o painel lê o mesmo tipo. */
+export type LiveMessage = DashboardLiveMessage;
 
 /** Origem fictícia das requisições internas ao DO (só o path importa). */
 export const LIVE_ORIGIN = 'https://live.internal';
@@ -22,8 +25,8 @@ export const LIVE_ORIGIN = 'https://live.internal';
 export const LIVE_PROJECT_HEADER = 'X-Zapet-Project';
 
 /** Texto que o painel manda para manter a conexão; a resposta é `LIVE_PONG`. */
-export const LIVE_PING = 'ping';
-export const LIVE_PONG = 'pong';
+export const LIVE_PING = DASHBOARD_LIVE_PING;
+export const LIVE_PONG = DASHBOARD_LIVE_PONG;
 
 /** Conexões abertas por projeto. Acima disso, a mais antiga é fechada (a aba nova vence). */
 export const MAX_LIVE_SOCKETS = 20;
