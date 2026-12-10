@@ -60,6 +60,12 @@ export async function validateCard(
   if (result.outcome !== 'charged') return result;
 
   let charge = result.charge;
+  // Só aprovada (ou já liquidada ou devolvida, o que só acontece depois de aprovada) valida o
+  // cartão, como na troca de cartão do Garimpo. Pendente espera; em disputa não vale.
+  if (charge.status === 'pending') return { outcome: 'processing' };
+  if (charge.status === 'disputed') {
+    return { outcome: 'rejected', reason: 'Contestação aberta na validação do cartão.' };
+  }
   if (!charge.cardToken) {
     try {
       charge = await deps.gateway.getCharge(charge.id);

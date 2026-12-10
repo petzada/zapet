@@ -250,6 +250,36 @@ describe('validateCard', () => {
     expect(again.outcome === 'valid' && again.refund).toBe('already_refunded');
   });
 
+  it('cobrança pendente não valida o cartão nem estorna; aprovada depois, valida', async () => {
+    const { gateway, deps } = setup();
+    const request = {
+      key: randomChargeKey('validation', 'sub_1'),
+      source: { token: 'ctok_ok' },
+      payer: SYNTHETIC_PAYER,
+    };
+    gateway.next.push({ type: 'pending' });
+    expect((await validateCard(deps, request)).outcome).toBe('processing');
+    expect(gateway.refunds).toHaveLength(0);
+    const chargeId = [...gateway.charges.keys()][0] ?? '';
+    gateway.setStatus(chargeId, 'approved');
+    const done = await validateCard(deps, request);
+    expect(done.outcome === 'valid' && done.refund).toBe('refunded');
+    expect(gateway.chargeRequests).toHaveLength(1);
+  });
+
+  it('cobrança em disputa não valida o cartão', async () => {
+    const { gateway, deps } = setup();
+    const request = {
+      key: randomChargeKey('validation', 'sub_1'),
+      source: { token: 'ctok_ok' },
+      payer: SYNTHETIC_PAYER,
+    };
+    gateway.next.push({ type: 'lose_response', status: 'disputed' });
+    expect((await validateCard(deps, request)).outcome).toBe('processing');
+    expect((await validateCard(deps, request)).outcome).toBe('rejected');
+    expect(gateway.refunds).toHaveLength(0);
+  });
+
   it('cartão recusado não vale', async () => {
     const { deps } = setup();
     const result = await validateCard(deps, {
