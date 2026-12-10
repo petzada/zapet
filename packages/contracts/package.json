@@ -8,14 +8,26 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./openapi.yaml": "./openapi.yaml"
   },
   "files": [
-    "dist"
+    "dist",
+    "openapi.yaml"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "generate": "node scripts/generate.ts",
+    "generate:check": "node scripts/generate.ts --check",
+    "lint:openapi": "node scripts/lint-openapi.ts"
+  },
+  "devDependencies": {
+    "@redocly/openapi-core": "^2.88.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "yaml": "^2.9.1"
   }
 }
