@@ -312,6 +312,7 @@ async function readExcerpt(response: Response): Promise<string | null> {
   } finally {
     reader.cancel().catch(() => {});
   }
-  const excerpt = text.slice(0, MAX_RESPONSE_EXCERPT);
+  // O caractere nulo não cabe num `text` do Postgres: some, para a gravação nunca falhar por ele.
+  const excerpt = text.slice(0, MAX_RESPONSE_EXCERPT).replaceAll(String.fromCharCode(0), '');
   return excerpt === '' ? null : excerpt;
 }

@@ -44,7 +44,7 @@ class MemoryQueue implements WebhookQueue {
   }
 }
 
-type ReceiverMode = 'ok' | 'down' | 'timeout';
+type ReceiverMode = 'ok' | 'down' | 'timeout' | 'nul';
 
 interface Received {
   readonly url: string;
@@ -66,6 +66,7 @@ function receiver() {
     });
     if (mode === 'timeout') throw new DOMException('timed out', 'TimeoutError');
     if (mode === 'down') return new Response('Service Unavailable', { status: 503 });
+    if (mode === 'nul') return new Response(`ok${String.fromCharCode(0)}fim`, { status: 200 });
     return new Response('{"received":true}', { status: 200 });
   }) as typeof globalThis.fetch;
   return {
@@ -373,6 +374,19 @@ describe('Webhooks de saída: sandbox → fila → receptor (F2-10)', () => {
     const timedOut = (await deliveries(ana)).find((r) => r.last_error === 'timeout');
     expect(timedOut).toMatchObject({ status: 'pending', attempts: 1, last_status_code: null });
     expect(queue.pending.at(-1)?.delaySeconds).toBe(RETRY_DELAYS_SECONDS[0]);
+  });
+
+  it('resposta do cliente com caractere nulo é gravada sem ele', async () => {
+    const caio = await makeTenant('Caio');
+    await createEndpoint(db, caio.tenantId, SECRETS_KEY, { mode: 'test', url: RECEIVER });
+    rx.set('nul');
+    await inbound(caio, 'Oi');
+    await drain();
+    const rows = await deliveries(caio);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.status === 'succeeded' && r.last_response_body === 'okfim')).toBe(
+      true,
+    );
   });
 
   it('URL que deixou de passar na regra contra SSRF não é chamada', async () => {
