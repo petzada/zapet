@@ -1,0 +1,127 @@
+// Camada à mão sobre as operações geradas da OpenAPI: nomes amigáveis, auto-paginação e
+// opções de idempotência/dedupe. Cada método aponta para um `operationId`; um teste confere
+// que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
+import type { HttpClient, RequestOptions } from './core.js';
+import type {
+  Instance,
+  InstanceConnect,
+  InstanceConnectRequest,
+  InstanceCreateRequest,
+  InstanceQr,
+  InstanceUpdateRequest,
+  ListInstancesQuery,
+  Message,
+  MessageSendRequest,
+  OperationId,
+} from './generated/openapi.js';
+import { type Page, PagePromise } from './pagination.js';
+
+export class Instances {
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Instâncias do projeto da key, da mais nova para a mais antiga. `await` traz uma página;
+   * `for await` percorre todas.
+   */
+  list(
+    params: ListInstancesQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<Instance, ListInstancesQuery> {
+    return new PagePromise(
+      (query) => this.http.call<Page<Instance>>('listInstances', { query, options }),
+      params,
+    );
+  }
+
+  /** Cria uma instância. Com `zp_test_`, nasce conectada no sandbox (D-26). */
+  create(body: InstanceCreateRequest = {}, options?: RequestOptions): Promise<Instance> {
+    return this.http.call('createInstance', { body, options });
+  }
+
+  get(instanceId: string, options?: RequestOptions): Promise<Instance> {
+    return this.http.call('getInstance', { path: { instance_id: instanceId }, options });
+  }
+
+  /** Renomeia. O id não muda (D-18). */
+  update(
+    instanceId: string,
+    body: InstanceUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<Instance> {
+    return this.http.call('updateInstance', { path: { instance_id: instanceId }, body, options });
+  }
+
+  delete(instanceId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteInstance', { path: { instance_id: instanceId }, options });
+  }
+
+  /** Abre a conexão e devolve o QR (e o código de pareamento, com `phone`, D-107). */
+  connect(
+    instanceId: string,
+    body: InstanceConnectRequest = {},
+    options?: RequestOptions,
+  ): Promise<InstanceConnect> {
+    return this.http.call('connectInstance', { path: { instance_id: instanceId }, body, options });
+  }
+
+  /** QR vigente da conexão aberta (`null` se conectada). */
+  qr(instanceId: string, options?: RequestOptions): Promise<InstanceQr> {
+    return this.http.call('getInstanceQr', { path: { instance_id: instanceId }, options });
+  }
+
+  /** Estado da conexão consultado agora. */
+  status(instanceId: string, options?: RequestOptions): Promise<Instance> {
+    return this.http.call('getInstanceStatus', { path: { instance_id: instanceId }, options });
+  }
+
+  disconnect(instanceId: string, options?: RequestOptions): Promise<Instance> {
+    return this.http.call('disconnectInstance', { path: { instance_id: instanceId }, options });
+  }
+}
+
+export interface SendMessageOptions extends RequestOptions {
+  /**
+   * `false` desliga o dedupe de 10 s (D-47, header `Zapet-Dedupe: off`), para repetir
+   * de propósito a mesma mensagem. Com `Idempotency-Key` (o padrão do SDK) o dedupe já
+   * não se aplica.
+   */
+  dedupe?: boolean | undefined;
+}
+
+export class Messages {
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Envia uma mensagem (D-22). Mande `to` e exatamente uma chave de tipo (`text`, `image`...).
+   * O SDK manda `Idempotency-Key` e repete com a mesma key em timeout, 429 e 5xx (D-93.4).
+   */
+  send(
+    instanceId: string,
+    body: MessageSendRequest,
+    options: SendMessageOptions = {},
+  ): Promise<Message> {
+    const { dedupe, ...rest } = options;
+    const headers: Record<string, string> = dedupe === false ? { 'Zapet-Dedupe': 'off' } : {};
+    return this.http.call('sendMessage', {
+      path: { instance_id: instanceId },
+      body,
+      headers,
+      options: rest,
+    });
+  }
+}
+
+/** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
+export const RESOURCE_OPERATIONS = {
+  getHealth: 'zapet.health()',
+  listInstances: 'zapet.instances.list()',
+  createInstance: 'zapet.instances.create()',
+  getInstance: 'zapet.instances.get()',
+  updateInstance: 'zapet.instances.update()',
+  deleteInstance: 'zapet.instances.delete()',
+  connectInstance: 'zapet.instances.connect()',
+  getInstanceQr: 'zapet.instances.qr()',
+  getInstanceStatus: 'zapet.instances.status()',
+  disconnectInstance: 'zapet.instances.disconnect()',
+  sendMessage: 'zapet.messages.send()',
+} as const satisfies Record<OperationId, string>;

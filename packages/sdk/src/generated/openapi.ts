@@ -1,0 +1,552 @@
+// ARQUIVO GERADO por scripts/generate.ts a partir de packages/contracts/openapi.yaml.
+// Não edite à mão: mude a OpenAPI e rode `pnpm --filter zapet generate`.
+
+/**
+ * Catálogo fechado de `code` de erro (D-93.3). Todo erro da API usa um destes
+ * valores; um `code` novo entra aqui antes de ser usado (PLANO.md §1.2, regra 4).
+ * Cada um tem página em `https://docs.zapet.dev/errors/<code>`.
+ */
+export type ErrorCode =
+  | 'invalid_request'
+  | 'validation_failed'
+  | 'invalid_phone'
+  | 'idempotency_key_reused'
+  | 'invalid_api_key'
+  | 'payment_required'
+  | 'quota_exceeded'
+  | 'account_suspended'
+  | 'browser_requests_blocked'
+  | 'not_found'
+  | 'instance_disconnected'
+  | 'instance_mode_mismatch'
+  | 'rate_limited'
+  | 'internal_error'
+  | 'provider_unavailable'
+  | (string & {});
+/**
+ * Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
+ * v1: ignore os que você não conhece (D-48).
+ */
+export type WebhookEventType =
+  | 'message.received'
+  | 'message.sent'
+  | 'message.status'
+  | 'message.failed'
+  | 'message.edited'
+  | 'message.deleted'
+  | 'instance.connected'
+  | 'instance.disconnected'
+  | 'instance.phone_changed'
+  | 'group.participants_changed'
+  | (string & {});
+/**
+ * De onde partiu a ação que gerou o evento.
+ */
+export type WebhookEventSource = 'api' | 'phone' | 'playground' | 'mcp' | (string & {});
+/**
+ * `test` para o sandbox (`zp_test_`), `live` para produção (`zp_live_`).
+ */
+export type InstanceMode = 'test' | 'live' | (string & {});
+/**
+ * Estado da conexão. Instância de teste já nasce `connected` (D-26). Novos
+ * valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+ */
+export type InstanceStatus =
+  | 'created'
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | (string & {});
+/**
+ * Tipo da mensagem (D-22). Novos tipos podem surgir dentro da v1: trate os
+ * desconhecidos (D-48).
+ */
+export type MessageType =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'document'
+  | 'sticker'
+  | 'location'
+  | 'contact'
+  | 'reaction'
+  | (string & {});
+/**
+ * Estado público da mensagem (D-78): `queued → sent → delivered → read | failed`.
+ * O envio responde `sent` ou `queued`; os demais chegam por webhook.
+ */
+export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | (string & {});
+
+/**
+ * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
+ * extensão do Zapet (D-21, D-93.3). `title`, `detail` e `hint` em português;
+ * `code` em inglês (D-17). Não existe campo `message`: o texto vai em `detail`.
+ */
+export interface Problem {
+  /**
+   * Página da documentação deste erro, escrita para humanos e IA.
+   */
+  type: string;
+  /**
+   * Resumo curto do erro, em português. Igual para todo erro com o mesmo `code`.
+   */
+  title: string;
+  /**
+   * O mesmo status HTTP da resposta.
+   */
+  status: number;
+  /**
+   * O que aconteceu nesta requisição, em português.
+   */
+  detail: string;
+  /**
+   * Path da requisição que falhou.
+   */
+  instance: string;
+  code: ErrorCode;
+  /**
+   * Próximo passo concreto para resolver, em português.
+   */
+  hint?: string;
+  /**
+   * Id da requisição, para buscar no suporte.
+   */
+  request_id: string;
+  /**
+   * Segundos até poder tentar de novo (429 e 503). Igual ao header `Retry-After`.
+   */
+  retry_after?: number;
+}
+/**
+ * Formato de toda lista paginada (D-50). Cada rota de lista estende este
+ * schema com o tipo dos itens de `data`. Ordem decrescente por padrão
+ * (D-93.14); o cursor da próxima página é o `id` do último item.
+ */
+export interface ListEnvelope {
+  data: unknown[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Envelope único de todo evento de webhook (D-93.6). O conteúdo específico do
+ * tipo fica em `data`. Entrega at-least-once, sem ordem: deduplique pelo `id`.
+ */
+export interface WebhookEvent {
+  /**
+   * Id único do evento. Use para deduplicar.
+   */
+  id: string;
+  type: WebhookEventType;
+  /**
+   * Quando o evento aconteceu (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * `true` para produção (`zp_live_`), `false` para o sandbox (`zp_test_`).
+   */
+  livemode: boolean;
+  /**
+   * Id do projeto dono da instância.
+   */
+  project_id: string;
+  /**
+   * Id imutável da instância (D-18).
+   */
+  instance_id: string;
+  /**
+   * Número conectado na instância (E.164), ou `null` se nenhum estiver conectado.
+   */
+  connected_phone: string | null;
+  /**
+   * Versão da API que montou o payload.
+   */
+  api_version: string;
+  /**
+   * Se a mensagem saiu da própria instância. `null` em eventos que não são de mensagem.
+   */
+  from_me: boolean | null;
+  /**
+   * Origem da ação. `null` quando não se aplica (ex.: eventos de conexão).
+   */
+  source: WebhookEventSource | null;
+  /**
+   * `true` quando o evento é um reenvio de backlog pausado (D-93.9).
+   */
+  redelivered: boolean;
+  /**
+   * Conteúdo do evento; o formato depende de `type`.
+   */
+  data: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * Uma instância (um número de WhatsApp) do projeto (D-18, D-80).
+ */
+export interface Instance {
+  /**
+   * Id imutável da instância (D-18).
+   */
+  id: string;
+  /**
+   * Id do projeto dono da instância. Nunca muda (D-105).
+   */
+  project_id: string;
+  /**
+   * Nome de exibição. Renomear não muda o id.
+   */
+  name: string;
+  mode: InstanceMode;
+  status: InstanceStatus;
+  /**
+   * Número conectado (E.164), ou `null` se nenhum estiver conectado. No sandbox é um número simulado.
+   */
+  connected_phone: string | null;
+  /**
+   * Quando a instância foi criada (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última alteração (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Corpo opcional de `connect`.
+ */
+export interface InstanceConnectRequest {
+  /**
+   * Número que vai ser conectado (E.164). Com ele, a resposta traz também o
+   * código de pareamento (D-107). Sem ele, só o QR.
+   */
+  phone?: string;
+}
+/**
+ * Resposta de `connect`.
+ */
+export interface InstanceConnect {
+  instance: Instance;
+  /**
+   * QR como data URI PNG, ou `null` se a instância já está conectada (e no sandbox).
+   */
+  qr_code: string | null;
+  /**
+   * Código de pareamento, quando pedido com `phone` e disponível (D-107).
+   */
+  pairing_code: string | null;
+}
+/**
+ * Resposta de `GET /v1/instances/{instance_id}/qr`.
+ */
+export interface InstanceQr {
+  instance: Instance;
+  /**
+   * QR atual como data URI PNG, ou `null` se conectada ou sem conexão aberta.
+   */
+  qr_code: string | null;
+}
+/**
+ * Página de instâncias no formato do `ListEnvelope` (D-50).
+ */
+export interface InstanceList {
+  data: Instance[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Corpo opcional da criação. Sem `name`, a instância se chama "Instância de teste".
+ */
+export interface InstanceCreateRequest {
+  /**
+   * Nome de exibição, de 1 a 100 caracteres.
+   */
+  name?: string;
+}
+export interface InstanceUpdateRequest {
+  /**
+   * Nome de exibição novo, de 1 a 100 caracteres.
+   */
+  name: string;
+}
+/**
+ * Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
+ * com o upload de mídia.
+ */
+export interface MediaInput {
+  /**
+   * URL `https` do arquivo.
+   */
+  url: string;
+  /**
+   * Legenda (imagem, vídeo e documento).
+   */
+  caption?: string;
+  /**
+   * Nome do arquivo. Obrigatório em `document`.
+   */
+  filename?: string;
+  /**
+   * Em `audio`, `true` manda como mensagem de voz (gravada na hora).
+   */
+  voice?: boolean;
+}
+/**
+ * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
+ * `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
+ * Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
+ * vier, precisa ser igual à chave presente.
+ */
+export interface MessageSendRequest {
+  /**
+   * Destino (D-19): telefone em qualquer formato ou `chat_id` (`chat_...`)
+   * recebido num evento.
+   */
+  to: string;
+  type?: MessageType;
+  /**
+   * Texto da mensagem, até 4.096 caracteres.
+   */
+  text?: string;
+  image?: MediaInput;
+  video?: MediaInput;
+  audio?: MediaInput;
+  document?: MediaInput;
+  sticker?: MediaInput;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string;
+    address?: string;
+  };
+  contact?: {
+    /**
+     * Nome do contato compartilhado.
+     */
+    name: string;
+    /**
+     * Telefone do contato, nos mesmos formatos aceitos em `to`.
+     */
+    phone: string;
+  };
+  reaction?: {
+    /**
+     * Id da mensagem que recebe a reação.
+     */
+    message_id: string;
+    /**
+     * Emoji da reação. String vazia remove a reação.
+     */
+    emoji: string;
+  };
+}
+/**
+ * Conversa de destino (D-19). O `chat_id` é estável e opaco: o mesmo contato tem
+ * sempre o mesmo `chat_id` no envio e nos eventos recebidos.
+ */
+export interface Chat {
+  chat_id: string;
+  type: 'user' | 'group' | (string & {});
+  /**
+   * Telefone do contato (E.164), ou `null` em grupos.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato, quando conhecido.
+   */
+  name: string | null;
+}
+/**
+ * Mensagem enviada (D-22, D-78).
+ */
+export interface Message {
+  /**
+   * Id da mensagem. É o `message_id` dos eventos `message.*`.
+   */
+  id: string;
+  instance_id: string;
+  status: MessageStatus;
+  type: MessageType;
+  chat: Chat;
+  /**
+   * Quando o Zapet recebeu o envio (ISO 8601, UTC).
+   */
+  created_at: string;
+}
+export interface HealthResponse {
+  status: 'ok';
+}
+
+/** Valores de `ErrorCode` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const ErrorCodeValues = [
+  'invalid_request',
+  'validation_failed',
+  'invalid_phone',
+  'idempotency_key_reused',
+  'invalid_api_key',
+  'payment_required',
+  'quota_exceeded',
+  'account_suspended',
+  'browser_requests_blocked',
+  'not_found',
+  'instance_disconnected',
+  'instance_mode_mismatch',
+  'rate_limited',
+  'internal_error',
+  'provider_unavailable',
+] as const;
+/** Valores de `WebhookEventType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const WebhookEventTypeValues = [
+  'message.received',
+  'message.sent',
+  'message.status',
+  'message.failed',
+  'message.edited',
+  'message.deleted',
+  'instance.connected',
+  'instance.disconnected',
+  'instance.phone_changed',
+  'group.participants_changed',
+] as const;
+/** Valores de `WebhookEventSource` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const WebhookEventSourceValues = ['api', 'phone', 'playground', 'mcp'] as const;
+/** Valores de `InstanceMode` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const InstanceModeValues = ['test', 'live'] as const;
+/** Valores de `InstanceStatus` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const InstanceStatusValues = ['created', 'connecting', 'connected', 'disconnected'] as const;
+/** Valores de `MessageType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const MessageTypeValues = [
+  'text',
+  'image',
+  'video',
+  'audio',
+  'document',
+  'sticker',
+  'location',
+  'contact',
+  'reaction',
+] as const;
+/** Valores de `MessageStatus` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const MessageStatusValues = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
+
+/** Parâmetros de query de `listInstances`. */
+export interface ListInstancesQuery {
+  /** Quantos itens devolver, de 1 a 100. */
+  limit?: number;
+  /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
+  starting_after?: string;
+  /** Cursor para a página anterior: o `id` do primeiro item recebido. Traz itens mais novos que o cursor. Não combine com `starting_after`. */
+  ending_before?: string;
+  /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
+  since?: string;
+}
+
+/** Cada operação da API v1, como está na OpenAPI. */
+export const OPERATIONS = {
+  getHealth: { method: 'GET', path: '/v1/health', pathParams: [], query: [], headers: [] },
+  listInstances: {
+    method: 'GET',
+    path: '/v1/instances',
+    pathParams: [],
+    query: ['limit', 'starting_after', 'ending_before', 'since'],
+    headers: [],
+  },
+  createInstance: { method: 'POST', path: '/v1/instances', pathParams: [], query: [], headers: [] },
+  getInstance: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  updateInstance: {
+    method: 'PATCH',
+    path: '/v1/instances/{instance_id}',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  deleteInstance: {
+    method: 'DELETE',
+    path: '/v1/instances/{instance_id}',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  connectInstance: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/connect',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  getInstanceQr: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/qr',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  getInstanceStatus: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/status',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  disconnectInstance: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/disconnect',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  sendMessage: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/messages',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: ['Idempotency-Key', 'Zapet-Dedupe'],
+  },
+} as const;
+
+export type OperationId = keyof typeof OPERATIONS;
+
+/** Tipos de entrada e saída de cada operação. `undefined` = sem corpo. */
+export interface OperationTypes {
+  getHealth: { query: never; body: never; bodyRequired: false; response: HealthResponse };
+  listInstances: {
+    query: ListInstancesQuery;
+    body: never;
+    bodyRequired: false;
+    response: InstanceList;
+  };
+  createInstance: {
+    query: never;
+    body: InstanceCreateRequest;
+    bodyRequired: false;
+    response: Instance;
+  };
+  getInstance: { query: never; body: never; bodyRequired: false; response: Instance };
+  updateInstance: {
+    query: never;
+    body: InstanceUpdateRequest;
+    bodyRequired: true;
+    response: Instance;
+  };
+  deleteInstance: { query: never; body: never; bodyRequired: false; response: undefined };
+  connectInstance: {
+    query: never;
+    body: InstanceConnectRequest;
+    bodyRequired: false;
+    response: InstanceConnect;
+  };
+  getInstanceQr: { query: never; body: never; bodyRequired: false; response: InstanceQr };
+  getInstanceStatus: { query: never; body: never; bodyRequired: false; response: Instance };
+  disconnectInstance: { query: never; body: never; bodyRequired: false; response: Instance };
+  sendMessage: { query: never; body: MessageSendRequest; bodyRequired: true; response: Message };
+}

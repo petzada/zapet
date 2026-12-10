@@ -3,19 +3,39 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "SDK público \"zapet\" (D-25).",
+  "description": "SDK oficial do Zapet para Node, Deno, Bun, Edge e Supabase Functions (D-25).",
+  "license": "LicenseRef-Zapet-Proprietary",
+  "homepage": "https://docs.zapet.dev",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
   },
+  "types": "./dist/index.d.ts",
+  "main": "./dist/index.js",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/self-types.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "generate": "node scripts/generate.ts",
+    "generate:check": "node scripts/generate.ts --check",
+    "smoke:node": "node examples/smoke.ts",
+    "smoke:bun": "bun examples/smoke.ts",
+    "smoke:deno": "deno check --config examples/deno.json examples/smoke.ts && deno run --allow-net --allow-env --config examples/deno.json examples/smoke.ts",
+    "smoke:supabase": "deno check --config examples/deno.json examples/supabase/functions/zapet-webhook/index.ts examples/supabase/run-local.ts && deno run --allow-net --allow-env --config examples/deno.json examples/supabase/run-local.ts",
+    "smoke": "pnpm run smoke:node && pnpm run smoke:bun && pnpm run smoke:deno && pnpm run smoke:supabase"
+  },
+  "devDependencies": {
+    "@zapet/contracts": "workspace:*",
+    "json-schema-to-typescript": "^16.0.0",
+    "yaml": "^2.9.1"
   }
 }
