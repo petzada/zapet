@@ -5,6 +5,9 @@ import type { InicioApi, InicioSnapshot, StepDone, StepId, StepVia, TestInstance
 
 export const FAKE_INSTANCE_LIMIT = 5;
 
+/** Segredo de exemplo do modo fake (`pnpm dev`): só para ver o bloco "mostrado uma vez". */
+export const FAKE_WEBHOOK_SECRET = 'whsec_exemplo_do_modo_fake_sem_valor';
+
 /** Quadro 02: logo depois das duas perguntas, nada feito. */
 export function fakeFirstTime(now: Date = new Date()): InicioSnapshot {
   return {

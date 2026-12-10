@@ -54,7 +54,11 @@ async function services(): Promise<Services> {
       entrada: { ...entrada, session },
       // Um agente "envia" a 1ª mensagem 6 s depois da instância criada, para ver a celebração.
       inicio: {
-        api: inicioFakes.createFakeInicio({ autoFirstMessageMs: 6000 }),
+        api: inicioFakes.createFakeInicio({
+          autoFirstMessageMs: 6000,
+          // Exemplo visível do bloco "segredo mostrado uma vez"; não é segredo de nada.
+          webhookSecret: inicioFakes.FAKE_WEBHOOK_SECRET,
+        }),
         apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
       },
     };

@@ -11,7 +11,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
 } from '@zapet/contracts';
 import { createDb, type Db } from '@zapet/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
 import { CURRENT_TERMS_VERSION } from '../auth/terms.js';
@@ -84,9 +84,22 @@ describe('Início pelo painel (F2-15)', () => {
   const mailer = createMemoryMailer();
   const sandbox = new SandboxClient(fakeNamespace());
   const fila = fakeQueue();
+  /**
+   * Tudo o que sai para log: o logger da API e do consumidor, o Sentry (`capture`) e o console.
+   * O segredo do webhook nunca pode aparecer aqui.
+   */
+  const logs: unknown[] = [];
+  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+      logs.push(args);
+    });
+  }
   const app = createApp({
-    reporter: { bindRequest: () => {}, capture: () => {} },
-    logger: () => {},
+    reporter: {
+      bindRequest: () => {},
+      capture: (error, report) => logs.push({ error: String(error), report }),
+    },
+    logger: (entry) => logs.push(entry),
     auth: { mailer, fetch: fakeSiteverify() },
     inicio: { sandbox, webhookQueue: fila.queue },
   });
@@ -187,7 +200,7 @@ describe('Início pelo painel (F2-15)', () => {
           db,
           queue: fila.queue,
           secretsKey: String(env.WEBHOOK_SECRETS_KEY),
-          logger: () => {},
+          logger: (entry) => logs.push(entry),
           sandbox,
           fetch,
         },
@@ -216,6 +229,7 @@ describe('Início pelo painel (F2-15)', () => {
   }, 60_000);
 
   afterAll(async () => {
+    vi.restoreAllMocks();
     await db?.end();
     await local?.stop();
   });
@@ -392,6 +406,13 @@ describe('Início pelo painel (F2-15)', () => {
     expect(loaded.steps.first_webhook).toBeDefined();
     expect(loaded.steps.instance).toBeDefined();
     expect(secret).not.toBe('');
+  });
+
+  it('o segredo do webhook nunca vai para log', () => {
+    expect(secret).toMatch(/^whsec_/);
+    const text = JSON.stringify(logs);
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain('whsec_');
   });
 
   it('1ª mensagem do funil: canal e agente do MCP aparecem no retrato', async () => {
