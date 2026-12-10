@@ -13,6 +13,7 @@ import { SandboxClient } from '../../sandbox/client.js';
 import type { SandboxTarget } from '../../sandbox/engine.js';
 
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
+export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
 export { LiveInspector } from '../durable-object.js';
 
