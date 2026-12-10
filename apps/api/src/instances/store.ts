@@ -180,8 +180,19 @@ function noPlan(): ApiError {
 type NewInstanceDecision = NonNullable<Awaited<ReturnType<typeof checkNewInstance>>>;
 
 /**
- * Instância de produção: plano travado (`FOR UPDATE` na assinatura) até o fim da transação, para
- * duas criações juntas não passarem da franquia; só então a vaga é aberta no fornecedor.
+ * Reserva de vaga sem resposta do fornecedor há mais que isto é de uma requisição que morreu
+ * entre a reserva e a confirmação: a próxima criação da conta libera a vaga. Bem acima do tempo
+ * máximo de uma chamada ao fornecedor (15 s).
+ */
+export const LIVE_RESERVATION_STALE_SECONDS = 300;
+
+/**
+ * Instância de produção em três passos, sem transação aberta durante a chamada ao fornecedor
+ * (até 15 s): (1) com a assinatura travada (`FOR UPDATE`), confere a franquia e **reserva** a
+ * vaga gravando a linha sem `provider_instance_name`; a reserva já conta no uso, então duas
+ * criações juntas não passam da franquia. (2) Fora do lock, abre a instância no fornecedor.
+ * (3) Confirma a reserva com a referência; se o fornecedor falhou, **estorna** a reserva; se a
+ * confirmação falhou, apaga a instância no fornecedor (senão ficaria órfã e cobrando, D-130).
  */
 async function createLiveInstance(
   db: Db,
@@ -194,38 +205,73 @@ async function createLiveInstance(
   const name = rawName === undefined ? DEFAULT_LIVE_INSTANCE_NAME : requireName(rawName);
   const provider = requireProvider(live);
 
-  return db.withTenant(auth.tenantId, async (tx) => {
+  // (1) Reserva, com o plano travado só pelo tempo das consultas.
+  const reservedId = await db.withTenant(auth.tenantId, async (tx) => {
     // Regra "nenhuma instância sem projeto" (D-80): o projeto da key precisa existir na conta.
     const projectId = await projectForNewInstance(
       tx,
       auth.tenantId,
       toPublicId('proj', auth.projectId),
     );
+    // Reservas abandonadas (a requisição morreu no meio) não seguram a vaga para sempre.
+    await tx.query(
+      `DELETE FROM instances
+        WHERE tenant_id = $1 AND mode = 'live' AND provider_instance_name IS NULL
+          AND created_at < now() - make_interval(secs => $2)`,
+      [auth.tenantId, LIVE_RESERVATION_STALE_SECONDS],
+    );
+    // Trava a assinatura até o fim desta transação: quem chega junto espera e já conta a reserva.
     const decision = await checkNewInstance(tx, auth.tenantId);
     if (!decision) throw noPlan();
     if (decision.kind !== 'included') throw quotaExceeded(decision);
-
-    let ref: string;
-    try {
-      ref = (await provider.create()).ref;
-    } catch (error) {
-      throw fromProviderError(error);
-    }
-    try {
-      const [row] = await tx.query<InstanceRow>(
-        `INSERT INTO instances (tenant_id, project_id, mode, name, status, provider_instance_name)
-         VALUES ($1, $2, 'live', $3, 'created', $4)
-         RETURNING ${COLUMNS}`,
-        [auth.tenantId, projectId, name, ref],
-      );
-      if (!row) throw new Error('instances: INSERT sem retorno');
-      return toInstance(row);
-    } catch (error) {
-      // Sem a linha, a vaga no fornecedor ficaria órfã e cobrando (D-130): apaga na hora.
-      await provider.delete(ref).catch(() => undefined);
-      throw error;
-    }
+    const [row] = await tx.query<{ id: string }>(
+      `INSERT INTO instances (tenant_id, project_id, mode, name, status)
+       VALUES ($1, $2, 'live', $3, 'created')
+       RETURNING id`,
+      [auth.tenantId, projectId, name],
+    );
+    if (!row) throw new Error('instances: INSERT sem retorno');
+    return String(row.id);
   });
+
+  // (2) Fornecedor, fora de qualquer transação.
+  let ref: string;
+  try {
+    ref = (await provider.create()).ref;
+  } catch (error) {
+    await releaseReservation(db, auth, reservedId).catch(() => undefined);
+    throw fromProviderError(error);
+  }
+
+  // (3) Confirma a reserva com a referência do fornecedor.
+  try {
+    const [row] = await db.withTenant(auth.tenantId, (tx) =>
+      tx.query<InstanceRow>(
+        `UPDATE instances SET provider_instance_name = $3, updated_at = now()
+          WHERE tenant_id = $1 AND id = $2 AND provider_instance_name IS NULL
+          RETURNING ${COLUMNS}`,
+        [auth.tenantId, reservedId, ref],
+      ),
+    );
+    // Sem linha: a reserva foi excluída (DELETE) ou dada por abandonada no meio do caminho.
+    if (!row) throw new Error('instances: reserva de vaga sumiu antes da confirmação');
+    return toInstance(row);
+  } catch (error) {
+    await provider.delete(ref).catch(() => undefined);
+    await releaseReservation(db, auth, reservedId).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Estorna a reserva de vaga (só se ainda não foi confirmada com a referência do fornecedor). */
+async function releaseReservation(db: Db, auth: ApiKeyAuth, instanceId: string): Promise<void> {
+  await db.withTenant(auth.tenantId, (tx) =>
+    tx.query(
+      `DELETE FROM instances
+        WHERE tenant_id = $1 AND id = $2 AND mode = 'live' AND provider_instance_name IS NULL`,
+      [auth.tenantId, instanceId],
+    ),
+  );
 }
 
 /** `402 quota_exceeded` (D-76): a API e o MCP nunca criam acima da franquia. */
@@ -272,6 +318,48 @@ function requireProvider(live: LiveContext): Provider {
   });
 }
 
+/** A instância da key, lida numa transação curta e sem lock (`404`/`409` como em toda rota). */
+async function readForKey(db: Db, auth: ApiKeyAuth, instanceId: string): Promise<InstanceRow> {
+  return db.withTenant(auth.tenantId, (tx) => findForKey(tx, auth, instanceId));
+}
+
+/**
+ * Fornecedor e referência para falar com uma instância de produção. A chamada ao fornecedor
+ * acontece fora de transação (até 15 s sem segurar conexão nem lock); o resultado é gravado
+ * depois, numa transação curta, por `saveLive`. A flag da F3-04 vale também aqui: com ela
+ * desligada para a conta, nada chega ao fornecedor (D-109).
+ */
+function liveTarget(
+  auth: ApiKeyAuth,
+  row: InstanceRow,
+  live: LiveContext,
+  options: { requireActive?: boolean } = {},
+): { provider: Provider; ref: string } {
+  if (!live.enabled) throw noPlan();
+  if (options.requireActive && auth.tenantStatus !== 'active') throw accountSuspended();
+  const provider = requireProvider(live);
+  return { provider, ref: providerRef(row) };
+}
+
+/**
+ * Grava o estado lido no fornecedor. Relê a linha travada: se ela sumiu no meio do caminho, o
+ * `findForKey` responde `404`; se trocou de referência (não acontece hoje), nada é gravado.
+ */
+async function saveLive(
+  db: Db,
+  auth: ApiKeyAuth,
+  instanceId: string,
+  ref: string,
+  state: InstanceState,
+  phone: string | null,
+): Promise<Instance> {
+  return db.withTenant(auth.tenantId, async (tx) => {
+    const row = await findForKey(tx, auth, instanceId, true);
+    if (row.provider_instance_name !== ref) return toInstance(row);
+    return saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
+  });
+}
+
 /**
  * Inicia (ou retoma) a conexão e devolve o QR e, com `phone`, o código de pareamento (D-107).
  * No sandbox, a instância reconecta na hora, sem QR (D-26).
@@ -283,38 +371,31 @@ export async function connectInstance(
   rawPhone: unknown,
   live: LiveContext = LIVE_DISABLED,
 ): Promise<ConnectView> {
-  return db.withTenant(auth.tenantId, async (tx) => {
-    const row = await findForKey(tx, auth, instanceId, true);
-    const phone = pairingPhone(rawPhone);
-    if (row.mode === 'test') {
-      const updated = await saveStatus(tx, auth, row, 'connected', null);
-      return { instance: updated, qrCode: null, pairingCode: null };
-    }
-    if (auth.tenantStatus !== 'active') throw accountSuspended();
-    const provider = requireProvider(live);
-    const ref = providerRef(row);
-    let state: InstanceState;
-    let qrCode: string | null;
-    let pairingCode: string | null;
-    let connectedPhone: string | null = null;
-    try {
-      const result = await provider.connect(ref, phone === undefined ? {} : { phone });
-      state = result.state;
-      qrCode = result.qr?.image ?? null;
-      pairingCode = result.pairingCode;
-      if (state === 'connected') connectedPhone = (await provider.status(ref)).phone;
-    } catch (error) {
-      throw fromProviderError(error);
-    }
-    const updated = await saveStatus(
-      tx,
-      auth,
-      row,
-      statusFromLive(state, row.status),
-      connectedPhone,
+  const row = await readForKey(db, auth, instanceId);
+  if (row.mode === 'test') {
+    pairingPhone(rawPhone);
+    const instance = await db.withTenant(auth.tenantId, async (tx) =>
+      saveStatus(tx, auth, await findForKey(tx, auth, instanceId, true), 'connected', null),
     );
-    return { instance: updated, qrCode, pairingCode };
-  });
+    return { instance, qrCode: null, pairingCode: null };
+  }
+  const { provider, ref } = liveTarget(auth, row, live, { requireActive: true });
+  const phone = pairingPhone(rawPhone);
+  let state: InstanceState;
+  let qrCode: string | null;
+  let pairingCode: string | null;
+  let connectedPhone: string | null = null;
+  try {
+    const result = await provider.connect(ref, phone === undefined ? {} : { phone });
+    state = result.state;
+    qrCode = result.qr?.image ?? null;
+    pairingCode = result.pairingCode;
+    if (state === 'connected') connectedPhone = (await provider.status(ref)).phone;
+  } catch (error) {
+    throw fromProviderError(error);
+  }
+  const instance = await saveLive(db, auth, instanceId, ref, state, connectedPhone);
+  return { instance, qrCode, pairingCode };
 }
 
 /** QR atual. `null` quando a instância já está conectada (ou sem conexão aberta). */
@@ -324,30 +405,26 @@ export async function instanceQr(
   instanceId: string,
   live: LiveContext = LIVE_DISABLED,
 ): Promise<QrView> {
-  return db.withTenant(auth.tenantId, async (tx) => {
-    const row = await findForKey(tx, auth, instanceId, true);
-    if (row.mode === 'test') return { instance: toInstance(row), qrCode: null };
-    const provider = requireProvider(live);
-    const ref = providerRef(row);
-    let qrCode: string | null;
-    let state: InstanceState;
-    let phone: string | null = null;
-    try {
-      qrCode = (await provider.qr(ref))?.image ?? null;
-      if (qrCode !== null) {
-        state = 'awaiting_scan';
-      } else {
-        // Sem QR: ou conectou, ou a conexão não está aberta. O status diz qual.
-        const status = await provider.status(ref);
-        state = status.state;
-        phone = status.phone;
-      }
-    } catch (error) {
-      throw fromProviderError(error);
+  const row = await readForKey(db, auth, instanceId);
+  if (row.mode === 'test') return { instance: toInstance(row), qrCode: null };
+  const { provider, ref } = liveTarget(auth, row, live);
+  let qrCode: string | null;
+  let state: InstanceState;
+  let phone: string | null = null;
+  try {
+    qrCode = (await provider.qr(ref))?.image ?? null;
+    if (qrCode !== null) {
+      state = 'awaiting_scan';
+    } else {
+      // Sem QR: ou conectou, ou a conexão não está aberta. O status diz qual.
+      const status = await provider.status(ref);
+      state = status.state;
+      phone = status.phone;
     }
-    const updated = await saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
-    return { instance: updated, qrCode };
-  });
+  } catch (error) {
+    throw fromProviderError(error);
+  }
+  return { instance: await saveLive(db, auth, instanceId, ref, state, phone), qrCode };
 }
 
 /** Estado lido agora no fornecedor (produção) e gravado; no sandbox, o que está no banco. */
@@ -357,19 +434,17 @@ export async function refreshInstanceStatus(
   instanceId: string,
   live: LiveContext = LIVE_DISABLED,
 ): Promise<Instance> {
-  return db.withTenant(auth.tenantId, async (tx) => {
-    const row = await findForKey(tx, auth, instanceId, true);
-    if (row.mode === 'test') return toInstance(row);
-    const provider = requireProvider(live);
-    let state: InstanceState;
-    let phone: string | null;
-    try {
-      ({ state, phone } = await provider.status(providerRef(row)));
-    } catch (error) {
-      throw fromProviderError(error);
-    }
-    return saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
-  });
+  const row = await readForKey(db, auth, instanceId);
+  if (row.mode === 'test') return toInstance(row);
+  const { provider, ref } = liveTarget(auth, row, live);
+  let state: InstanceState;
+  let phone: string | null;
+  try {
+    ({ state, phone } = await provider.status(ref));
+  } catch (error) {
+    throw fromProviderError(error);
+  }
+  return saveLive(db, auth, instanceId, ref, state, phone);
 }
 
 /**
@@ -382,17 +457,19 @@ export async function disconnectInstance(
   instanceId: string,
   live: LiveContext = LIVE_DISABLED,
 ): Promise<Instance> {
-  return db.withTenant(auth.tenantId, async (tx) => {
-    const row = await findForKey(tx, auth, instanceId, true);
-    if (row.mode === 'test') return saveStatus(tx, auth, row, 'disconnected', null);
-    const provider = requireProvider(live);
-    try {
-      await provider.disconnect(providerRef(row));
-    } catch (error) {
-      throw fromProviderError(error);
-    }
-    return saveStatus(tx, auth, row, statusFromLive('disconnected', row.status), null);
-  });
+  const row = await readForKey(db, auth, instanceId);
+  if (row.mode === 'test') {
+    return db.withTenant(auth.tenantId, async (tx) =>
+      saveStatus(tx, auth, await findForKey(tx, auth, instanceId, true), 'disconnected', null),
+    );
+  }
+  const { provider, ref } = liveTarget(auth, row, live);
+  try {
+    await provider.disconnect(ref);
+  } catch (error) {
+    throw fromProviderError(error);
+  }
+  return saveLive(db, auth, instanceId, ref, 'disconnected', null);
 }
 
 /** Grava status e número. O número só fica guardado em produção e conectada. */
@@ -431,9 +508,17 @@ function pairingPhone(raw: unknown): string | undefined {
   return phone;
 }
 
+/**
+ * Referência no fornecedor. Sem ela, a instância é uma vaga reservada cuja criação no fornecedor
+ * ainda está em andamento (`createLiveInstance`): responde `503` com `Retry-After` curto.
+ */
 function providerRef(row: InstanceRow): string {
   if (row.provider_instance_name === null) {
-    throw new Error('instances: instância de produção sem referência no fornecedor');
+    throw new ApiError('provider_unavailable', {
+      detail: 'A instância ainda está sendo criada no WhatsApp de produção.',
+      hint: 'Tente de novo em alguns segundos.',
+      retryAfter: 5,
+    });
   }
   return row.provider_instance_name;
 }
