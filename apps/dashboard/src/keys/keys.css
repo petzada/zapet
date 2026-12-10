@@ -1,0 +1,513 @@
+/* API keys (F2-25, design/telas/keys.html). Tudo sob `.keys`; cores e medidas só por token. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: os estados (hover, foco, erro) vêm depois da base de cada peça, como no kit. */
+
+.keys {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+.keys .head .grow {
+  flex: 1;
+  min-width: 0;
+}
+.keys .kpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+}
+.keys .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Abas do cabeçalho (`.tabs` do kit, em botões de verdade) ── */
+.keys .ktabs {
+  display: flex;
+  gap: var(--space-5);
+  margin: var(--space-3) 0 calc(var(--space-4) * -1);
+}
+.keys .ktab {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  padding: var(--space-2) 0;
+  border-bottom: 2px solid transparent;
+}
+.keys .ktab:hover,
+.keys .ktab.s {
+  color: var(--color-text);
+}
+.keys .ktab.s {
+  border-bottom-color: var(--color-primary);
+}
+.keys .ktab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Lista ── */
+.keys .klist {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.keys .klist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.keys .klist li + li {
+  margin-top: 4px;
+}
+.keys .grp {
+  margin: 0;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: var(--space-4) var(--space-3) var(--space-2);
+}
+.keys .klist section:first-child .grp {
+  padding-top: 0;
+}
+.keys .k {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 190px minmax(0, 1fr) 36px;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+.keys .k:hover:not(.off),
+.keys .k:focus-within:not(.off) {
+  background: var(--color-fill-1);
+}
+.keys .k .who {
+  min-width: 0;
+}
+.keys .k .nm {
+  font-weight: 700;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keys .k .sub {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.keys .k > code {
+  font: 600 12px / 1 var(--font-mono);
+  background: var(--color-fill-1);
+  padding: 6px 8px;
+  border-radius: 6px;
+  justify-self: start;
+}
+.keys .k:hover:not(.off) > code,
+.keys .k:focus-within:not(.off) > code {
+  background: var(--color-surface);
+}
+.keys .k .used {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.keys .k .used b {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.keys .k .used .warn {
+  color: var(--color-warn-text);
+  font-weight: 700;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 2px;
+}
+.keys .k .used .warn .ic {
+  width: 13px;
+  height: 13px;
+}
+.keys .k.off .nm,
+.keys .k.off > code {
+  color: var(--color-text-disabled);
+  text-decoration: line-through;
+}
+.keys .klist li > .note-warn {
+  margin-top: var(--space-2);
+}
+.keys .foot2 {
+  margin-top: auto;
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding-top: var(--space-3);
+}
+
+/* Menu da linha */
+.keys .kmenu {
+  position: relative;
+  justify-self: end;
+}
+.keys .kmenu .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-1));
+  z-index: 5;
+}
+.keys .mi {
+  appearance: none;
+  border: 0;
+  background: none;
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-small);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+.keys .mi.del {
+  color: var(--color-danger-text);
+}
+
+/* ── Esqueletos (quadro 05) ── */
+.keys .grp-sk {
+  width: 120px;
+  height: 12px;
+  margin-bottom: 14px;
+}
+.keys .row-sk {
+  width: 100%;
+  height: 48px;
+  margin-bottom: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .keys .sk {
+    animation: keys-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes keys-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ── Vazio, erro e primeira vez ── */
+.keys .kcenter {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+}
+.keys .empty.flat {
+  box-shadow: none;
+  background: none;
+}
+.keys .empty .hint.err {
+  margin-top: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+.keys .panel-err {
+  text-align: center;
+  padding: calc(var(--space-6) + var(--space-1));
+}
+.keys .panel-err img {
+  width: 72px;
+  height: auto;
+}
+.keys .panel-err h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-title-sm);
+}
+.keys .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.keys .empty img {
+  height: auto;
+}
+.keys .first {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.keys .first h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+}
+.keys .first p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.keys .first .tools-t {
+  margin: 0 0 var(--space-2);
+  font-weight: 700;
+  color: var(--color-text);
+}
+.keys .first .tools-s {
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+}
+.keys .tools {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.keys .first-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── A key inteira ── */
+.keys .reveal {
+  display: grid;
+  gap: var(--space-3);
+}
+.keys .modal.reveal > h3,
+.keys .modal.reveal > p {
+  margin: 0;
+}
+.keys .modal.reveal .foot {
+  margin-top: var(--space-2);
+}
+.keys .keybox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--color-code-bg);
+  color: var(--color-code-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+}
+.keys .keybox code {
+  flex: 1;
+  min-width: 0;
+  font: 600 13px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+  user-select: all;
+}
+.keys .keybox .copy {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--color-code-text);
+  background: rgba(255, 255, 255, 0.1);
+  font: 700 12px / 1.2 var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+  max-width: 50%;
+  text-align: left;
+}
+.keys .keybox .copy .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.keys .keybox .copy:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.keys .keybox .copy:focus-visible,
+.keys .keybox code:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+
+/* ── Notas ── */
+.keys .note-warn,
+.keys .note-info {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.keys .note-warn {
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.keys .note-info {
+  color: var(--color-text);
+  background: var(--color-fill-1);
+}
+.keys .note-warn > span,
+.keys .note-info > span {
+  flex: 1;
+  min-width: 0;
+}
+.keys .note-warn .ic,
+.keys .note-info .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.keys .note-info a,
+.keys .note-warn a {
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+}
+.keys .note-warn code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* ── Modais ── */
+.scrim.keys-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  border-radius: 0;
+  overflow-y: auto;
+}
+.keys .modal {
+  max-width: 100%;
+}
+.keys .modal.wide {
+  width: 540px;
+}
+.keys .modal .field {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+.keys .modal fieldset.field {
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  min-width: 0;
+}
+.keys .modal fieldset.field legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.keys .modal form > .hint.err {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+/* Campos digitáveis com a cara de `.inp`; hover e foco são os de `.inp.h` e `.inp.f`. */
+.keys input.inp,
+.keys select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.keys select.inp {
+  padding-right: var(--space-8);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+.keys input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.keys .inp:hover:not(:focus-visible, .e) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.keys .inp:focus-visible:not(.e) {
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+/* Opções de tipo: o rádio de verdade fica por baixo do desenho do kit. */
+.keys .opt {
+  position: relative;
+  cursor: pointer;
+}
+.keys .opt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.keys .opt:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.keys .opt:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.keys .klink {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.keys a.btn {
+  text-decoration: none;
+  color: var(--color-text);
+}
+.keys :is(.btn, .klink, .mi):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.keys .btn:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .keys .k {
+    grid-template-columns: minmax(0, 1fr) 36px;
+    row-gap: var(--space-2);
+  }
+  .keys .k > code,
+  .keys .k .used {
+    grid-column: 1;
+  }
+  .keys .k .kmenu,
+  .keys .k > span:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
