@@ -3,9 +3,11 @@
 // contra o Postgres local (PGlite). A conexão real é provada à parte, no tenant interno (D-109).
 
 import { PROBLEM_CONTENT_TYPE, type Problem } from '@zapet/contracts';
+import openapiYaml from '@zapet/contracts/openapi.yaml?raw';
 import { createDb, createSubscription, type Db } from '@zapet/db';
 import { FakeProvider, type Provider, ProviderError } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
 import { CURRENT_TERMS_VERSION } from '../auth/terms.js';
@@ -17,7 +19,7 @@ import { fromPublicId, toPublicId } from '../ids.js';
 import { schema } from '../test/openapi.js';
 import { liveInstancesEnabled, whatsMiauFromEnv } from './live.js';
 import { instancesRoutes } from './routes.js';
-import { DEFAULT_LIVE_INSTANCE_NAME } from './store.js';
+import { DEFAULT_LIVE_INSTANCE_NAME, LIVE_RESERVATION_STALE_SECONDS } from './store.js';
 
 const BASE = 'http://localhost:8787';
 /** Rotas de verdade: fornecedor pelos secrets (ausentes no teste). */
@@ -43,6 +45,11 @@ interface ConnectBody {
   pairing_code: string | null;
 }
 
+interface QrBody {
+  instance: InstanceBody;
+  qr_code: string | null;
+}
+
 interface Session {
   cookie: string;
   tenantId: string;
@@ -59,18 +66,36 @@ describe('instâncias de produção (F3-04)', () => {
    * `instances.provider_instance_name`). Os ganchos de teste usam a ref sem o prefixo.
    */
   const raw = (ref: string) => ref.replace(/^zp_/, '');
+  /** Segura o `create` do fornecedor no meio do caminho (teste da reserva de vaga). */
+  let createGate: (() => Promise<void>) | null = null;
+  /** Chamadas que chegaram ao fornecedor. */
+  let calls = 0;
   const provider = {
     name: 'fake',
     create: async () => {
+      calls += 1;
+      if (createGate) await createGate();
       const created = await fake.create();
       return { ...created, ref: `zp_${created.ref}` };
     },
-    connect: (ref: string, options?: { phone?: string }) => fake.connect(raw(ref), options),
-    qr: (ref: string) => fake.qr(raw(ref)),
-    status: (ref: string) => fake.status(raw(ref)),
+    connect: (ref: string, options?: { phone?: string }) => {
+      calls += 1;
+      return fake.connect(raw(ref), options);
+    },
+    qr: (ref: string) => {
+      calls += 1;
+      return fake.qr(raw(ref));
+    },
+    status: (ref: string) => {
+      calls += 1;
+      return fake.status(raw(ref));
+    },
     send: (ref: string, message: Parameters<FakeProvider['send']>[1]) =>
       fake.send(raw(ref), message),
-    disconnect: (ref: string) => fake.disconnect(raw(ref)),
+    disconnect: (ref: string) => {
+      calls += 1;
+      return fake.disconnect(raw(ref));
+    },
     delete: (ref: string) => fake.delete(raw(ref)),
     refs: () => fake.refs(),
     failNext: (...args: Parameters<FakeProvider['failNext']>) => fake.failNext(...args),
@@ -78,9 +103,11 @@ describe('instâncias de produção (F3-04)', () => {
     simulateDisconnect: (ref: string) => fake.simulateDisconnect(raw(ref)),
   } satisfies Provider & Record<string, unknown>;
   const alerts: string[] = [];
+  /** Tudo o que a API escreveu no log: nenhum telefone pode aparecer (D-40, D-73). */
+  const logs: unknown[] = [];
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
-    logger: () => {},
+    logger: (line) => logs.push(line),
     auth: { mailer, fetch: fakeSiteverify() },
   });
   app.route(
@@ -160,8 +187,17 @@ describe('instâncias de produção (F3-04)', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     const body = (await response.json()) as ConnectBody;
-    const validate = schema('Instance');
-    expect(validate(body.instance), JSON.stringify(validate.errors)).toBe(true);
+    const validate = schema('InstanceConnect');
+    expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+    return body;
+  }
+
+  async function expectQr(response: Response): Promise<QrBody> {
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const body = (await response.json()) as QrBody;
+    const validate = schema('InstanceQr');
+    expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
     return body;
   }
 
@@ -210,6 +246,8 @@ describe('instâncias de produção (F3-04)', () => {
   let ana: Session;
   let bia: Session;
   let caio: Session;
+  let duda: Session;
+  let dudaLive: string;
   let anaLive: string;
   let anaTest: string;
   let biaLive: string;
@@ -227,7 +265,12 @@ describe('instâncias de produção (F3-04)', () => {
     ana = await signIn('ana@exemplo.test');
     bia = await signIn('bia@exemplo.test');
     caio = await signIn('caio@exemplo.test');
-    env = { ...env, INTERNAL_TENANT_IDS: `${ana.tenantId}, ${bia.tenantId}` };
+    duda = await signIn('duda@exemplo.test');
+    env = {
+      ...env,
+      INTERNAL_TENANT_IDS: `${ana.tenantId}, ${bia.tenantId}, ${duda.tenantId}`,
+    };
+    dudaLive = await createKey(duda, 'live');
     anaLive = await createKey(ana, 'live');
     anaTest = await createKey(ana, 'test');
     biaLive = await createKey(bia, 'live');
@@ -237,6 +280,22 @@ describe('instâncias de produção (F3-04)', () => {
   afterAll(async () => {
     await db?.end();
     await local?.stop();
+  });
+
+  describe('contrato (OpenAPI)', () => {
+    it('a OpenAPI declara connect, qr, status, disconnect e o 402 da criação', () => {
+      const doc = parse(openapiYaml) as {
+        paths: Record<string, Record<string, { responses?: Record<string, unknown> }>>;
+      };
+      const statuses = (path: string, method: string) =>
+        Object.keys(doc.paths[path]?.[method]?.responses ?? {});
+      const base = '/v1/instances/{instance_id}';
+      expect(statuses(`${base}/connect`, 'post')).toEqual(['200', '4XX', '5XX']);
+      expect(statuses(`${base}/qr`, 'get')).toEqual(['200', '4XX', '5XX']);
+      expect(statuses(`${base}/status`, 'get')).toEqual(['200', '4XX', '5XX']);
+      expect(statuses(`${base}/disconnect`, 'post')).toEqual(['200', '4XX', '5XX']);
+      expect(statuses('/v1/instances', 'post')).toContain('402');
+    });
   });
 
   describe('flag e configuração (D-109)', () => {
@@ -392,6 +451,118 @@ describe('instâncias de produção (F3-04)', () => {
     });
   });
 
+  describe('reserva de vaga: fornecedor fora da transação, sem passar da franquia', () => {
+    /** Segura o próximo `create` até `release()`; `started` resolve quando ele começou. */
+    function holdNextCreate() {
+      let release = () => {};
+      let entered = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      createGate = async () => {
+        createGate = null;
+        entered();
+        await released;
+      };
+      return { started, release: () => release() };
+    }
+
+    async function pendingReservation(session: Session): Promise<string> {
+      const [row] = await db.withTenant(session.tenantId, (tx) =>
+        tx.query<{ id: string }>(
+          `SELECT id FROM instances
+            WHERE tenant_id = $1 AND mode = 'live' AND provider_instance_name IS NULL`,
+          [session.tenantId],
+        ),
+      );
+      if (!row) throw new Error('sem reserva');
+      return toPublicId('inst', String(row.id));
+    }
+
+    beforeAll(async () => {
+      await createSubscription(db, duda.tenantId, { plan: 'solo' });
+    });
+
+    it('com a criação em andamento no fornecedor, a vaga já está reservada: a outra leva 402', async () => {
+      const hold = holdNextCreate();
+      const first = api(dudaLive, 'POST', LIVE, { name: 'Primeira' });
+      await hold.started;
+      // A transação da reserva já fechou (o banco responde) e a vaga conta no uso.
+      expect(await liveCount(duda)).toBe(1);
+      const before = provider.refs().length;
+      await expectProblem(await api(dudaLive, 'POST', LIVE), 402, 'quota_exceeded');
+      expect(provider.refs()).toHaveLength(before);
+
+      // A reserva aparece, ainda sem fornecedor: connect responde 503 com Retry-After curto.
+      const pendingId = await pendingReservation(duda);
+      const problem = await expectProblem(
+        await api(dudaLive, 'POST', `${LIVE}/${pendingId}/connect`),
+        503,
+        'provider_unavailable',
+      );
+      expect(problem.retry_after).toBe(5);
+
+      hold.release();
+      const created = await expectInstance(await first, 201);
+      expect(created).toMatchObject({ id: pendingId, name: 'Primeira', status: 'created' });
+      expect(await refOf(duda, created.id)).toMatch(/^zp_/);
+      expect(await liveCount(duda)).toBe(1);
+    });
+
+    it('duas criações juntas com uma vaga só: uma 201 e uma 402', async () => {
+      await setExtras(duda, 1);
+      const results = await Promise.all([
+        api(dudaLive, 'POST', LIVE, { name: 'A' }),
+        api(dudaLive, 'POST', LIVE, { name: 'B' }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 402]);
+      expect(await liveCount(duda)).toBe(2);
+    });
+
+    it('falha no fornecedor estorna a reserva', async () => {
+      await setExtras(duda, 2);
+      provider.failNext('create', new ProviderError('provider_unavailable', 'fora'));
+      await expectProblem(await api(dudaLive, 'POST', LIVE), 503, 'provider_unavailable');
+      expect(await liveCount(duda)).toBe(2);
+    });
+
+    it('reserva excluída durante a criação: a instância no fornecedor é apagada (D-130)', async () => {
+      const hold = holdNextCreate();
+      const pending = api(dudaLive, 'POST', LIVE, { name: 'Some' });
+      await hold.started;
+      const deleted = await api(dudaLive, 'DELETE', `${LIVE}/${await pendingReservation(duda)}`);
+      expect(deleted.status).toBe(204);
+      const before = provider.refs().length;
+      hold.release();
+      expect((await pending).status).toBe(500);
+      // O fornecedor criou e apagou: nenhuma vaga órfã cobrando.
+      expect(provider.refs()).toHaveLength(before);
+      expect(await liveCount(duda)).toBe(2);
+    });
+
+    it('reserva abandonada (a requisição morreu no meio) não segura a vaga para sempre', async () => {
+      const [project] = await db.withTenant(duda.tenantId, (tx) =>
+        tx.query<{ project_id: string }>(
+          'SELECT project_id FROM instances WHERE tenant_id = $1 LIMIT 1',
+          [duda.tenantId],
+        ),
+      );
+      await db.withTenant(duda.tenantId, (tx) =>
+        tx.query(
+          `INSERT INTO instances (tenant_id, project_id, mode, name, status, created_at)
+           VALUES ($1, $2, 'live', 'Abandonada', 'created', now() - make_interval(secs => $3))`,
+          [duda.tenantId, project?.project_id, LIVE_RESERVATION_STALE_SECONDS + 60],
+        ),
+      );
+      expect(await liveCount(duda)).toBe(3);
+      await expectInstance(await api(dudaLive, 'POST', LIVE, { name: 'Nova' }), 201);
+      expect(await liveCount(duda)).toBe(3);
+    });
+  });
+
   describe('conectar, QR, status, desconectar e trocar número', () => {
     let inst: InstanceBody;
     let ref: string;
@@ -408,10 +579,7 @@ describe('instâncias de produção (F3-04)', () => {
       expect(connect.pairing_code).toBeNull();
       expect(connect.instance).toMatchObject({ id: inst.id, status: 'connecting' });
 
-      const qr = (await (await api(anaLive, 'GET', `${LIVE}/${inst.id}/qr`)).json()) as {
-        qr_code: string | null;
-        instance: InstanceBody;
-      };
+      const qr = await expectQr(await api(anaLive, 'GET', `${LIVE}/${inst.id}/qr`));
       expect(qr.qr_code).toMatch(/^data:image\/png;base64,/);
 
       provider.simulateScan(ref, PHONE_A);
@@ -426,10 +594,7 @@ describe('instâncias de produção (F3-04)', () => {
       expect(read).toMatchObject({ status: 'connected', connected_phone: PHONE_A });
 
       // Conectada, não há QR.
-      const after = (await (await api(anaLive, 'GET', `${LIVE}/${inst.id}/qr`)).json()) as {
-        qr_code: string | null;
-        instance: InstanceBody;
-      };
+      const after = await expectQr(await api(anaLive, 'GET', `${LIVE}/${inst.id}/qr`));
       expect(after.qr_code).toBeNull();
       expect(after.instance.connected_phone).toBe(PHONE_A);
     });
@@ -533,6 +698,51 @@ describe('instâncias de produção (F3-04)', () => {
       }
       const read = await expectInstance(await api(anaLive, 'GET', `${LIVE}/${inst.id}`), 200);
       expect(read.status).toBe('disconnected');
+    });
+  });
+
+  describe('flag desligada depois de criar (D-109)', () => {
+    it('instância de produção existente não chega ao fornecedor sem a flag: 402', async () => {
+      const [row] = await db.withTenant(ana.tenantId, (tx) =>
+        tx.query<{ id: string }>(
+          `SELECT id FROM instances
+            WHERE tenant_id = $1 AND mode = 'live' AND provider_instance_name IS NOT NULL
+            LIMIT 1`,
+          [ana.tenantId],
+        ),
+      );
+      if (!row) throw new Error('sem instância de produção');
+      const id = toPublicId('inst', String(row.id));
+      const saved = env;
+      env = { ...env, INTERNAL_TENANT_IDS: bia.tenantId };
+      try {
+        const before = calls;
+        for (const [method, suffix] of [
+          ['POST', 'connect'],
+          ['GET', 'qr'],
+          ['GET', 'status'],
+          ['POST', 'disconnect'],
+        ] as const) {
+          await expectProblem(
+            await api(anaLive, method, `${LIVE}/${id}/${suffix}`),
+            402,
+            'payment_required',
+          );
+        }
+        expect(calls).toBe(before);
+      } finally {
+        env = saved;
+      }
+    });
+  });
+
+  describe('log sem telefone (D-40, D-73)', () => {
+    it('nenhuma linha de log traz o número conectado', () => {
+      expect(logs.length).toBeGreaterThan(0);
+      const text = JSON.stringify(logs);
+      for (const phone of [PHONE_A, PHONE_B, PHONE_A.slice(1), PHONE_B.slice(1)]) {
+        expect(text).not.toContain(phone);
+      }
     });
   });
 
