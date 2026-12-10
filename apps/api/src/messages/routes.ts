@@ -2,7 +2,8 @@
 // Contrato em `@zapet/contracts/openapi.yaml` (`sendMessage`).
 //
 // Ordem: key → instância (outro projeto `404`, outro modo `409`) → conta suspensa (só
-// produção para, D-93.13) → corpo (D-22) → `to` (D-19) → envio híbrido (D-78).
+// produção para, D-93.13) → corpo (D-22) → `to` (D-19) → idempotência e dedupe (D-47, D-93.4,
+// F2-08) → envio híbrido (D-78).
 // Erros em problem+json pelo `onError` do app (D-21).
 import { type Context, Hono } from 'hono';
 import { executionContext } from '../dashboard/session.js';
@@ -12,6 +13,8 @@ import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/midd
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
 import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../webhooks/queue.js';
 import { parseSendBody } from './content.js';
+import { DUPLICATE_OF_HEADER, openGuard } from './idempotency.js';
+import { type IdempotencyClient, idempotencyFromEnv } from './idempotency-store.js';
 import { normalizeRecipient } from './recipient.js';
 import { type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
 import { findInstanceForSend } from './store.js';
@@ -29,6 +32,8 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
    * se `WEBHOOK_SECRETS_KEY` estiver gravado; `null` desliga.
    */
   readonly webhookQueue?: WebhookQueue | null;
+  /** Guarda da `Idempotency-Key` e do dedupe. Padrão: o binding `IDEMPOTENCY` do Worker. */
+  readonly idempotency?: IdempotencyClient;
   /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
   readonly onLateFailure?: (failure: LateFailure) => void;
 }
@@ -53,22 +58,49 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         hint: 'Regularize o pagamento no painel, em Cobrança. Keys de teste continuam funcionando.',
       });
     }
-    const parsed = parseSendBody(await readJson(c.req.raw));
+    const body = await readJson(c.req.raw);
+    const parsed = parseSendBody(body);
     const to = normalizeRecipient(parsed.to);
+    const guard = await openGuard(
+      { store: options.idempotency ?? idempotencyFromEnv(c.env) },
+      {
+        tenantId: key.tenantId,
+        instanceId: instance.id,
+        idempotencyKey: c.req.header('Idempotency-Key'),
+        dedupeHeader: c.req.header('Zapet-Dedupe'),
+        body,
+        to,
+        content: { type: parsed.type, content: parsed.content },
+      },
+    );
+    c.header('Cache-Control', 'no-store');
+    if (guard.replay) {
+      if (guard.replay.duplicateOf !== null) {
+        c.header(DUPLICATE_OF_HEADER, guard.replay.duplicateOf);
+      }
+      return c.json(guard.replay.body, guard.replay.status);
+    }
     const ctx = executionContext(c);
     // Posto pelo app antes de qualquer rota; fora dele (teste da rota solta), `none`.
     const requestId = (c.var as { requestId?: string }).requestId ?? 'none';
 
-    const sent = await sendMessage(
-      {
-        sandbox: options.sandbox ?? sandboxFromEnv(c.env),
-        live: options.live ?? null,
-        waitMs: options.waitMs ?? SEND_WAIT_MS,
-        waitUntil: (promise) => ctx?.waitUntil(promise),
-        onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
-      },
-      { auth: key, instance, type: parsed.type, to, content: parsed.content },
-    );
+    let sent: Awaited<ReturnType<typeof sendMessage>>;
+    try {
+      sent = await sendMessage(
+        {
+          sandbox: options.sandbox ?? sandboxFromEnv(c.env),
+          live: options.live ?? null,
+          waitMs: options.waitMs ?? SEND_WAIT_MS,
+          waitUntil: (promise) => ctx?.waitUntil(promise),
+          onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
+        },
+        { auth: key, instance, type: parsed.type, to, content: parsed.content },
+      );
+    } catch (error) {
+      await guard.release();
+      throw error;
+    }
+    await guard.complete(sent);
     if (instance.mode === 'test') {
       const queue =
         options.webhookQueue === undefined ? webhookQueueFromEnv(c.env) : options.webhookQueue;
@@ -79,7 +111,6 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         else await pump;
       }
     }
-    c.header('Cache-Control', 'no-store');
     return c.json(sent.body, sent.httpStatus);
   });
 

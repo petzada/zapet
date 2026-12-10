@@ -10,6 +10,7 @@ import { handleWebhookQueue } from './webhooks/consumer.js';
 import type { WebhookQueueMessage } from './webhooks/queue.js';
 
 // Durable Objects do wrangler.jsonc: a classe precisa sair do módulo principal.
+export { IdempotencyStore } from './messages/idempotency-object.js';
 export { SandboxInstance } from './sandbox/durable-object.js';
 
 const app = createApp();
