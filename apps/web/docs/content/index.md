@@ -39,4 +39,4 @@ Esta documentação também existe em texto puro, pronta para colar no Lovable, 
 
 ## Referência
 
-A [referência da API]({{reference}}) lista todas as rotas, com os campos de cada uma e um botão para testar a chamada.
+A [referência da API]({{reference}}) lista todas as rotas, com os campos, os exemplos e as respostas de cada uma. Para testar uma chamada, use o `curl` acima ou o seu servidor: do navegador, a API responde [`browser_requests_blocked`]({{errors}}/browser_requests_blocked).

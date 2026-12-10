@@ -340,8 +340,8 @@ export function errorPageMarkdown(code: ErrorCode): string {
   const entry = ERROR_CATALOG[code];
   const guide = ERROR_GUIDES[code];
   return [
+    // O resumo já é a descrição da página (logo abaixo do título e no `llms-full.txt`).
     `**Status HTTP:** \`${entry.status}\` · **code:** \`${code}\` · **title:** ${entry.title}`,
-    guide.summary,
     '## Por que acontece',
     bullets(guide.causes),
     '## Como resolver',
