@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Landing } from './Landing.tsx';
+
+afterEach(cleanup);
+
+const section = (container: HTMLElement, selector: string): HTMLElement => {
+  const el = container.querySelector<HTMLElement>(selector);
+  if (el === null) throw new Error(`Seção não encontrada: ${selector}`);
+  return el;
+};
+
+describe('landing (quadro 01 de site.html)', () => {
+  it('traz as seções na ordem do quadro', () => {
+    const { container } = render(<Landing />);
+    const order = [...container.querySelectorAll('.site > *, main > *')]
+      .map((el) => el.className.split(' ')[0])
+      .filter((name) => name !== '');
+    expect(order).toEqual([
+      'snav',
+      'shero',
+      'bento',
+      'swho',
+      'sfaq',
+      'sprice',
+      'sfaq',
+      'sclose',
+      'sfoot',
+    ]);
+  });
+
+  it('o HTML do prerender já tem título, perguntas com resposta e preços', () => {
+    const html = renderToString(<Landing />);
+    expect(html).toContain('no WhatsApp em 5 minutos');
+    expect(html).toContain('Quem escreve o código é a sua IA.');
+    expect(html).toContain('Devolvemos a primeira cobrança inteira');
+    expect(html).toContain('Preço por número, sem surpresa');
+    expect(html).toContain('Compare os planos');
+  });
+
+  it('o formulário aparece no topo e de novo no fechamento', () => {
+    const { container } = render(<Landing />);
+    expect(section(container, '.shero').querySelector('form#lista')).not.toBeNull();
+    expect(section(container, '.sclose').querySelector('form#lista-fim')).not.toBeNull();
+  });
+
+  it('"Entrar na lista" leva ao formulário do topo e deixa o cursor no e-mail', () => {
+    const { container } = render(<Landing />);
+    const field = container.querySelector('#lista-email') as HTMLInputElement;
+    field.scrollIntoView = () => {};
+    const cta = section(container, '.snav a.btn');
+    expect(cta.textContent).toBe('Entrar na lista');
+    expect(cta.getAttribute('href')).toBe('#lista');
+    fireEvent.click(cta);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('"Preços" e "Ver planos" rolam até a seção de preços', () => {
+    const { container } = render(<Landing />);
+    expect(screen.getByRole('link', { name: 'Preços' }).getAttribute('href')).toBe('#precos');
+    expect(screen.getByRole('link', { name: 'Ver planos ↓' }).getAttribute('href')).toBe('#precos');
+    expect(screen.getByRole('link', { name: 'Como funciona' }).getAttribute('href')).toBe('#como');
+    expect(container.querySelector('#precos')).not.toBeNull();
+    expect(container.querySelector('#como')).not.toBeNull();
+  });
+
+  it('"Para quem é" troca a frase de uso pelo perfil', () => {
+    const { container } = render(<Landing />);
+    const use = section(container, '.swho .use');
+    expect(screen.getByRole('button', { name: 'Freelancer' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(use.textContent).toContain('Builder · 3 números · R$ 97/mês');
+    fireEvent.click(screen.getByRole('button', { name: 'Vibecoder' }));
+    expect(use.textContent).toContain('Um prompt e pronto.');
+    expect(use.textContent).toContain('Solo · 1 número · R$ 37/mês');
+    expect(container.querySelectorAll('.seg3 .s')).toHaveLength(1);
+  });
+
+  it('em cada bloco de perguntas só a primeira começa aberta', () => {
+    const { container } = render(<Landing />);
+    for (const faq of container.querySelectorAll('.faq')) {
+      const open = [...faq.querySelectorAll('details')].map((d) => d.open);
+      expect(open).toEqual([true, ...open.slice(1).map(() => false)]);
+    }
+  });
+
+  it('não promete o que o produto não faz (D-64, D-85, D-95, D-98)', () => {
+    const { container } = render(<Landing />);
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/R\$ ?17|a partir de R\$ ?(17|19|22)/);
+    expect(text).not.toMatch(/bônus|cupom|mês grátis/i);
+    expect(text).not.toMatch(/API oficial/i);
+    expect(text).not.toMatch(/e-mail e WhatsApp/i);
+  });
+});
+
+describe('preços (quadros 06 e 07)', () => {
+  const pricing = () => {
+    const { container } = render(<Landing />);
+    const root = section(container, '.sprice');
+    const more = within(root).getByRole('button', { name: 'Um número a mais' });
+    const less = within(root).getByRole('button', { name: 'Um número a menos' });
+    const out = section(root, '.reco .out');
+    const picked = () => [...root.querySelectorAll('.plan.rec')].map((el) => el.textContent ?? '');
+    const press = (button: HTMLElement, times: number) => {
+      for (let i = 0; i < times; i += 1) fireEvent.click(button);
+    };
+    return { root, more, less, out, picked, press };
+  };
+
+  it('abre com 3 números e o Builder em destaque', () => {
+    const { root, out, picked } = pricing();
+    expect(section(root, '.stepper .v').textContent).toBe('3');
+    expect(out.textContent).toBe('Builder: R$ 97/mês, R$ 32,33 por número.');
+    expect(picked()).toHaveLength(1);
+    expect(picked()[0]).toContain('Recomendado para você');
+    expect(picked()[0]).toContain('Builder');
+  });
+
+  it('4 números: Builder + 1 extra, e só o destaque e o selo mudam (quadro 06)', () => {
+    const { root, more, out, picked, press } = pricing();
+    const before = [...root.querySelectorAll('.plan h3')].map((el) => el.textContent);
+    press(more, 1);
+    expect(out.textContent).toBe(
+      'Builder + 1 número extra: R$ 136,90/mês, R$ 34,23 por número. Sai R$ 110,10 mais barato que o Constructor.',
+    );
+    expect(picked()[0]).toContain('Recomendado + 1 extra');
+    expect([...root.querySelectorAll('.plan h3')].map((el) => el.textContent)).toEqual(before);
+    expect(root.querySelectorAll('.plan')).toHaveLength(4);
+  });
+
+  it('7 números: o destaque passa para o Constructor', () => {
+    const { more, picked, press } = pricing();
+    press(more, 4);
+    expect(picked()).toHaveLength(1);
+    expect(picked()[0]).toContain('Constructor');
+  });
+
+  it('o botão de menos desliga em 1 e o de mais em 50+', () => {
+    const { root, more, less, press } = pricing();
+    press(less, 5);
+    expect(section(root, '.stepper .v').textContent).toBe('1');
+    expect((less as HTMLButtonElement).disabled).toBe(true);
+    press(more, 60);
+    expect(section(root, '.stepper .v').textContent).toBe('50+');
+    expect((more as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('50+: Agência, com "Falar com a gente" e nenhum preço (D-85)', () => {
+    const { root, more, out, picked, press } = pricing();
+    press(more, 60);
+    expect(out.textContent).toBe(
+      'Com 50+ números, o plano é o Agência, com preço combinado por volume. Fale com a gente.',
+    );
+    expect(
+      within(section(root, '.reco')).getByRole('link', { name: 'Falar com a gente' }),
+    ).toBeTruthy();
+    expect(picked()[0]).toContain('Agência');
+    expect(picked()[0]).toContain('Sob medida');
+    expect(picked()[0]).not.toMatch(/R\$/);
+  });
+
+  it('Agência nunca mostra valor: card, comparativo e lista do celular', () => {
+    const { root } = pricing();
+    const card = [...root.querySelectorAll('.plan')].at(-1)?.textContent ?? '';
+    expect(card).toContain('Sob medida');
+    expect(card).not.toMatch(/R\$/);
+    for (const row of root.querySelectorAll('.cmp tbody tr')) {
+      expect(row.lastElementChild?.textContent).not.toMatch(/R\$/);
+    }
+    const mobile = [...root.querySelectorAll('.plist .pl')].at(-1)?.textContent ?? '';
+    expect(mobile).toContain('Agência · sob medida');
+    expect(mobile).not.toMatch(/R\$/);
+  });
+
+  it('extras de agência saem como "em breve" (D-68)', () => {
+    const { root } = pricing();
+    const soon = [...root.querySelectorAll('.plan li.soon')].map((el) => el.textContent);
+    expect(soon).toEqual([
+      'Link de conexão com a sua marcaem breve',
+      'Membros de timeem breve',
+      'Painel do cliente com a sua marcaem breve',
+    ]);
+  });
+
+  it('comparativo tem as 9 linhas do quadro e a lista do celular abre no Builder', () => {
+    const { root } = pricing();
+    expect(root.querySelectorAll('.cmp tbody tr')).toHaveLength(9);
+    expect(within(root).getAllByRole('img', { name: 'Incluído' })).toHaveLength(12);
+    const open = [...root.querySelectorAll<HTMLDetailsElement>('.plist .pl')].map((d) => d.open);
+    expect(open).toEqual([false, true, false, false]);
+  });
+});
