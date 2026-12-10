@@ -127,9 +127,12 @@
       }
     ]
   },
-  // Cron Triggers (F3-10): health check das instâncias de produção e aviso de número desconectado.
-  // A expressão tem de bater com INSTANCE_HEALTH_CRON (src/cron/index.ts).
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Cron Triggers, despachados por expressão em src/cron/index.ts:
+  // - "*/5 * * * *" = INSTANCE_HEALTH_CRON (F3-10): health check das instâncias de produção e
+  //   aviso de número desconectado.
+  // - "17 3 * * *" = WEBHOOK_MAINTENANCE_CRON (F2-11): partições mensais do log de entregas,
+  //   retenção de 30 dias e expiração do backlog de 72 h.
+  "triggers": { "crons": ["*/5 * * * *", "17 3 * * *"] },
   // Corpos de webhook grandes (`ingress-payloads/`), gravados pelo ingress no mesmo bucket.
   "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "zapet-media" }],
   "upload_source_maps": true,

@@ -60,6 +60,18 @@ export interface WaitlistJoinResult {
   joinedAt: Date;
 }
 
+/** Resultado da manutenção diária do log de entregas dos webhooks (F2-11). */
+export interface WebhookMaintenanceResult {
+  /** Partições mensais criadas (mês corrente e os 2 seguintes). */
+  createdPartitions: number;
+  /** Partições mensais derrubadas por terem saído inteiras da janela de 30 dias. */
+  droppedPartitions: number;
+  /** Entregas apagadas fora das partições derrubadas (passaram dos 30 dias). */
+  purgedRows: number;
+  /** Entregas do backlog de endpoint pausado que passaram das 72 h (D-93.9). */
+  expiredRows: number;
+}
+
 export interface Db {
   /**
    * Abre uma transação curta, faz `SET LOCAL app.tenant_id` e roda `fn` nela (D-56, D-121).
@@ -80,6 +92,12 @@ export interface Db {
   recordSignupConsent(input: SignupConsentInput): Promise<string>;
   /** Entra na lista de espera, com dedupe pelo e-mail (F1-03). Não há tenant aqui. */
   joinWaitlist(input: WaitlistJoinInput): Promise<WaitlistJoinResult>;
+  /**
+   * Manutenção do log de entregas dos webhooks (F2-11, D-93.9, D-93.17): cria as partições
+   * mensais, aplica a retenção de 30 dias e expira o backlog com mais de 72 h. Para todos os
+   * tenants, pela função `SECURITY DEFINER` do banco; rodar uma vez por dia (Cron).
+   */
+  maintainWebhookDeliveries(): Promise<WebhookMaintenanceResult>;
   /** `SELECT 1` fora de transação: linha de base para medir o custo da transação de tenant. */
   ping(): Promise<void>;
   /** Confere se a role conectada é segura para a RLS valer (D-121). */
@@ -260,6 +278,19 @@ export function createDb(options: DbOptions): Db {
         }
       }
       throw new Error('db: join_waitlist sem resultado');
+    },
+
+    async maintainWebhookDeliveries(): Promise<WebhookMaintenanceResult> {
+      const [row] = await sql.unsafe(
+        `SELECT created_partitions, dropped_partitions, purged_rows, expired_rows
+           FROM app.maintain_webhook_deliveries()`,
+      );
+      return {
+        createdPartitions: Number(row?.created_partitions ?? 0),
+        droppedPartitions: Number(row?.dropped_partitions ?? 0),
+        purgedRows: Number(row?.purged_rows ?? 0),
+        expiredRows: Number(row?.expired_rows ?? 0),
+      };
     },
 
     async ping(): Promise<void> {

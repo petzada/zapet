@@ -10,13 +10,38 @@
 // - `POST   /dashboard/webhooks/:id/rotate-secret`  → segredo novo, mostrado uma vez.
 // - `DELETE /dashboard/webhooks/:id`                → exclui.
 //
+// Log de entregas (F2-11, D-24, D-93.9), dos últimos 30 dias:
+// - `GET    /dashboard/webhooks/:id/deliveries`     → lista (`?limit=`, `?starting_after=dlv_...`,
+//                                                     `?status=failed,pending`, `?failures=true`).
+// - `GET    /dashboard/webhooks/:id/deliveries/:dlv`→ detalhe: envelope, resposta e tentativas.
+// - `POST   /dashboard/webhooks/:id/deliveries/:dlv/redeliver` → reenvia na hora (entrega nova).
+// - `POST   /dashboard/webhooks/:id/test`           → "Enviar evento de teste" `{ type? }`, na hora.
+// - `GET    /dashboard/webhooks/:id/backlog`        → eventos guardados com o webhook pausado.
+// - `POST   /dashboard/webhooks/:id/backlog`        → `{ action, limit? }`: "redeliver_all",
+//                                                     "redeliver_latest" (as N mais recentes; o
+//                                                     resto é descartado) ou "discard".
+//
 // Sem `WEBHOOK_SECRETS_KEY` (secret do Worker), as rotas respondem 404, como `/auth/*` sem os
 // secrets do login. Erros em problem+json pelo `onError` do app (D-21).
 import { type Context, Hono } from 'hono';
 import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { consoleLogger, type Logger } from '../log.js';
 import { usableSecretsKey } from './crypto.js';
+import { deliverWebhook } from './deliver.js';
+import {
+  type BacklogSummary,
+  createRedelivery,
+  createTestDelivery,
+  type DeliveryDetail,
+  type DeliverySummary,
+  getBacklog,
+  getDelivery,
+  listDeliveries,
+  resolveBacklog,
+} from './log.js';
+import type { DeliverMessage, WebhookQueue } from './queue.js';
 import {
   createEndpoint,
   deleteEndpoint,
@@ -27,7 +52,20 @@ import {
   type WebhookEndpoint,
 } from './store.js';
 
-export function webhooksRoutes(): Hono<DashboardEnv> {
+export interface WebhooksRoutesOptions {
+  /** Log só com metadados (D-73). */
+  readonly logger?: Logger;
+  /** `fetch` das entregas feitas na hora (teste e reenvio); nos testes, o receptor falso. */
+  readonly fetch?: typeof fetch;
+}
+
+/** Fila ausente: só as entregas de uma tentativa (teste e reenvio) passam sem ela. */
+const NO_QUEUE: WebhookQueue = {
+  send: () => Promise.reject(new Error('webhooks: fila WEBHOOK_DELIVERIES ausente')),
+  sendBatch: () => Promise.reject(new Error('webhooks: fila WEBHOOK_DELIVERIES ausente')),
+};
+
+export function webhooksRoutes(options: WebhooksRoutesOptions = {}): Hono<DashboardEnv> {
   const app = new Hono<DashboardEnv>();
 
   app.use(async (c, next) => {
@@ -83,6 +121,88 @@ export function webhooksRoutes(): Hono<DashboardEnv> {
     return send(c, { ...endpointBody(rotated.endpoint), secret: rotated.secret });
   });
 
+  app.get('/:id/deliveries', async (c) => {
+    const page = await listDeliveries(c.get('db'), c.get('tenantId'), endpointIdParam(c), {
+      limit: c.req.query('limit') ?? null,
+      startingAfter: deliveryIdOrRaw(c.req.query('starting_after')),
+      status: c.req.query('status') ?? null,
+      failures: c.req.query('failures') ?? null,
+    });
+    return send(c, { data: page.data.map(deliveryBody), has_more: page.hasMore });
+  });
+
+  app.get('/:id/deliveries/:deliveryId', async (c) => {
+    const delivery = await getDelivery(
+      c.get('db'),
+      c.get('tenantId'),
+      endpointIdParam(c),
+      deliveryIdParam(c),
+    );
+    return send(c, deliveryDetailBody(delivery));
+  });
+
+  app.post('/:id/deliveries/:deliveryId/redeliver', async (c) => {
+    const endpointId = endpointIdParam(c);
+    const message = await createRedelivery(
+      c.get('db'),
+      c.get('tenantId'),
+      endpointId,
+      deliveryIdParam(c),
+    );
+    return deliverNow(c, endpointId, message);
+  });
+
+  app.post('/:id/test', async (c) => {
+    const body = await readJson(c.req.raw, true);
+    const endpointId = endpointIdParam(c);
+    const message = await createTestDelivery(c.get('db'), c.get('tenantId'), endpointId, {
+      type: body.type,
+    });
+    return deliverNow(c, endpointId, message);
+  });
+
+  app.get('/:id/backlog', async (c) => {
+    const backlog = await getBacklog(c.get('db'), c.get('tenantId'), endpointIdParam(c));
+    return send(c, backlogBody(backlog));
+  });
+
+  app.post('/:id/backlog', async (c) => {
+    const body = await readJson(c.req.raw);
+    const result = await resolveBacklog(
+      c.get('db'),
+      c.env?.WEBHOOK_DELIVERIES ?? NO_QUEUE,
+      c.get('tenantId'),
+      endpointIdParam(c),
+      { action: body.action, limit: body.limit },
+    );
+    return send(c, result);
+  });
+
+  /** Uma tentativa na hora (até os 8 s do timeout) e o resultado como detalhe da entrega. */
+  async function deliverNow(
+    c: Context<DashboardEnv>,
+    endpointId: string,
+    message: DeliverMessage,
+  ): Promise<Response> {
+    await deliverWebhook(
+      {
+        db: c.get('db'),
+        queue: c.env?.WEBHOOK_DELIVERIES ?? NO_QUEUE,
+        secretsKey: secretsKey(c),
+        logger: options.logger ?? consoleLogger,
+        ...(options.fetch && { fetch: options.fetch }),
+      },
+      message,
+    );
+    const delivery = await getDelivery(
+      c.get('db'),
+      c.get('tenantId'),
+      endpointId,
+      message.delivery_id,
+    );
+    return send(c, deliveryDetailBody(delivery), 201);
+  }
+
   app.delete('/:id', async (c) => {
     await deleteEndpoint(c.get('db'), c.get('tenantId'), endpointIdParam(c));
     c.header('Cache-Control', 'no-store');
@@ -113,6 +233,53 @@ export function endpointBody(endpoint: WebhookEndpoint) {
   };
 }
 
+/** Uma entrega no log: sem o envelope nem a resposta (só no detalhe). */
+export function deliveryBody(delivery: DeliverySummary) {
+  return {
+    id: toPublicId('dlv', delivery.id),
+    webhook_id: toPublicId('wh', delivery.endpointId),
+    event_id: delivery.eventId,
+    event_type: delivery.eventType,
+    event_created_at: delivery.eventCreatedAt.toISOString(),
+    kind: delivery.kind,
+    redelivery_of: delivery.redeliveryOf ? toPublicId('dlv', delivery.redeliveryOf) : null,
+    redelivered: delivery.redelivered,
+    status: delivery.status,
+    attempts: delivery.attempts,
+    max_attempts: delivery.maxAttempts,
+    next_attempt_at: delivery.nextAttemptAt?.toISOString() ?? null,
+    last_attempt_at: delivery.lastAttemptAt?.toISOString() ?? null,
+    last_status_code: delivery.lastStatusCode,
+    last_latency_ms: delivery.lastLatencyMs,
+    last_error: delivery.lastError,
+    created_at: delivery.createdAt.toISOString(),
+  };
+}
+
+export function deliveryDetailBody(delivery: DeliveryDetail) {
+  return {
+    ...deliveryBody(delivery),
+    payload: delivery.payload,
+    response_body: delivery.responseBody,
+    attempt_log: delivery.attemptLog.map((a) => ({
+      attempt: a.attempt,
+      at: a.at.toISOString(),
+      status_code: a.statusCode,
+      latency_ms: a.latencyMs,
+      error: a.error,
+    })),
+  };
+}
+
+function backlogBody(backlog: BacklogSummary) {
+  return {
+    count: backlog.count,
+    oldest_at: backlog.oldestAt?.toISOString() ?? null,
+    newest_at: backlog.newestAt?.toISOString() ?? null,
+    expires_at: backlog.expiresAt?.toISOString() ?? null,
+  };
+}
+
 function secretsKeyOf(c: Context<DashboardEnv>): string | null {
   return usableSecretsKey(c.env?.WEBHOOK_SECRETS_KEY);
 }
@@ -128,13 +295,25 @@ function endpointIdParam(c: Context<DashboardEnv>): string {
   return fromPublicId('wh', c.req.param('id')) ?? '';
 }
 
+/** Id de entrega do path: só `dlv_...`. Malformado vira um uuid impossível e responde 404. */
+function deliveryIdParam(c: Context<DashboardEnv>): string {
+  return fromPublicId('dlv', c.req.param('deliveryId')) ?? '';
+}
+
+/** Cursor `dlv_...` em uuid; malformado segue como veio e o store responde 422. */
+function deliveryIdOrRaw(raw: string | undefined): string | null {
+  if (raw === undefined || raw.trim() === '') return null;
+  return fromPublicId('dlv', raw.trim()) ?? raw;
+}
+
 function send(c: Context<DashboardEnv>, body: unknown, status: 200 | 201 = 200): Response {
   // O segredo sai em claro na criação e na troca: nenhum cache intermediário pode guardá-lo.
   c.header('Cache-Control', 'no-store');
   return c.json(body, status);
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown>> {
+async function readJson(request: Request, optional = false): Promise<Record<string, unknown>> {
+  if (optional && (await request.clone().text()).trim() === '') return {};
   const body: unknown = await request.json().catch(() => undefined);
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw new ApiError('invalid_request', {
