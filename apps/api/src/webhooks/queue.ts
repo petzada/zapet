@@ -9,7 +9,9 @@
 //   que ainda não têm entrega. Repetir é inofensivo: a entrega é única por (endpoint, evento).
 import type { WebhookEvent } from '@zapet/contracts';
 import type { Db } from '@zapet/db';
+import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
+import { usableSecretsKey } from './crypto.js';
 
 export const WEBHOOK_QUEUE_NAME = 'zapet-webhook-deliveries';
 
@@ -53,6 +55,15 @@ export interface WebhookQueue {
   sendBatch(
     messages: Iterable<{ body: WebhookQueueMessage; delaySeconds?: number }>,
   ): Promise<unknown>;
+}
+
+/**
+ * Fila de webhooks do Worker, só quando a entrega está configurada (binding da fila e
+ * `WEBHOOK_SECRETS_KEY`). Sem isso, `null`: quem gera evento não enfileira nada.
+ */
+export function webhookQueueFromEnv(env: Env | undefined): WebhookQueue | null {
+  if (!env?.WEBHOOK_DELIVERIES || !usableSecretsKey(env.WEBHOOK_SECRETS_KEY)) return null;
+  return env.WEBHOOK_DELIVERIES;
 }
 
 /** Espera antes da próxima tentativa depois de `attempts` falhas, ou `null` se acabaram. */

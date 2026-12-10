@@ -16,6 +16,7 @@ import { type Context, Hono } from 'hono';
 import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { usableSecretsKey } from './crypto.js';
 import {
   createEndpoint,
   deleteEndpoint,
@@ -25,9 +26,6 @@ import {
   updateEndpoint,
   type WebhookEndpoint,
 } from './store.js';
-
-/** Mínimo de caracteres do `WEBHOOK_SECRETS_KEY` (o mesmo do Better Auth). */
-export const MIN_SECRETS_KEY_LENGTH = 32;
 
 export function webhooksRoutes(): Hono<DashboardEnv> {
   const app = new Hono<DashboardEnv>();
@@ -116,8 +114,7 @@ export function endpointBody(endpoint: WebhookEndpoint) {
 }
 
 function secretsKeyOf(c: Context<DashboardEnv>): string | null {
-  const key = c.env?.WEBHOOK_SECRETS_KEY?.trim();
-  return key && key.length >= MIN_SECRETS_KEY_LENGTH ? key : null;
+  return usableSecretsKey(c.env?.WEBHOOK_SECRETS_KEY);
 }
 
 function secretsKey(c: Context<DashboardEnv>): string {

@@ -28,6 +28,12 @@ import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine, type SandboxTarget } from '../sandbox/engine.js';
 import { handleSandboxRequest } from '../sandbox/protocol.js';
 import { schema } from '../test/openapi.js';
+import {
+  SANDBOX_PUMP_DELAYS_SECONDS,
+  type WebhookQueue,
+  type WebhookQueueMessage,
+  webhookQueueFromEnv,
+} from '../webhooks/queue.js';
 import { messagesRoutes } from './routes.js';
 import type { LateFailure } from './send.js';
 
@@ -35,6 +41,8 @@ const BASE = 'http://localhost:8787';
 /** Montagens extras, só no teste: sandbox lento e produção com o `FakeProvider`. */
 const SLOW = '/v1/_slow/instances';
 const LIVE = '/v1/_live/instances';
+const HOOKS = '/v1/_hooks/instances';
+const HOOKS_DOWN = '/v1/_hooks_down/instances';
 const FAST_WAIT_MS = 30;
 
 interface MessageBody {
@@ -151,6 +159,22 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
     auth: { mailer, fetch: fakeSiteverify() },
   });
   app.route(SLOW, messagesRoutes({ sandbox: sandboxClient, waitMs: FAST_WAIT_MS }));
+  // Fila dos webhooks (F2-10): uma que grava o que recebe e outra fora do ar.
+  const pumped: { body: WebhookQueueMessage; delaySeconds?: number | undefined }[] = [];
+  const hooksQueue: WebhookQueue = {
+    send: async (body, options) => {
+      pumped.push({ body, delaySeconds: options?.delaySeconds });
+    },
+    sendBatch: async (messages) => {
+      pumped.push(...messages);
+    },
+  };
+  const downQueue: WebhookQueue = {
+    send: () => Promise.reject(new Error('fila fora')),
+    sendBatch: () => Promise.reject(new Error('fila fora')),
+  };
+  app.route(HOOKS, messagesRoutes({ webhookQueue: hooksQueue }));
+  app.route(HOOKS_DOWN, messagesRoutes({ webhookQueue: downQueue }));
   app.route(
     LIVE,
     messagesRoutes({
@@ -512,6 +536,47 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         201,
       );
       expect(body.status).toBe('sent');
+    });
+  });
+
+  describe('webhooks de saída (F2-10)', () => {
+    it('envio de teste pede a releitura do sandbox para virar entrega', async () => {
+      pumped.length = 0;
+      await expectMessage(
+        await send(anaTest, anaInstance, { to: '11 95555-4444', text: 'Com webhook' }, HOOKS),
+        201,
+      );
+      expect(pumped).toEqual(
+        SANDBOX_PUMP_DELAYS_SECONDS.map((delaySeconds) => ({
+          body: {
+            v: 1,
+            kind: 'pump',
+            tenant_id: ana.tenantId,
+            instance_id: fromPublicId('inst', anaInstance),
+          },
+          delaySeconds,
+        })),
+      );
+    });
+
+    it('fila fora do ar não muda a resposta do envio', async () => {
+      await expectMessage(
+        await send(anaTest, anaInstance, { to: '11 95555-4444', text: 'Sem fila' }, HOOKS_DOWN),
+        201,
+      );
+    });
+
+    it('sem WEBHOOK_SECRETS_KEY (ou sem a fila), nada é enfileirado', () => {
+      const queue = {} as Queue<WebhookQueueMessage>;
+      const key = 'k'.repeat(32);
+      expect(webhookQueueFromEnv({ ...env, WEBHOOK_DELIVERIES: queue })).toBeNull();
+      expect(webhookQueueFromEnv({ ...env, WEBHOOK_SECRETS_KEY: key })).toBeNull();
+      expect(
+        webhookQueueFromEnv({ ...env, WEBHOOK_DELIVERIES: queue, WEBHOOK_SECRETS_KEY: 'curta' }),
+      ).toBeNull();
+      expect(
+        webhookQueueFromEnv({ ...env, WEBHOOK_DELIVERIES: queue, WEBHOOK_SECRETS_KEY: key }),
+      ).toBe(queue);
     });
   });
 

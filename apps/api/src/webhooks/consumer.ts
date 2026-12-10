@@ -6,6 +6,7 @@ import type { Env } from '../env.js';
 import { sandboxPhone } from '../instances/store.js';
 import type { Logger } from '../log.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
+import { usableSecretsKey } from './crypto.js';
 import { type DeliverDeps, deliverWebhook, STALE_CLAIM_SECONDS } from './deliver.js';
 import {
   type DispatchResult,
@@ -118,7 +119,7 @@ export async function handleWebhookQueue(
   /** Só para o E2E local: `fetch` que leva a entrega a um receptor na máquina do teste. */
   overrides: Pick<DeliverDeps, 'fetch'> = {},
 ): Promise<void> {
-  const secretsKey = env.WEBHOOK_SECRETS_KEY?.trim();
+  const secretsKey = usableSecretsKey(env.WEBHOOK_SECRETS_KEY);
   const queue = env.WEBHOOK_DELIVERIES;
   if (!secretsKey || !queue) {
     logger({

@@ -10,6 +10,7 @@ import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
+import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../webhooks/queue.js';
 import { parseSendBody } from './content.js';
 import { normalizeRecipient } from './recipient.js';
 import { type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
@@ -22,6 +23,12 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   readonly live?: LiveSender;
   /** Espera do envio antes do `202` (D-78). Padrão: `SEND_WAIT_MS`. */
   readonly waitMs?: number;
+  /**
+   * Fila dos webhooks (F2-10): depois de um envio de teste, pede a releitura do sandbox para o
+   * `message.sent` (e o `delivered`/`read` simulados) virar entrega. Padrão: a fila do Worker,
+   * se `WEBHOOK_SECRETS_KEY` estiver gravado; `null` desliga.
+   */
+  readonly webhookQueue?: WebhookQueue | null;
   /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
   readonly onLateFailure?: (failure: LateFailure) => void;
 }
@@ -62,6 +69,16 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
       },
       { auth: key, instance, type: parsed.type, to, content: parsed.content },
     );
+    if (instance.mode === 'test') {
+      const queue =
+        options.webhookQueue === undefined ? webhookQueueFromEnv(c.env) : options.webhookQueue;
+      if (queue) {
+        // Melhor esforço: o envio já aconteceu; falha da fila não muda a resposta.
+        const pump = requestSandboxPump(queue, key.tenantId, instance.id).catch(() => undefined);
+        if (ctx) ctx.waitUntil(pump);
+        else await pump;
+      }
+    }
     c.header('Cache-Control', 'no-store');
     return c.json(sent.body, sent.httpStatus);
   });

@@ -9,6 +9,8 @@
 //   recusar replays fora da tolerância (padrão de 5 minutos em `verifyWebhookSignature`).
 
 export const SECRET_PREFIX = 'whsec_';
+/** Mínimo de caracteres do `WEBHOOK_SECRETS_KEY` (o mesmo do Better Auth). */
+export const MIN_SECRETS_KEY_LENGTH = 32;
 /** Quantos caracteres do segredo aparecem no painel (`whsec_` + 4). */
 export const SECRET_VISIBLE_LENGTH = SECRET_PREFIX.length + 4;
 /** Tolerância padrão do `t` na verificação (proteção contra replay). */
@@ -24,6 +26,12 @@ export function generateSecret(): string {
 
 export function secretPrefix(secret: string): string {
   return secret.slice(0, SECRET_VISIBLE_LENGTH);
+}
+
+/** `WEBHOOK_SECRETS_KEY` utilizável (32+ caracteres, sem espaços nas pontas), ou `null`. */
+export function usableSecretsKey(raw: string | undefined): string | null {
+  const key = raw?.trim();
+  return key && key.length >= MIN_SECRETS_KEY_LENGTH ? key : null;
 }
 
 /** Contexto que amarra o texto cifrado ao endpoint (dados associados do AES-GCM). */
@@ -112,7 +120,8 @@ async function hmacHex(secret: string, payload: string): Promise<string> {
 }
 
 async function aesKey(masterKey: string): Promise<CryptoKey> {
-  if (masterKey.length < 32) throw new Error('webhooks: WEBHOOK_SECRETS_KEY curta demais');
+  if (masterKey.length < MIN_SECRETS_KEY_LENGTH)
+    throw new Error('webhooks: WEBHOOK_SECRETS_KEY curta demais');
   const raw = await crypto.subtle.digest('SHA-256', encoder.encode(masterKey));
   return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
