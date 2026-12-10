@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
+  - "apps/web/docs"
   - "packages/*"
 allowBuilds:
   esbuild: true
   workerd: true
+  vue-demi: false
