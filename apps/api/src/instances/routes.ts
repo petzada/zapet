@@ -7,19 +7,42 @@
 // - `PATCH  /v1/instances/:id`  → renomeia `{ name }`.
 // - `DELETE /v1/instances/:id`  → exclui (a de teste some na hora).
 //
+// Produção (F3-04), atrás da flag `instances.live` (D-109):
+// - `POST   /v1/instances`                 → com `zp_live_`, cria no fornecedor só dentro da
+//   franquia; acima dela, `402 quota_exceeded` (D-76).
+// - `POST   /v1/instances/:id/connect`     → `{ phone? }`: QR e, com `phone`, código de pareamento.
+// - `GET    /v1/instances/:id/qr`          → QR atual (`null` se conectada).
+// - `GET    /v1/instances/:id/status`      → estado lido agora no fornecedor.
+// - `POST   /v1/instances/:id/disconnect`  → encerra a sessão; a vaga continua. Trocar de número
+//   (D-34) é desconectar e conectar o outro na mesma instância, sem custo.
+// No sandbox, as mesmas rotas respondem na hora (sem QR; `connect` reconecta).
+//
 // Id de outro projeto ou de outra conta: `404 not_found`. Id de outro modo: `409
 // instance_mode_mismatch` (D-93.5). Erros em problem+json pelo `onError` do app (D-21).
+import type { ProviderAlert } from '@zapet/provider';
 import { type Context, Hono } from 'hono';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import {
+  type LiveEnv,
+  type LiveProviderFactory,
+  liveInstancesEnabled,
+  whatsMiauFromEnv,
+} from './live.js';
+import {
+  connectInstance,
   createInstance,
   deleteInstance,
+  disconnectInstance,
   fakeSandbox,
   getInstance,
   type Instance,
+  instanceQr,
+  LIVE_DISABLED,
+  type LiveContext,
   listInstances,
+  refreshInstanceStatus,
   renameInstance,
   type SandboxProviderFactory,
 } from './store.js';
@@ -27,11 +50,28 @@ import {
 export interface InstancesRoutesOptions extends ApiKeyAuthOptions {
   /** Provider do sandbox para as instâncias de teste. Padrão: `FakeProvider` com `autoConnect`. */
   readonly sandbox?: SandboxProviderFactory;
+  /** Provider de produção. Padrão: `WhatsMiauProvider` pelos secrets `WHATSMIAU_*`. */
+  readonly live?: LiveProviderFactory;
+  /** Alerta crítico do fornecedor (conta suspensa, credencial recusada). Só metadados. */
+  readonly onProviderAlert?: (alert: ProviderAlert) => void;
 }
 
 export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiKeyEnv> {
   const app = new Hono<ApiKeyEnv>();
   const sandbox = options.sandbox ?? fakeSandbox;
+  const liveFactory = options.live ?? whatsMiauFromEnv;
+  const onAlert = options.onProviderAlert ?? (() => {});
+
+  /** Fornecedor real só para key de produção, com a flag da F3-04 olhada para a conta. */
+  const live = (c: Context<ApiKeyEnv>): LiveContext => {
+    const auth = c.get('apiKey');
+    if (auth.mode !== 'live') return LIVE_DISABLED;
+    const env = (c.env ?? {}) as LiveEnv;
+    return {
+      enabled: liveInstancesEnabled(env, auth.tenantId),
+      provider: liveFactory(env, onAlert),
+    };
+  };
 
   app.use(apiKeyAuth(options));
 
@@ -47,7 +87,13 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
 
   app.post('/', async (c) => {
     const body = await readJson(c.req.raw, true);
-    const instance = await createInstance(c.get('db'), c.get('apiKey'), body.name, sandbox);
+    const instance = await createInstance(
+      c.get('db'),
+      c.get('apiKey'),
+      body.name,
+      sandbox,
+      live(c),
+    );
     return send(c, instanceBody(instance), 201);
   });
 
@@ -63,6 +109,47 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
       c.get('apiKey'),
       instanceIdParam(c),
       body.name,
+    );
+    return send(c, instanceBody(instance));
+  });
+
+  app.post('/:id/connect', async (c) => {
+    const body = await readJson(c.req.raw, true);
+    const result = await connectInstance(
+      c.get('db'),
+      c.get('apiKey'),
+      instanceIdParam(c),
+      body.phone,
+      live(c),
+    );
+    return send(c, {
+      instance: instanceBody(result.instance),
+      qr_code: result.qrCode,
+      pairing_code: result.pairingCode,
+    });
+  });
+
+  app.get('/:id/qr', async (c) => {
+    const result = await instanceQr(c.get('db'), c.get('apiKey'), instanceIdParam(c), live(c));
+    return send(c, { instance: instanceBody(result.instance), qr_code: result.qrCode });
+  });
+
+  app.get('/:id/status', async (c) => {
+    const instance = await refreshInstanceStatus(
+      c.get('db'),
+      c.get('apiKey'),
+      instanceIdParam(c),
+      live(c),
+    );
+    return send(c, instanceBody(instance));
+  });
+
+  app.post('/:id/disconnect', async (c) => {
+    const instance = await disconnectInstance(
+      c.get('db'),
+      c.get('apiKey'),
+      instanceIdParam(c),
+      live(c),
     );
     return send(c, instanceBody(instance));
   });

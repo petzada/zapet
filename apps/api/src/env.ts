@@ -4,8 +4,22 @@
 export interface Env {
   /** DSN do Sentry (secret). Sem ele, o Sentry fica desligado e valem só os logs da Cloudflare. */
   readonly SENTRY_DSN?: string;
-  /** Ids dos tenants internos da equipe, separados por vírgula (secret, D-109). */
+  /**
+   * Ids dos tenants internos da equipe, separados por vírgula (secret, D-109). Liga as flags em
+   * modo `internal`, como a `instances.live` da F3-04.
+   */
   readonly INTERNAL_TENANT_IDS?: string;
+
+  // Fornecedor do WhatsApp das instâncias de produção (F3-04, D-02, D-110). Todos secrets. Sem os
+  // três obrigatórios, a produção responde `503 provider_unavailable` (o sandbox não usa).
+  /** Chave da conta mestre no fornecedor (secret, obrigatório). */
+  readonly WHATSMIAU_API_KEY?: string;
+  /** URL https pública do `apps/ingress`, destino dos webhooks do fornecedor (obrigatório). */
+  readonly WHATSMIAU_INGRESS_URL?: string;
+  /** Segredo de 32+ caracteres que o ingress confere em toda entrega (secret, obrigatório). */
+  readonly WHATSMIAU_INGRESS_SECRET?: string;
+  /** Base da API do fornecedor (opcional; sem ele, o padrão do adapter). */
+  readonly WHATSMIAU_API_URL?: string;
   /**
    * Token da rota interna `/_debug/sentry` (secret). Sem ele a rota responde 404. Serve só
    * para provar em produção que um erro chega ao Sentry com `request_id`.
