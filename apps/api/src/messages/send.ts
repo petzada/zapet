@@ -40,6 +40,17 @@ export interface LiveSender {
     instance: SendTarget,
     messageId: string,
   ): Promise<string | null>;
+  /**
+   * Depois do 2xx do fornecedor: registra o `msg_...` da resposta junto do id do fornecedor,
+   * para o eco `fromMe` virar `message.sent` com o mesmo id (F3-03, D-122.3). Implementação:
+   * `outgoingRecorder` de `events/outgoing.ts`. Falha aqui não muda a resposta (o envio já
+   * aconteceu e nunca é repetido); o eco sai então como mensagem do celular.
+   */
+  registerOutgoing?(
+    auth: ApiKeyAuth,
+    instance: SendTarget,
+    registration: { messageId: string; providerMessageId: string; chatId: string },
+  ): Promise<void>;
 }
 
 export interface LiveChat {
@@ -92,7 +103,7 @@ export async function sendMessage(deps: SendDeps, input: SendInput): Promise<Sen
   const { chat, attempt } =
     input.instance.mode === 'test'
       ? await startSandbox(deps, input, messageId)
-      : await startLive(deps, input);
+      : await startLive(deps, input, messageId);
 
   const outcome = await withDeadline(attempt, deps.waitMs);
   let status: Attempt['status'];
@@ -191,6 +202,7 @@ async function sandboxChat(sandbox: SandboxClient, target: SandboxTarget, chatId
 async function startLive(
   deps: SendDeps,
   input: SendInput,
+  messageId: string,
 ): Promise<{ chat: Chat; attempt: Promise<Attempt> }> {
   const provider = deps.live?.provider(input.instance, input.auth) ?? null;
   const ref = input.instance.providerRef;
@@ -227,11 +239,21 @@ async function startLive(
     content = { ...content, messageId: providerId };
   }
 
+  const register = deps.live?.registerOutgoing;
   const attempt = provider
     .send(ref, { to: recipient, content })
-    .then((): Attempt => ({ status: 'sent' }))
     .catch((error: unknown) => {
       throw error instanceof ProviderError ? fromProviderError(error) : error;
+    })
+    .then(async (result): Promise<Attempt> => {
+      if (register) {
+        await register(input.auth, input.instance, {
+          messageId,
+          providerMessageId: result.providerMessageId,
+          chatId: chat.chat_id,
+        }).catch(() => undefined);
+      }
+      return { status: 'sent' };
     });
   return { chat, attempt };
 }
