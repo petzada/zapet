@@ -36,6 +36,11 @@ security:
 tags:
   - name: Sistema
     description: Saúde e metadados da API.
+  - name: Instâncias
+    description: |
+      Uma instância é um número de WhatsApp conectado ao Zapet. O id `inst_...` nunca
+      muda e vai no path de toda chamada (D-18). A key alcança só as instâncias do
+      projeto dela e do mesmo modo: `zp_test_` vê as de teste e `zp_live_` as de produção.
 
 paths:
   /v1/health:
@@ -55,6 +60,128 @@ paths:
               examples:
                 ok:
                   $ref: "#/components/examples/HealthOk"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances:
+    get:
+      operationId: listInstances
+      tags: [Instâncias]
+      summary: Listar instâncias
+      description: |
+        Instâncias do projeto da key, no modo da key (`zp_test_` lista as de teste),
+        da mais nova para a mais antiga (D-50, D-93.14).
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/StartingAfter"
+        - $ref: "#/components/parameters/EndingBefore"
+        - $ref: "#/components/parameters/Since"
+      responses:
+        "200":
+          description: Uma página de instâncias.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceList"
+              examples:
+                test:
+                  $ref: "#/components/examples/InstanceListTest"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createInstance
+      tags: [Instâncias]
+      summary: Criar instância
+      description: |
+        Cria uma instância no projeto da key. Com `zp_test_`, a instância é do sandbox
+        (D-26): nasce conectada, não usa número de verdade e é grátis, até 5 por projeto
+        (D-93.17). Passar do limite gera `422 validation_failed`. Instância de produção
+        (`zp_live_`) exige um plano: sem ele, `402 payment_required`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstanceCreateRequest"
+      responses:
+        "201":
+          description: Instância criada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+              examples:
+                test:
+                  $ref: "#/components/examples/InstanceTest"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: getInstance
+      tags: [Instâncias]
+      summary: Ler instância
+      description: |
+        Uma instância do projeto da key. Id de outro projeto responde `404 not_found`;
+        id de outro modo (instância de teste com key `zp_live_`, ou o contrário) responde
+        `409 instance_mode_mismatch` (D-93.5).
+      responses:
+        "200":
+          description: A instância.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+              examples:
+                test:
+                  $ref: "#/components/examples/InstanceTest"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateInstance
+      tags: [Instâncias]
+      summary: Renomear instância
+      description: Muda o nome de exibição. O id não muda, então nada quebra no seu código (D-18).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstanceUpdateRequest"
+      responses:
+        "200":
+          description: A instância com o nome novo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+              examples:
+                test:
+                  $ref: "#/components/examples/InstanceTest"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteInstance
+      tags: [Instâncias]
+      summary: Excluir instância
+      description: |
+        Exclui a instância. A de teste some na hora; chamadas seguintes para o id
+        respondem `404 not_found`.
+      responses:
+        "204":
+          description: Instância excluída.
         "4XX":
           $ref: "#/components/responses/Problem"
         "5XX":
@@ -141,6 +268,14 @@ components:
       schema:
         type: string
         format: date-time
+    InstanceId:
+      name: instance_id
+      in: path
+      required: true
+      description: Id imutável da instância (D-18). Em prompts e snippets, use `ZAPET_INSTANCE_ID` (D-93.5).
+      schema:
+        type: string
+        pattern: "^inst_[A-Za-z0-9]+$"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -202,6 +337,8 @@ components:
               $ref: "#/components/examples/ProblemRateLimited"
             providerUnavailable:
               $ref: "#/components/examples/ProblemProviderUnavailable"
+            instanceModeMismatch:
+              $ref: "#/components/examples/ProblemInstanceModeMismatch"
 
   schemas:
     ErrorCode:
@@ -382,6 +519,96 @@ components:
           type: object
           additionalProperties: true
 
+    InstanceMode:
+      title: InstanceMode
+      description: "`test` para o sandbox (`zp_test_`), `live` para produção (`zp_live_`)."
+      type: string
+      enum: [test, live]
+
+    InstanceStatus:
+      title: InstanceStatus
+      description: |
+        Estado da conexão. Instância de teste já nasce `connected` (D-26). Novos
+        valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+      type: string
+      enum: [created, connecting, connected, disconnected]
+
+    Instance:
+      title: Instance
+      description: Uma instância (um número de WhatsApp) do projeto (D-18, D-80).
+      type: object
+      additionalProperties: false
+      required: [id, project_id, name, mode, status, connected_phone, created_at, updated_at]
+      properties:
+        id:
+          description: Id imutável da instância (D-18).
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        project_id:
+          description: Id do projeto dono da instância. Nunca muda (D-105).
+          type: string
+          pattern: "^proj_[A-Za-z0-9]+$"
+        name:
+          description: Nome de exibição. Renomear não muda o id.
+          type: string
+          minLength: 1
+          maxLength: 100
+        mode:
+          $ref: "#/components/schemas/InstanceMode"
+        status:
+          $ref: "#/components/schemas/InstanceStatus"
+        connected_phone:
+          description: Número conectado (E.164), ou `null` se nenhum estiver conectado. No sandbox é um número simulado.
+          type: [string, "null"]
+          pattern: '^\+[1-9]\d{7,14}$'
+        created_at:
+          description: Quando a instância foi criada (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+        updated_at:
+          description: Última alteração (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    InstanceList:
+      title: InstanceList
+      description: Página de instâncias no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instance"
+        has_more:
+          description: "`true` se existem mais itens depois desta página."
+          type: boolean
+
+    InstanceCreateRequest:
+      title: InstanceCreateRequest
+      description: Corpo opcional da criação. Sem `name`, a instância se chama "Instância de teste".
+      type: object
+      properties:
+        name:
+          description: Nome de exibição, de 1 a 100 caracteres.
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    InstanceUpdateRequest:
+      title: InstanceUpdateRequest
+      type: object
+      required: [name]
+      properties:
+        name:
+          description: Nome de exibição novo, de 1 a 100 caracteres.
+          type: string
+          minLength: 1
+          maxLength: 100
+
     HealthResponse:
       title: HealthResponse
       type: object
@@ -447,6 +674,44 @@ components:
         hint: O estado do envio é desconhecido. Repita com a mesma Idempotency-Key.
         request_id: req_2Vb6Nc
         retry_after: 30
+
+    ProblemInstanceModeMismatch:
+      summary: Instância e key de modos diferentes (D-93.5)
+      value:
+        type: https://docs.zapet.com.br/errors/instance_mode_mismatch
+        title: Instância e key de modos diferentes
+        status: 409
+        detail: A instância inst_7Kx2 é de teste e a key é de produção (zp_live_).
+        instance: /v1/instances/inst_7Kx2
+        code: instance_mode_mismatch
+        hint: Use uma key zp_test_ com esta instância, ou troque ZAPET_INSTANCE_ID pelo id de uma instância de produção.
+        request_id: req_6Hd2Wq
+
+    InstanceTest:
+      summary: Instância de teste (sandbox)
+      value:
+        id: inst_7Kx2aP9
+        project_id: proj_4Hn8Lw
+        name: Atendimento da Clínica
+        mode: test
+        status: connected
+        connected_phone: "+5511900000001"
+        created_at: "2026-12-10T14:30:00Z"
+        updated_at: "2026-12-10T14:30:00Z"
+
+    InstanceListTest:
+      summary: Instâncias de teste do projeto
+      value:
+        data:
+          - id: inst_7Kx2aP9
+            project_id: proj_4Hn8Lw
+            name: Atendimento da Clínica
+            mode: test
+            status: connected
+            connected_phone: "+5511900000001"
+            created_at: "2026-12-10T14:30:00Z"
+            updated_at: "2026-12-10T14:30:00Z"
+        has_more: false
 
     WebhookMessageReceived:
       summary: Mensagem recebida

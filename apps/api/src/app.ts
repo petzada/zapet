@@ -9,6 +9,7 @@ import { unconfiguredMailer } from './auth/mailer.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { instancesRoutes } from './instances/routes.js';
 import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
 import { projectsRoutes } from './projects/routes.js';
@@ -75,6 +76,23 @@ export function createApp(
   app.route('/dashboard/projects', projectsRoutes());
   // API keys do painel (F2-03): criar, listar com prefixo e revogar, pela sessão do painel.
   app.route('/dashboard/keys', keysRoutes());
+
+  // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
+  app.route(
+    '/v1/instances',
+    instancesRoutes({
+      onTouchError: (error) =>
+        deps.logger({
+          level: 'warn',
+          event: 'api_key_touch_failed',
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances',
+          status: 0,
+          error_name: error instanceof Error ? error.name : typeof error,
+        }),
+    }),
+  );
 
   app.get('/v1/health', (c) => {
     c.header('Cache-Control', 'no-store');

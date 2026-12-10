@@ -41,6 +41,15 @@ export type WebhookEventType =
  * De onde partiu a ação que gerou o evento.
  */
 export type WebhookEventSource = 'api' | 'phone' | 'playground' | 'mcp';
+/**
+ * `test` para o sandbox (`zp_test_`), `live` para produção (`zp_live_`).
+ */
+export type InstanceMode = 'test' | 'live';
+/**
+ * Estado da conexão. Instância de teste já nasce `connected` (D-26). Novos
+ * valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+ */
+export type InstanceStatus = 'created' | 'connecting' | 'connected' | 'disconnected';
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -147,6 +156,62 @@ export interface WebhookEvent {
     [k: string]: unknown | undefined;
   };
 }
+/**
+ * Uma instância (um número de WhatsApp) do projeto (D-18, D-80).
+ */
+export interface Instance {
+  /**
+   * Id imutável da instância (D-18).
+   */
+  id: string;
+  /**
+   * Id do projeto dono da instância. Nunca muda (D-105).
+   */
+  project_id: string;
+  /**
+   * Nome de exibição. Renomear não muda o id.
+   */
+  name: string;
+  mode: InstanceMode;
+  status: InstanceStatus;
+  /**
+   * Número conectado (E.164), ou `null` se nenhum estiver conectado. No sandbox é um número simulado.
+   */
+  connected_phone: string | null;
+  /**
+   * Quando a instância foi criada (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última alteração (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Página de instâncias no formato do `ListEnvelope` (D-50).
+ */
+export interface InstanceList {
+  data: Instance[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Corpo opcional da criação. Sem `name`, a instância se chama "Instância de teste".
+ */
+export interface InstanceCreateRequest {
+  /**
+   * Nome de exibição, de 1 a 100 caracteres.
+   */
+  name?: string;
+}
+export interface InstanceUpdateRequest {
+  /**
+   * Nome de exibição novo, de 1 a 100 caracteres.
+   */
+  name: string;
+}
 export interface HealthResponse {
   status: 'ok';
 }
@@ -188,3 +253,12 @@ export const WebhookEventSourceValues = [
   'playground',
   'mcp',
 ] as const satisfies readonly WebhookEventSource[];
+
+export const InstanceModeValues = ['test', 'live'] as const satisfies readonly InstanceMode[];
+
+export const InstanceStatusValues = [
+  'created',
+  'connecting',
+  'connected',
+  'disconnected',
+] as const satisfies readonly InstanceStatus[];
