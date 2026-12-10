@@ -1,0 +1,4 @@
+# Trecho do supabase/config.toml do seu projeto (D-93.1). O Zapet chama a função sem JWT do
+# Supabase: quem garante a origem é a assinatura `Zapet-Signature`, conferida no código.
+[functions.zapet-webhook]
+verify_jwt = false

@@ -1,2 +1,54 @@
-// Esqueleto vazio (F0-01). A implementação chega na fatia própria do PLANO.md.
-export {};
+// SDK público `zapet` (D-25): tipos gerados da OpenAPI de @zapet/contracts, com enums
+// abertos (D-93.15), mais a camada à mão (idempotência, retry, auto-paginação, webhooks).
+export { Zapet } from './client.js';
+export { DEFAULT_BASE_URL, type RequestOptions, type ZapetOptions } from './core.js';
+export {
+  type WebhookVerificationReason,
+  ZapetApiError,
+  ZapetConnectionError,
+  ZapetError,
+  ZapetWebhookVerificationError,
+} from './errors.js';
+export type {
+  Chat,
+  ErrorCode,
+  HealthResponse,
+  Instance,
+  InstanceConnect,
+  InstanceConnectRequest,
+  InstanceCreateRequest,
+  InstanceList,
+  InstanceMode,
+  InstanceQr,
+  InstanceStatus,
+  InstanceUpdateRequest,
+  ListInstancesQuery,
+  MediaInput,
+  Message,
+  MessageSendRequest,
+  MessageStatus,
+  MessageType,
+  Problem,
+  WebhookEvent,
+  WebhookEventSource,
+  WebhookEventType,
+} from './generated/openapi.js';
+export {
+  ErrorCodeValues,
+  InstanceModeValues,
+  InstanceStatusValues,
+  MessageStatusValues,
+  MessageTypeValues,
+  WebhookEventSourceValues,
+  WebhookEventTypeValues,
+} from './generated/openapi.js';
+export type { CursorParams, Page, PagePromise } from './pagination.js';
+export type { Instances, Messages, SendMessageOptions } from './resources.js';
+export { VERSION } from './version.js';
+export {
+  type RawWebhook,
+  type VerifyOptions,
+  WEBHOOK_SIGNATURE_HEADER,
+  WEBHOOK_TOLERANCE_SECONDS,
+  Webhooks,
+} from './webhooks.js';
