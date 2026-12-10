@@ -3,10 +3,12 @@
 //
 // Barreiras, nesta ordem:
 // 1. Sem o binding `LIVE_INSPECTOR`, a rota não existe (`404`).
-// 2. Sessão do painel pelo cookie (`dashboardSession`: `404` sem login configurado, `401` sem
+// 2. Origem do painel obrigatória (`AUTH_TRUSTED_ORIGINS`). O handshake do WebSocket é um GET
+//    com cookie que qualquer site pode disparar; sem esta barreira, outra página leria os eventos
+//    (CSWSH). Sem a variável, só a origem da própria API passa: o painel fica de fora, nunca
+//    um site qualquer.
+// 3. Sessão do painel pelo cookie (`dashboardSession`: `404` sem login configurado, `401` sem
 //    sessão ou sem conta).
-// 3. Origem do painel obrigatória. O handshake do WebSocket é um GET com cookie que qualquer
-//    site pode disparar; sem esta barreira, outra página leria os eventos (CSWSH).
 // 4. Só WebSocket (`400` sem `Upgrade: websocket`).
 // 5. O projeto precisa ser do tenant da sessão: id malformado ou de outro tenant dá `404`.
 // Depois disso, o DO do par tenant + projeto aceita a conexão.
@@ -30,17 +32,23 @@ export function liveRoutes(): Hono<DashboardEnv> {
     }
     await next();
   });
-  app.use(dashboardSession({ originHint: 'Abra o inspetor ao vivo pelo painel.' }));
-
-  app.get('/', async (c) => {
+  // Origem antes da sessão: um handshake de outro site é recusado sem abrir banco nem ler cookie.
+  // As origens do painel vêm de `AUTH_TRUSTED_ORIGINS` (mais a da API, `BETTER_AUTH_URL`); sem
+  // login configurado, segue para `dashboardSession`, que responde `404`.
+  app.use(async (c, next) => {
     const config = authConfigFromEnv(c.env, c.req.url);
     const origin = c.req.header('Origin');
-    if (!config || !origin || !config.trustedOrigins.includes(origin)) {
+    if (config && (!origin || !config.trustedOrigins.includes(origin))) {
       throw new ApiError('invalid_request', {
         detail: 'A origem da requisição não é o painel do Zapet.',
         hint: 'Abra o inspetor ao vivo pelo painel.',
       });
     }
+    await next();
+  });
+  app.use(dashboardSession({ originHint: 'Abra o inspetor ao vivo pelo painel.' }));
+
+  app.get('/', async (c) => {
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
       throw new ApiError('invalid_request', {
         detail: 'Esta rota só aceita conexão WebSocket.',
