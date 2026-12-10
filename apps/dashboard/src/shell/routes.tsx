@@ -2,6 +2,13 @@
 // em `pages`; enquanto não chega, a rota existe e mostra só o cabeçalho.
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
+import {
+  ErrosLayer,
+  NotFoundPage,
+  PanelDownRoute,
+  type ReauthActions,
+  RouteErrorPage,
+} from '../erros';
 import { type PageKey, pageTitles, paths } from './paths';
 import { Shell, type ShellServices } from './Shell';
 
@@ -42,6 +49,8 @@ export interface ShellRoutesOptions {
   readonly entrada?: ReactNode;
   /** Página não encontrada dentro do painel (F2-27). */
   readonly notFound?: ReactNode;
+  /** Entrar de novo sem sair da tela, no modal de sessão expirada (F2-27). */
+  readonly reauth?: ReauthActions;
 }
 
 export function shellRoutes(options: ShellRoutesOptions): RouteObject[] {
@@ -50,14 +59,33 @@ export function shellRoutes(options: ShellRoutesOptions): RouteObject[] {
     {
       path: paths.inicio,
       element: <Shell services={options.services} />,
+      // A casca não desenhou: "o painel está fora do ar" (erros.html, quadro 05).
+      errorElement: <PanelDownRoute />,
       children: [
-        ...keys.map(
-          (key): RouteObject => ({
-            path: paths[key],
-            element: options.pages?.[key] ?? <PageStub title={pageTitles[key]} />,
-          }),
-        ),
-        { path: '*', element: options.notFound ?? <PageStub title="Página não encontrada" /> },
+        {
+          // Faixa de sem conexão e modal de sessão expirada, em volta de toda página.
+          element: (
+            <ErrosLayer
+              session={options.services.session}
+              {...(options.reauth && { reauth: options.reauth })}
+            />
+          ),
+          children: [
+            {
+              // O que uma página lança vira o 500 dentro do painel, com a lateral no lugar.
+              errorElement: <RouteErrorPage />,
+              children: [
+                ...keys.map(
+                  (key): RouteObject => ({
+                    path: paths[key],
+                    element: options.pages?.[key] ?? <PageStub title={pageTitles[key]} />,
+                  }),
+                ),
+                { path: '*', element: options.notFound ?? <NotFoundPage /> },
+              ],
+            },
+          ],
+        },
       ],
     },
     { path: paths.entrar, element: options.entrada ?? <EntradaStub /> },

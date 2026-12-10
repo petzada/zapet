@@ -357,7 +357,7 @@ describe('sessão', () => {
   it('rota desconhecida continua dentro da casca', async () => {
     open({ at: '/nao-existe' });
     await whoButton();
-    expect(screen.getByRole('heading', { name: 'Página não encontrada' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Esta página não existe' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Principal' })).toBeTruthy();
   });
 });
