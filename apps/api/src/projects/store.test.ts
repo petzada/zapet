@@ -67,7 +67,7 @@ describe('projetos: camada de dados (F2-02)', () => {
     db = createDb({ connectionString: local.url, max: 1 });
     a = await seedTenant(db, 'Conta A');
     b = await seedTenant(db, 'Conta B');
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await db?.end();

@@ -98,7 +98,7 @@ describe('POST /v1/waitlist (F1-03, quadro S1 do site)', () => {
       TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_PASS,
       SITE_ORIGINS: `${SITE}, https://www.zapet.exemplo.test`,
     };
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await local?.stop();
