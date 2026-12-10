@@ -1,0 +1,30 @@
+// Worker de repasse de alertas (D-74, D-108), separado do Worker da API: recebe o webhook do
+// Sentry e repassa os alertas críticos ao Telegram; uma vez por dia manda o resumo por e-mail.
+// Não depende de nenhuma instância do Zapet nem do Worker da API. Publicado pelo CI no merge
+// (D-109), via .github/scripts/deploy-workers.sh.
+//
+// Repositório público (D-110): nada de segredo aqui. Secrets são gravados uma vez, fora do
+// repositório, e sobrevivem aos deploys (o efeito de cada um está em src/env.ts):
+//   wrangler secret put SENTRY_WEBHOOK_SECRET  (Client Secret da integração interna do Sentry)
+//   wrangler secret put TELEGRAM_BOT_TOKEN
+//   wrangler secret put TELEGRAM_CHAT_ID
+//   wrangler secret put SENTRY_ORG             (resumo diário: slug da organização)
+//   wrangler secret put SENTRY_API_TOKEN       (resumo diário: leitura de issues)
+//   wrangler secret put MILLIONSEND_API_KEY    (resumo diário: envio)
+//   wrangler secret put ALERTS_EMAIL_TO        (resumo diário: destinatário)
+// Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "zapet-alerts",
+  "main": "src/index.ts",
+  // Mantenha <= a data do workerd da versão do wrangler do package.json.
+  "compatibility_date": "2026-12-01",
+  // O Sentry chama o webhook pela URL *.workers.dev até existir domínio próprio (#83).
+  "workers_dev": true,
+  // Resumo diário às 11:00 UTC (08:00 em Brasília).
+  "triggers": { "crons": ["0 11 * * *"] },
+  // Workers Logs (D-73). Este Worker não usa o SDK do Sentry de propósito: um erro dele que
+  // virasse alerta voltaria para ele mesmo.
+  "observability": { "enabled": true },
+  "send_metrics": false
+}
