@@ -113,6 +113,16 @@ export function createApp(
           status: 0,
           error_name: error instanceof Error ? error.name : typeof error,
         }),
+      // Produção (F3-04): conta do fornecedor suspensa ou credencial recusada (D-122.5).
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances',
+          status: 0,
+        }),
     }),
   );
 

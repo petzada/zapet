@@ -9,8 +9,19 @@
 // Instância de teste é do sandbox (D-26): nasce conectada pelo `Provider` do sandbox (hoje o
 // `FakeProvider` com `autoConnect`; o Durable Object da F2-06 entra pela mesma porta) e não
 // guarda referência de fornecedor. O número simulado sai do próprio id, sempre o mesmo.
-import { type Db, isUuid, type TenantTx } from '@zapet/db';
-import { FakeProvider, type InstanceState, type Provider, ProviderError } from '@zapet/provider';
+//
+// Instância de produção (F3-04) nasce no fornecedor real, pela interface `Provider` (D-02), e só
+// dentro da franquia da conta: acima dela, `402 quota_exceeded` com o caminho do painel, onde um
+// humano confirma o extra com o valor na tela (D-76). A API nunca compra extra sozinha. Trocar de
+// número (D-34) é desconectar e conectar outro na mesma instância, sem custo e sem nova vaga.
+import { checkNewInstance, type Db, isUuid, type TenantTx } from '@zapet/db';
+import {
+  FakeProvider,
+  type InstanceState,
+  isE164,
+  type Provider,
+  ProviderError,
+} from '@zapet/provider';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { type ApiKeyAuth, assertSameProject } from '../keys/middleware.js';
@@ -21,6 +32,7 @@ export const MAX_TEST_INSTANCES_PER_PROJECT = 5;
 /** Mesmo limite do `CHECK` de `instances.name` na migration 0001. */
 export const MAX_INSTANCE_NAME_LENGTH = 100;
 export const DEFAULT_TEST_INSTANCE_NAME = 'Instância de teste';
+export const DEFAULT_LIVE_INSTANCE_NAME = 'Instância de produção';
 export const LIST_LIMIT_DEFAULT = 50;
 export const LIST_LIMIT_MAX = 100;
 
@@ -47,6 +59,30 @@ export type SandboxProviderFactory = (phone: string) => Provider;
 export const fakeSandbox: SandboxProviderFactory = (phone) =>
   new FakeProvider({ autoConnect: { phone } });
 
+/** Fornecedor real da requisição (F3-04). Montado pela rota a partir da configuração. */
+export interface LiveContext {
+  /** A flag da F3-04 está ligada para a conta (D-109). */
+  readonly enabled: boolean;
+  /** `null`: fornecedor não configurado no Worker. */
+  readonly provider: Provider | null;
+}
+
+export const LIVE_DISABLED: LiveContext = { enabled: false, provider: null };
+
+/** Resultado de `connect`: a instância atualizada e o que a pessoa usa para parear. */
+export interface ConnectView {
+  instance: Instance;
+  /** QR como data URI PNG, ou `null` se já conectada. */
+  qrCode: string | null;
+  /** Código de pareamento, quando pedido com `phone` e disponível (D-107). */
+  pairingCode: string | null;
+}
+
+export interface QrView {
+  instance: Instance;
+  qrCode: string | null;
+}
+
 export interface ListOptions {
   limit?: string | null;
   startingAfter?: string | null;
@@ -66,12 +102,13 @@ type InstanceRow = {
   mode: InstanceMode;
   status: InstanceStatus;
   provider_instance_name: string | null;
+  connected_phone: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
 
 const COLUMNS =
-  'id, project_id, name, mode, status, provider_instance_name, created_at, updated_at';
+  'id, project_id, name, mode, status, provider_instance_name, connected_phone, created_at, updated_at';
 
 /**
  * Número simulado de uma instância de teste, em E.164, derivado do id (sempre o mesmo para a
@@ -82,19 +119,18 @@ export function sandboxPhone(instanceId: string): string {
   return `+551190000${String(tail).padStart(4, '0')}`;
 }
 
-/** Cria uma instância no projeto da key. Só de teste por enquanto; produção exige plano. */
+/**
+ * Cria uma instância no projeto da key. De teste: no sandbox, até 5 por projeto. De produção: no
+ * fornecedor real, só dentro da franquia (F3-04).
+ */
 export async function createInstance(
   db: Db,
   auth: ApiKeyAuth,
   rawName: unknown,
   sandbox: SandboxProviderFactory = fakeSandbox,
+  live: LiveContext = LIVE_DISABLED,
 ): Promise<Instance> {
-  if (auth.mode !== 'test') {
-    throw new ApiError('payment_required', {
-      detail: 'Instância de produção exige um plano ativo.',
-      hint: 'Para testar de graça, use uma key zp_test_: a instância de teste conecta na hora.',
-    });
-  }
+  if (auth.mode !== 'test') return createLiveInstance(db, auth, rawName, live);
   const name = rawName === undefined ? DEFAULT_TEST_INSTANCE_NAME : requireName(rawName);
   return db.withTenant(auth.tenantId, async (tx) => {
     // Serializa criações no mesmo projeto: o teto de 5 não corre entre requisições paralelas.
@@ -131,6 +167,326 @@ export async function createInstance(
     if (!row) throw new Error('instances: INSERT sem retorno');
     return toInstance(row);
   });
+}
+
+/** Sem plano ativo: a mesma resposta de antes da F3-04 para quem ainda não tem a flag. */
+function noPlan(): ApiError {
+  return new ApiError('payment_required', {
+    detail: 'Instância de produção exige um plano ativo.',
+    hint: 'Para testar de graça, use uma key zp_test_: a instância de teste conecta na hora.',
+  });
+}
+
+type NewInstanceDecision = NonNullable<Awaited<ReturnType<typeof checkNewInstance>>>;
+
+/**
+ * Instância de produção: plano travado (`FOR UPDATE` na assinatura) até o fim da transação, para
+ * duas criações juntas não passarem da franquia; só então a vaga é aberta no fornecedor.
+ */
+async function createLiveInstance(
+  db: Db,
+  auth: ApiKeyAuth,
+  rawName: unknown,
+  live: LiveContext,
+): Promise<Instance> {
+  if (!live.enabled) throw noPlan();
+  if (auth.tenantStatus !== 'active') throw accountSuspended();
+  const name = rawName === undefined ? DEFAULT_LIVE_INSTANCE_NAME : requireName(rawName);
+  const provider = requireProvider(live);
+
+  return db.withTenant(auth.tenantId, async (tx) => {
+    // Regra "nenhuma instância sem projeto" (D-80): o projeto da key precisa existir na conta.
+    const projectId = await projectForNewInstance(
+      tx,
+      auth.tenantId,
+      toPublicId('proj', auth.projectId),
+    );
+    const decision = await checkNewInstance(tx, auth.tenantId);
+    if (!decision) throw noPlan();
+    if (decision.kind !== 'included') throw quotaExceeded(decision);
+
+    let ref: string;
+    try {
+      ref = (await provider.create()).ref;
+    } catch (error) {
+      throw fromProviderError(error);
+    }
+    try {
+      const [row] = await tx.query<InstanceRow>(
+        `INSERT INTO instances (tenant_id, project_id, mode, name, status, provider_instance_name)
+         VALUES ($1, $2, 'live', $3, 'created', $4)
+         RETURNING ${COLUMNS}`,
+        [auth.tenantId, projectId, name, ref],
+      );
+      if (!row) throw new Error('instances: INSERT sem retorno');
+      return toInstance(row);
+    } catch (error) {
+      // Sem a linha, a vaga no fornecedor ficaria órfã e cobrando (D-130): apaga na hora.
+      await provider.delete(ref).catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
+/** `402 quota_exceeded` (D-76): a API e o MCP nunca criam acima da franquia. */
+function quotaExceeded(decision: Exclude<NewInstanceDecision, { kind: 'included' }>): ApiError {
+  const detail = `A franquia da conta é de ${decision.allowance} ${
+    decision.allowance === 1 ? 'instância' : 'instâncias'
+  } de produção, e todas estão em uso.`;
+  switch (decision.kind) {
+    case 'extra_required':
+      return new ApiError('quota_exceeded', {
+        detail,
+        hint: `Confirme uma instância extra (${brl(decision.extraCents)}/mês, pró-rata) no painel, em Instâncias. Pela API, nenhuma instância é criada acima da franquia.`,
+      });
+    case 'extras_limit_reached':
+      return new ApiError('quota_exceeded', {
+        detail: `${detail} A conta chegou ao teto de ${decision.limit} extras sem análise.`,
+        hint: 'Fale com o suporte pelo painel para analisar mais extras, ou exclua uma instância sem uso.',
+      });
+    case 'contact_sales':
+      return new ApiError('quota_exceeded', {
+        detail,
+        hint: 'Fale com a equipe comercial pelo painel para ampliar o contrato, ou exclua uma instância sem uso.',
+      });
+  }
+}
+
+function brl(cents: number): string {
+  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
+}
+
+function accountSuspended(): ApiError {
+  return new ApiError('account_suspended', {
+    detail: 'A conta está suspensa: instâncias de produção não podem ser criadas nem conectadas.',
+    hint: 'Regularize a conta no painel. O sandbox (keys zp_test_) segue funcionando.',
+  });
+}
+
+function requireProvider(live: LiveContext): Provider {
+  if (live.provider) return live.provider;
+  throw new ApiError('provider_unavailable', {
+    detail: 'O WhatsApp de produção está indisponível no momento.',
+    hint: 'Tente de novo em alguns minutos. Se repetir, mande o request_id ao suporte.',
+    retryAfter: 60,
+  });
+}
+
+/**
+ * Inicia (ou retoma) a conexão e devolve o QR e, com `phone`, o código de pareamento (D-107).
+ * No sandbox, a instância reconecta na hora, sem QR (D-26).
+ */
+export async function connectInstance(
+  db: Db,
+  auth: ApiKeyAuth,
+  instanceId: string,
+  rawPhone: unknown,
+  live: LiveContext = LIVE_DISABLED,
+): Promise<ConnectView> {
+  return db.withTenant(auth.tenantId, async (tx) => {
+    const row = await findForKey(tx, auth, instanceId, true);
+    const phone = pairingPhone(rawPhone);
+    if (row.mode === 'test') {
+      const updated = await saveStatus(tx, auth, row, 'connected', null);
+      return { instance: updated, qrCode: null, pairingCode: null };
+    }
+    if (auth.tenantStatus !== 'active') throw accountSuspended();
+    const provider = requireProvider(live);
+    const ref = providerRef(row);
+    let state: InstanceState;
+    let qrCode: string | null;
+    let pairingCode: string | null;
+    let connectedPhone: string | null = null;
+    try {
+      const result = await provider.connect(ref, phone === undefined ? {} : { phone });
+      state = result.state;
+      qrCode = result.qr?.image ?? null;
+      pairingCode = result.pairingCode;
+      if (state === 'connected') connectedPhone = (await provider.status(ref)).phone;
+    } catch (error) {
+      throw fromProviderError(error);
+    }
+    const updated = await saveStatus(
+      tx,
+      auth,
+      row,
+      statusFromLive(state, row.status),
+      connectedPhone,
+    );
+    return { instance: updated, qrCode, pairingCode };
+  });
+}
+
+/** QR atual. `null` quando a instância já está conectada (ou sem conexão aberta). */
+export async function instanceQr(
+  db: Db,
+  auth: ApiKeyAuth,
+  instanceId: string,
+  live: LiveContext = LIVE_DISABLED,
+): Promise<QrView> {
+  return db.withTenant(auth.tenantId, async (tx) => {
+    const row = await findForKey(tx, auth, instanceId, true);
+    if (row.mode === 'test') return { instance: toInstance(row), qrCode: null };
+    const provider = requireProvider(live);
+    const ref = providerRef(row);
+    let qrCode: string | null;
+    let state: InstanceState;
+    let phone: string | null = null;
+    try {
+      qrCode = (await provider.qr(ref))?.image ?? null;
+      if (qrCode !== null) {
+        state = 'awaiting_scan';
+      } else {
+        // Sem QR: ou conectou, ou a conexão não está aberta. O status diz qual.
+        const status = await provider.status(ref);
+        state = status.state;
+        phone = status.phone;
+      }
+    } catch (error) {
+      throw fromProviderError(error);
+    }
+    const updated = await saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
+    return { instance: updated, qrCode };
+  });
+}
+
+/** Estado lido agora no fornecedor (produção) e gravado; no sandbox, o que está no banco. */
+export async function refreshInstanceStatus(
+  db: Db,
+  auth: ApiKeyAuth,
+  instanceId: string,
+  live: LiveContext = LIVE_DISABLED,
+): Promise<Instance> {
+  return db.withTenant(auth.tenantId, async (tx) => {
+    const row = await findForKey(tx, auth, instanceId, true);
+    if (row.mode === 'test') return toInstance(row);
+    const provider = requireProvider(live);
+    let state: InstanceState;
+    let phone: string | null;
+    try {
+      ({ state, phone } = await provider.status(providerRef(row)));
+    } catch (error) {
+      throw fromProviderError(error);
+    }
+    return saveStatus(tx, auth, row, statusFromLive(state, row.status), phone);
+  });
+}
+
+/**
+ * Encerra a sessão do WhatsApp e mantém a instância (a vaga segue da conta). Para trocar de
+ * número (D-34), desconecte e conecte o outro número na mesma instância, sem custo.
+ */
+export async function disconnectInstance(
+  db: Db,
+  auth: ApiKeyAuth,
+  instanceId: string,
+  live: LiveContext = LIVE_DISABLED,
+): Promise<Instance> {
+  return db.withTenant(auth.tenantId, async (tx) => {
+    const row = await findForKey(tx, auth, instanceId, true);
+    if (row.mode === 'test') return saveStatus(tx, auth, row, 'disconnected', null);
+    const provider = requireProvider(live);
+    try {
+      await provider.disconnect(providerRef(row));
+    } catch (error) {
+      throw fromProviderError(error);
+    }
+    return saveStatus(tx, auth, row, statusFromLive('disconnected', row.status), null);
+  });
+}
+
+/** Grava status e número. O número só fica guardado em produção e conectada. */
+async function saveStatus(
+  tx: TenantTx,
+  auth: ApiKeyAuth,
+  row: InstanceRow,
+  status: InstanceStatus,
+  phone: string | null,
+): Promise<Instance> {
+  const connectedPhone =
+    row.mode === 'live' && status === 'connected' && phone !== null && isE164(phone) ? phone : null;
+  if (status === row.status && connectedPhone === (row.connected_phone ?? null)) {
+    return toInstance(row);
+  }
+  const [updated] = await tx.query<InstanceRow>(
+    `UPDATE instances SET status = $3, connected_phone = $4, updated_at = now()
+      WHERE tenant_id = $1 AND id = $2
+      RETURNING ${COLUMNS}`,
+    [auth.tenantId, row.id, status, connectedPhone],
+  );
+  if (!updated) throw new Error('instances: UPDATE sem retorno');
+  return toInstance(updated);
+}
+
+/** `phone` opcional do corpo de `connect`, em E.164 (D-107). */
+function pairingPhone(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const phone = typeof raw === 'string' ? raw.trim() : '';
+  if (!isE164(phone)) {
+    throw new ApiError('invalid_phone', {
+      detail: '`phone` precisa estar no formato E.164.',
+      hint: 'Envie o número com + e DDI, ex.: "+5511999999999", ou omita para receber só o QR.',
+    });
+  }
+  return phone;
+}
+
+function providerRef(row: InstanceRow): string {
+  if (row.provider_instance_name === null) {
+    throw new Error('instances: instância de produção sem referência no fornecedor');
+  }
+  return row.provider_instance_name;
+}
+
+/** Estado do provider → status público. Desconectada que nunca conectou segue `created`. */
+function statusFromLive(state: InstanceState, current: InstanceStatus): InstanceStatus {
+  switch (state) {
+    case 'connected':
+      return 'connected';
+    case 'connecting':
+    case 'awaiting_scan':
+      return 'connecting';
+    case 'disconnected':
+      return current === 'created' ? 'created' : 'disconnected';
+  }
+}
+
+/**
+ * Falha do fornecedor real em problem+json, sem texto nem payload do fornecedor (D-02). `not_found`
+ * do fornecedor não é `404` aqui: a instância existe no Zapet, quem falhou foi o outro lado.
+ */
+function fromProviderError(error: unknown): unknown {
+  if (!(error instanceof ProviderError)) return error;
+  switch (error.code) {
+    case 'invalid_phone':
+      return new ApiError('invalid_phone', {
+        detail: 'O número do pareamento não foi aceito.',
+        hint: 'Envie o número com + e DDI, ex.: "+5511999999999".',
+      });
+    case 'validation_failed':
+      return new ApiError('validation_failed', {
+        detail: 'O fornecedor do WhatsApp recusou o pedido.',
+        hint: 'Confira os dados enviados. Se repetir, mande o request_id ao suporte.',
+      });
+    case 'instance_disconnected':
+      return new ApiError('instance_disconnected', {
+        detail: 'A instância não está conectada.',
+        hint: 'Conecte de novo com POST /v1/instances/{instance_id}/connect.',
+      });
+    case 'rate_limited':
+      return new ApiError('rate_limited', {
+        detail: 'Muitas chamadas ao WhatsApp em pouco tempo.',
+        hint: 'Espere o tempo do Retry-After e tente de novo.',
+        retryAfter: error.retryAfter ?? 30,
+      });
+    case 'not_found':
+    case 'provider_unavailable':
+      return new ApiError('provider_unavailable', {
+        detail: 'O WhatsApp de produção não respondeu.',
+        hint: 'Tente de novo em instantes. Se repetir, mande o request_id ao suporte.',
+        retryAfter: error.retryAfter ?? 30,
+      });
+  }
 }
 
 /** Instâncias do projeto e do modo da key, da mais nova para a mais antiga (D-50, D-93.14). */
@@ -218,10 +574,13 @@ export async function deleteInstance(db: Db, auth: ApiKeyAuth, instanceId: strin
   await db.withTenant(auth.tenantId, async (tx) => {
     const row = await findForKey(tx, auth, instanceId, true);
     if (row.provider_instance_name !== null) {
-      // Instância com número de verdade precisa sair do fornecedor e guardar a Inbox por 7 dias:
-      // isso chega com a produção. Até lá, nenhuma rota cria uma, e apagar só a linha deixaria
-      // a instância órfã no fornecedor.
-      throw new Error('instances: exclusão de instância com fornecedor não implementada');
+      // Instância com número de verdade precisa sair do fornecedor e guardar a Inbox por 7 dias
+      // (`instancias.html`): isso chega numa fatia própria. Apagar só a linha deixaria a vaga
+      // órfã no fornecedor, cobrando (D-130).
+      throw new ApiError('validation_failed', {
+        detail: 'A exclusão de instância de produção ainda não está disponível pela API.',
+        hint: 'Para liberar o número, desconecte com POST /v1/instances/{instance_id}/disconnect. A vaga continua sua.',
+      });
     }
     await tx.query('DELETE FROM instances WHERE tenant_id = $1 AND id = $2', [
       auth.tenantId,
@@ -377,8 +736,12 @@ function toInstance(row: InstanceRow): Instance {
     name: row.name,
     mode: row.mode,
     status: row.status,
-    // No sandbox o número é simulado e sai do id. Produção ganha o número real com a F3.
-    connectedPhone: connected && row.mode === 'test' ? sandboxPhone(id) : null,
+    // No sandbox o número é simulado e sai do id; em produção, o que o fornecedor informou.
+    connectedPhone: connected
+      ? row.mode === 'test'
+        ? sandboxPhone(id)
+        : row.connected_phone
+      : null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
