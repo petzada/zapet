@@ -1,9 +1,12 @@
 // Sandbox falso do Início, em memória: para os testes e para olhar a tela no `pnpm dev` sem
-// API. Faz o papel das rotas de painel que ainda não existem (checklist, instâncias de teste,
-// webhook e eventos ao vivo). Os nomes são os dos quadros de design (inventados).
+// API. Faz o papel das rotas de painel (checklist, instâncias de teste, webhook e eventos ao
+// vivo). Os nomes são os dos quadros de design (inventados).
 import type { InicioApi, InicioSnapshot, StepDone, StepId, StepVia, TestInstance } from '../api';
 
 export const FAKE_INSTANCE_LIMIT = 5;
+
+/** Segredo de exemplo do modo fake (`pnpm dev`): só para ver o bloco "mostrado uma vez". */
+export const FAKE_WEBHOOK_SECRET = 'whsec_exemplo_do_modo_fake_sem_valor';
 
 /** Quadro 02: logo depois das duas perguntas, nada feito. */
 export function fakeFirstTime(now: Date = new Date()): InicioSnapshot {
@@ -47,9 +50,14 @@ export interface FakeInicioOptions {
   readonly now?: () => Date;
   /** Quantas cargas falham antes de dar certo; `true` falha sempre. */
   readonly failLoad?: number | boolean;
-  readonly failCreate?: boolean;
-  readonly failSaveWebhook?: boolean;
-  readonly failSimulate?: boolean;
+  /** `true` falha sem resposta da API; um `Error` é lançado como veio (ex.: `InicioRequestError`). */
+  readonly failCreate?: boolean | Error;
+  readonly failSaveWebhook?: boolean | Error;
+  readonly failSimulate?: boolean | Error;
+  /** O erro das cargas que falham. Padrão: falha sem resposta da API. */
+  readonly loadError?: Error;
+  /** Segredo que o 1º `saveWebhook` devolve (só nessa resposta, como a API). */
+  readonly webhookSecret?: string;
   /** O app da pessoa não responde 200: o evento simulado sai, mas o passo não avança. */
   readonly webhookRejects?: boolean;
   /** A carga só termina quando `release()` for chamado (para ver o quadro 04). */
@@ -93,6 +101,9 @@ export function createFakeInicio(options: FakeInicioOptions = {}): FakeInicio {
   const emit = (): void => {
     for (const listener of listeners) listener(state);
   };
+  const fail = (option: boolean | Error | undefined, message: string): void => {
+    if (option) throw option instanceof Error ? option : new Error(message);
+  };
   const finish = (id: StepId, done: Omit<StepDone, 'at'> = {}): void => {
     if (state.steps[id]) return;
     state = { ...state, steps: { ...state.steps, [id]: { at: now().toISOString(), ...done } } };
@@ -123,13 +134,13 @@ export function createFakeInicio(options: FakeInicioOptions = {}): FakeInicio {
       if (holding) await new Promise<void>((resolve) => held.push(resolve));
       if (failures > 0) {
         failures -= 1;
-        throw new Error('falha simulada ao carregar o Início');
+        throw options.loadError ?? new Error('falha simulada ao carregar o Início');
       }
       return state;
     },
     async createInstance(_projectId, name) {
       calls.createInstance += 1;
-      if (options.failCreate) throw new Error('falha simulada ao criar a instância');
+      fail(options.failCreate, 'falha simulada ao criar a instância');
       const number = String(state.instances.length + 1).padStart(4, '0');
       const instance: TestInstance = {
         id: `inst_fake${number}`,
@@ -149,13 +160,16 @@ export function createFakeInicio(options: FakeInicioOptions = {}): FakeInicio {
     },
     async saveWebhook(_projectId, url) {
       calls.saveWebhook += 1;
-      if (options.failSaveWebhook) throw new Error('falha simulada ao salvar o webhook');
+      fail(options.failSaveWebhook, 'falha simulada ao salvar o webhook');
+      const created = state.webhookUrl === null;
       state = { ...state, webhookUrl: url };
-      return state;
+      return created && options.webhookSecret
+        ? { ...state, webhookSecret: options.webhookSecret }
+        : state;
     },
     async simulateInbound() {
       calls.simulate += 1;
-      if (options.failSimulate) throw new Error('falha simulada ao simular a mensagem');
+      fail(options.failSimulate, 'falha simulada ao simular a mensagem');
       if (state.webhookUrl && !options.webhookRejects) finish('first_webhook', { via: 'panel' });
       return state;
     },

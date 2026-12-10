@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@zapet/contracts": "workspace:*",
     "@zapet/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

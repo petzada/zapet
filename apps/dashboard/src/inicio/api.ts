@@ -1,6 +1,6 @@
 // O que o Início precisa do servidor: o andamento do checklist, as instâncias de teste e os
-// eventos do sandbox que fazem os passos avançarem. É só o contrato da tela: a implementação
-// que fala com a API entra quando as rotas de painel existirem (ver `testing/fakes.ts`).
+// eventos do sandbox que fazem os passos avançarem. É só o contrato da tela: quem fala com a
+// API é `http.ts`; o sandbox em memória dos testes é `testing/fakes.ts`.
 
 /** Os cinco passos, na ordem sugerida (D-32, D-81). */
 export const STEP_IDS = [
@@ -44,6 +44,11 @@ export interface InicioSnapshot {
   readonly webhookUrl: string | null;
   /** Se a 1ª mensagem chegou num WhatsApp de verdade (D-82) ou ficou só no sandbox. */
   readonly firstMessageDelivery?: 'real' | 'simulated';
+  /**
+   * Segredo do webhook (`whsec_...`): só no retrato que volta do `saveWebhook` que criou o
+   * endpoint. É a única vez que ele chega à tela.
+   */
+  readonly webhookSecret?: string;
 }
 
 export interface InicioApi {

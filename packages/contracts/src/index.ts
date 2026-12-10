@@ -1,6 +1,7 @@
 // @zapet/contracts: tipos e constantes do contrato público. A fonte de verdade é
 // openapi.yaml (exportado como `@zapet/contracts/openapi.yaml`); os tipos de
 // src/generated saem dela por `pnpm generate`.
+export * from './dashboard.js';
 export * from './errors.js';
 export * from './generated/schemas.js';
 export * from './ingress.js';

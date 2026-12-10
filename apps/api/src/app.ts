@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { unconfiguredMailer } from './auth/mailer.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
+import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { instancesRoutes } from './instances/routes.js';
@@ -43,6 +44,8 @@ export interface AppDeps {
   readonly logger: Logger;
   /** Login do painel (F2-01). Sem provedor de e-mail, o link mágico recusa o envio. */
   readonly auth?: AuthDeps;
+  /** Início do painel (F2-15). Nos testes, sandbox e fila falsos. */
+  readonly inicio?: InicioRoutesOptions;
   /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
   readonly waitlist?: WaitlistRoutesOptions;
   /** Webhooks (F2-11): nos testes, o `fetch` do receptor falso do teste e do reenvio. */
@@ -108,6 +111,8 @@ export function createApp(
   app.route('/dashboard/webhooks', webhooksRoutes({ ...deps.webhooks, logger: deps.logger }));
   // Inspetor ao vivo (F2-12): WebSocket com os eventos do projeto em tempo real.
   app.route('/dashboard/live', liveRoutes());
+  // Início do painel (F2-15): checklist, instância e webhook de teste, simular mensagem recebida.
+  app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
 
   // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
   app.route(
