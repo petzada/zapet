@@ -34,6 +34,7 @@ export default Sentry.withSentry<Env, unknown>((env) => sentryOptions(env), {
       batch.retryAll({ delaySeconds: 60 });
     }
   },
-  // Cron Triggers (F3-10): health check das instâncias e aviso de número desconectado.
+  // Cron Triggers, despachados pela expressão: health check das instâncias (F3-10) e manutenção
+  // diária do log de entregas dos webhooks (F2-11).
   scheduled: async (controller, env) => runScheduled(controller.cron, env),
 } satisfies ExportedHandler<Env, unknown>);

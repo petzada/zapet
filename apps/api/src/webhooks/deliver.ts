@@ -8,6 +8,10 @@
 //    não teve nenhum sucesso desde que esta entrega nasceu (~21 h de falhas contínuas), ele é
 //    pausado com aviso.
 //
+// Entregas de uma tentativa só (`kind` test e redelivery, F2-11): saem mesmo com o endpoint
+// pausado (é a pessoa testando a URL), não entram no backoff e não pausam o endpoint. Entrega do
+// backlog reenviada (`redelivered`) sai com `redelivered: true` no envelope (D-93.9).
+//
 // Log só com metadados (D-40, D-73): nunca a URL do cliente, o corpo do evento, o segredo ou o
 // corpo da resposta. O começo da resposta do cliente fica só no banco, para o log de entregas.
 import { WEBHOOK_SIGNATURE_HEADER, WEBHOOK_TIMEOUT_MS } from '@zapet/contracts';
@@ -15,7 +19,12 @@ import type { Db } from '@zapet/db';
 import type { Logger } from '../log.js';
 import { recordFunnelOnce } from '../metrics/track.js';
 import { decryptSecret, signWebhook } from './crypto.js';
-import { type DeliverMessage, retryDelaySeconds, type WebhookQueue } from './queue.js';
+import {
+  type DeliverMessage,
+  MAX_ATTEMPTS,
+  retryDelaySeconds,
+  type WebhookQueue,
+} from './queue.js';
 import { checkWebhookUrl } from './url.js';
 
 export const WEBHOOK_USER_AGENT = 'Zapet-Webhooks/1.0 (+https://docs.zapet.com.br/webhooks)';
@@ -25,6 +34,12 @@ export const MAX_RESPONSE_EXCERPT = 1_024;
 export const STALE_CLAIM_SECONDS = 60;
 
 export type DeliveryError = 'timeout' | 'network' | 'http_status' | 'redirect' | 'blocked_url';
+export type DeliveryKind = 'event' | 'test' | 'redelivery';
+
+/** Tentativas de uma entrega: as do backoff para eventos, uma só para teste e reenvio manual. */
+export function maxAttemptsFor(kind: DeliveryKind): number {
+  return kind === 'event' ? MAX_ATTEMPTS : 1;
+}
 
 export interface DeliverDeps {
   readonly db: Db;
@@ -57,6 +72,8 @@ type ClaimRow = {
   attempts: number;
   claimed_at: Date | string | null;
   payload: unknown;
+  kind: DeliveryKind;
+  redelivered: boolean;
   created_at: Date | string;
   stale: boolean;
   url: string;
@@ -68,6 +85,7 @@ type ClaimRow = {
 interface Claimed {
   readonly endpointId: string;
   readonly projectId: string;
+  readonly kind: DeliveryKind;
   readonly attempts: number;
   readonly body: string;
   readonly url: string;
@@ -105,7 +123,8 @@ async function claimDelivery(
 ): Promise<Claimed | 'held' | 'skipped' | 'busy' | 'missing'> {
   return deps.db.withTenant(message.tenant_id, async (tx) => {
     const [row] = await tx.query<ClaimRow>(
-      `SELECT d.id, d.endpoint_id, d.status, d.attempts, d.claimed_at, d.payload, d.created_at,
+      `SELECT d.id, d.endpoint_id, d.status, d.attempts, d.claimed_at, d.payload, d.kind,
+              d.redelivered, d.created_at,
               (d.claimed_at IS NOT NULL
                  AND d.claimed_at < now() - make_interval(secs => $4)) AS stale,
               e.url, e.secret_ciphertext, e.status AS endpoint_status, e.project_id
@@ -127,7 +146,7 @@ async function claimDelivery(
     }
     if (!fresh && !resumed) return 'skipped';
 
-    if (row.endpoint_status === 'paused') {
+    if (row.endpoint_status === 'paused' && row.kind === 'event') {
       await tx.query(
         `UPDATE webhook_deliveries
             SET status = 'paused', claimed_at = NULL, next_attempt_at = NULL, updated_at = now()
@@ -144,11 +163,13 @@ async function claimDelivery(
         WHERE tenant_id = $1 AND id = $2 AND event_created_at = $3`,
       [message.tenant_id, message.delivery_id, message.event_created_at, expected + 1],
     );
+    const stored = typeof row.payload === 'string' ? row.payload : JSON.stringify(row.payload);
     return {
       endpointId: String(row.endpoint_id),
       projectId: String(row.project_id),
+      kind: row.kind,
       attempts: expected + 1,
-      body: typeof row.payload === 'string' ? row.payload : JSON.stringify(row.payload),
+      body: row.redelivered ? markRedelivered(stored) : stored,
       url: row.url,
       secretCiphertext: row.secret_ciphertext,
     };
@@ -216,7 +237,7 @@ async function recordResult(
   claim: Claimed,
   result: AttemptResult,
 ): Promise<DeliverOutcome> {
-  const delay = result.ok ? null : retryDelaySeconds(claim.attempts);
+  const delay = result.ok || claim.kind !== 'event' ? null : retryDelaySeconds(claim.attempts);
   const status = result.ok ? 'succeeded' : delay === null ? 'failed' : 'pending';
   const outcome = await deps.db.withTenant(message.tenant_id, async (tx) => {
     const [row] = await tx.query<{ created_at: Date | string }>(
@@ -226,7 +247,10 @@ async function recordResult(
               next_attempt_at = CASE WHEN $5::int IS NULL THEN NULL
                                      ELSE now() + make_interval(secs => $5::int) END,
               last_status_code = $6, last_latency_ms = $7, last_error = $8,
-              last_response_body = $9, last_attempt_at = now(), updated_at = now()
+              last_response_body = $9, last_attempt_at = now(), updated_at = now(),
+              attempt_log = attempt_log || jsonb_build_array(jsonb_build_object(
+                'attempt', attempts, 'at', now(), 'status_code', $6::int,
+                'latency_ms', $7::int, 'error', $8::text))
         WHERE tenant_id = $1 AND id = $2 AND event_created_at = $3 AND status = 'sending'
         RETURNING created_at`,
       [
@@ -264,6 +288,9 @@ async function recordResult(
       return 'retry_scheduled' as const;
     }
 
+    // Teste e reenvio manual: uma tentativa só, sem pausar o endpoint.
+    if (claim.kind !== 'event') return 'failed' as const;
+
     // 8ª falha. Pausa se nenhuma entrega deu certo desde que esta nasceu (falhas contínuas).
     const [paused] = await tx.query<{ id: string }>(
       `UPDATE webhook_endpoints
@@ -294,7 +321,7 @@ async function recordResult(
       status: result.statusCode ?? 0,
     });
     await deps.onEndpointPaused?.({ tenantId: message.tenant_id, endpointId: claim.endpointId });
-  } else if (outcome === 'failed') {
+  } else if (outcome === 'failed' && claim.kind === 'event') {
     deps.logger({
       level: 'warn',
       event: 'webhook_delivery_failed',
@@ -305,6 +332,16 @@ async function recordResult(
     });
   }
   return outcome;
+}
+
+/**
+ * Corpo do envelope com `redelivered: true`, na mesma ordem de campos. O corpo guardado não muda:
+ * todas as tentativas do reenvio mandam o mesmo texto.
+ */
+export function markRedelivered(body: string): string {
+  const event = JSON.parse(body) as Record<string, unknown>;
+  event.redelivered = true;
+  return JSON.stringify(event);
 }
 
 /** Até `MAX_RESPONSE_EXCERPT` caracteres do corpo, sem ler uma resposta gigante inteira. */

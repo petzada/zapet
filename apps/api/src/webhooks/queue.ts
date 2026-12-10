@@ -147,7 +147,7 @@ export async function dispatchEventsInTx(
         `INSERT INTO webhook_deliveries
            (tenant_id, endpoint_id, event_id, event_type, event_created_at, payload, status)
          VALUES ($1, $2, $3, $4, $5, $6::json, $7)
-         ON CONFLICT (endpoint_id, event_id, event_created_at) DO NOTHING
+         ON CONFLICT (endpoint_id, event_id, event_created_at) WHERE kind = 'event' DO NOTHING
          RETURNING id, event_created_at, status`,
         [
           tenantId,

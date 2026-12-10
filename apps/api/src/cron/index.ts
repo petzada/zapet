@@ -1,5 +1,5 @@
-// Cron Triggers do Worker da API (SPEC: health check das instâncias no fornecedor; depois, a régua
-// de cobrança da F4-06). O `scheduled` do `src/index.ts` chama `runScheduled`, que escolhe o job
+// Cron Triggers do Worker da API (SPEC: health check das instâncias no fornecedor, manutenção do
+// log de entregas dos webhooks; depois, a régua de cobrança da F4-06). O `scheduled` do `src/index.ts` chama `runScheduled`, que escolhe o job
 // pela expressão do trigger. Cada expressão aqui precisa estar em `triggers.crons` do wrangler.jsonc.
 import { connectionStringFromEnv, createDb, type Db } from '@zapet/db';
 import { type EmailEnv, type Mailer, mailerFromEnv } from '@zapet/emails';
@@ -7,6 +7,8 @@ import { parseTenantIds } from '@zapet/flags';
 import { type Provider, WhatsMiauProvider } from '@zapet/provider';
 import type { Env } from '../env.js';
 import { liveInstancesEnabled } from '../instances/live.js';
+import { consoleLogger } from '../log.js';
+import { runWebhookMaintenance, WEBHOOK_MAINTENANCE_CRON } from '../webhooks/maintenance.js';
 import { type CronLogger, consoleCronLogger, runInstanceHealth } from './health.js';
 
 /**
@@ -35,11 +37,50 @@ export async function runScheduled(
   overrides: CronOverrides = {},
 ): Promise<void> {
   const log = overrides.log ?? consoleCronLogger;
-  if (cron !== INSTANCE_HEALTH_CRON) {
-    log({ level: 'warn', event: 'cron.unknown_trigger' });
-    return;
+  switch (cron) {
+    case INSTANCE_HEALTH_CRON:
+      await instanceHealthJob(env, overrides, log);
+      return;
+    case WEBHOOK_MAINTENANCE_CRON:
+      await webhookMaintenanceJob(env, overrides, log);
+      return;
+    default:
+      log({ level: 'warn', event: 'cron.unknown_trigger' });
   }
-  await instanceHealthJob(env, overrides, log);
+}
+
+/**
+ * Manutenção do log de entregas dos webhooks (F2-11), uma vez por dia: partições mensais,
+ * retenção de 30 dias e expiração do backlog de 72 h. Para todos os tenants (função do banco).
+ */
+async function webhookMaintenanceJob(
+  env: CronEnv,
+  overrides: CronOverrides,
+  log: CronLogger,
+): Promise<void> {
+  const shared = overrides.db;
+  if (!shared) {
+    try {
+      connectionStringFromEnv(env);
+    } catch {
+      log({ level: 'warn', event: 'cron.webhook_maintenance.db_unconfigured' });
+      return;
+    }
+  }
+  const result = await runWebhookMaintenance(
+    env,
+    consoleLogger,
+    shared ? () => shared : undefined,
+    !shared,
+  );
+  log({
+    level: 'info',
+    event: 'cron.webhook_maintenance.done',
+    created_partitions: result.createdPartitions,
+    dropped_partitions: result.droppedPartitions,
+    purged_rows: result.purgedRows,
+    expired_rows: result.expiredRows,
+  });
 }
 
 async function instanceHealthJob(

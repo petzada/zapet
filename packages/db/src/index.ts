@@ -28,6 +28,7 @@ export type {
   TxTiming,
   WaitlistJoinInput,
   WaitlistJoinResult,
+  WebhookMaintenanceResult,
 } from './client.js';
 export {
   connectionStringFromEnv,

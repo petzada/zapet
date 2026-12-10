@@ -26,7 +26,7 @@ import {
   type WaitlistRoutesOptions,
   waitlistRoutes,
 } from './waitlist/routes.js';
-import { webhooksRoutes } from './webhooks/routes.js';
+import { type WebhooksRoutesOptions, webhooksRoutes } from './webhooks/routes.js';
 
 export interface AppVariables {
   requestId: string;
@@ -45,6 +45,8 @@ export interface AppDeps {
   readonly auth?: AuthDeps;
   /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
   readonly waitlist?: WaitlistRoutesOptions;
+  /** Webhooks (F2-11): nos testes, o `fetch` do receptor falso do teste e do reenvio. */
+  readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -102,7 +104,8 @@ export function createApp(
   // API keys do painel (F2-03): criar, listar com prefixo e revogar, pela sessão do painel.
   app.route('/dashboard/keys', keysRoutes());
   // Webhooks de saída do painel (F2-10): um endpoint por projeto e modo, segredo mostrado uma vez.
-  app.route('/dashboard/webhooks', webhooksRoutes());
+  // Log de entregas, reenvio, evento de teste e backlog de pausados (F2-11).
+  app.route('/dashboard/webhooks', webhooksRoutes({ ...deps.webhooks, logger: deps.logger }));
   // Inspetor ao vivo (F2-12): WebSocket com os eventos do projeto em tempo real.
   app.route('/dashboard/live', liveRoutes());
 
