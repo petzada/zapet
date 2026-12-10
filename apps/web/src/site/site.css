@@ -6,6 +6,28 @@
    Só tokens. As regras `.sph` do kit viram @media no build (tools/responsive-shell.ts),
    com o mesmo corte usado aqui: celular até 1023px, desktop a partir de 1024px. */
 
+/* Fonte reserva com as medidas da Figtree, para o texto não pular quando a fonte da web
+   chega (era a única causa de CLS no Lighthouse do celular). Os números saem da largura e
+   da altura medidas da Figtree contra a Arial; não são valores de design. */
+@font-face {
+  font-family: "Figtree Fallback";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 100 500;
+  size-adjust: 99%;
+  ascent-override: 96%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Figtree Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 900;
+  size-adjust: 96%;
+  ascent-override: 99%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
@@ -20,7 +42,8 @@ body {
   margin: 0;
   background: var(--site-bg);
   color: var(--color-text);
-  font-family: var(--font-sans);
+  /* A Figtree de --font-sans, com a reserva medida logo atrás; o resto da pilha é o do token. */
+  font-family: "Figtree", "Figtree Fallback", var(--font-sans);
   font-size: var(--text-body);
   line-height: var(--leading-body);
 }
