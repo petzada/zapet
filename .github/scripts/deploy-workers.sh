@@ -32,11 +32,13 @@ for app in apps/*/; do
 
   echo "::group::Deploy de $app"
   if [ -x "$app/node_modules/.bin/wrangler" ]; then
-    cmd=(pnpm --dir "$app" exec wrangler deploy)
+    cmd=(pnpm exec wrangler deploy)
   else
-    cmd=(pnpm --dir "$app" dlx "wrangler@${WRANGLER_VERSION}" deploy)
+    # `pnpm dlx` roda o wrangler no diretório de onde foi chamado, não no de `--dir`; sem o
+    # `cd`, ele detectaria a raiz do workspace em vez do app. Por isso o subshell no app.
+    cmd=(pnpm dlx "wrangler@${WRANGLER_VERSION}" deploy)
   fi
-  if "${cmd[@]}"; then
+  if (cd "$app" && "${cmd[@]}"); then
     deployed+=("$app")
   else
     failed+=("$app")
