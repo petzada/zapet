@@ -224,7 +224,11 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
     expect(await buyExtra(t)).toBe(6);
   });
 
-  it('pedidos em paralelo não passam do teto', async () => {
+  // O PGlite tem uma sessão só (e o pool aqui é `max: 1`): os pedidos chegam juntos mas o banco os
+  // atende em fila. Isto prova a contagem do teto com pendentes; a trava `FOR UPDATE` contra duas
+  // conexões de verdade foi provada contra um Postgres 16 real na revisão do PR (sem ela, 20
+  // pedidos simultâneos abriram 10 pendentes com teto 5; com ela, 5).
+  it('pedidos em sequência rápida não passam do teto', async () => {
     const t = await tenant();
     await createSubscription(db, t.tenantId, { plan: 'solo' });
     await addInstance(t);

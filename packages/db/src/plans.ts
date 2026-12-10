@@ -2,6 +2,8 @@
 // `@zapet/billing` (funções puras sobre `@zapet/pricing`); aqui fica a leitura com a linha da
 // assinatura travada, para duas criações ou duas compras ao mesmo tempo não passarem do teto.
 // Tudo dentro de `withTenant`, com a RLS valendo (D-56, D-121).
+// Direção da dependência: `@zapet/db` usa só as funções puras de `@zapet/billing`; o billing nunca
+// importa o db (seria ciclo). Quem junta gateway e banco é `apps/api/billing`.
 import {
   type AgencyContract,
   decideNewInstance,
