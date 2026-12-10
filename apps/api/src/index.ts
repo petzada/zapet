@@ -5,6 +5,9 @@ import { createApp } from './app.js';
 import type { Env } from './env.js';
 import { sentryOptions } from './sentry.js';
 
+// Durable Objects do wrangler.jsonc: a classe precisa sair do módulo principal.
+export { SandboxInstance } from './sandbox/durable-object.js';
+
 const app = createApp();
 
 export default Sentry.withSentry<Env>((env) => sentryOptions(env), {

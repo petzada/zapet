@@ -6,6 +6,9 @@ import { consoleLogger } from '../../log.js';
 import { createMemoryMailer } from '../mailer.js';
 import { fakeSiteverify } from './siteverify.js';
 
+// Mesmo wrangler.jsonc do Worker publicado: o DO declarado lá precisa sair daqui também.
+export { SandboxInstance } from '../../sandbox/durable-object.js';
+
 const mailer = createMemoryMailer();
 const app = createApp({
   reporter: { bindRequest: () => {}, capture: () => {} },
