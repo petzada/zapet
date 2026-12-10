@@ -10,6 +10,7 @@ import { type AuthDeps, authRoutes } from './auth/routes.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { inboxRoutes } from './inbox/routes.js';
 import { instancesRoutes } from './instances/routes.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
@@ -157,6 +158,9 @@ export function createApp(
         }),
     }),
   );
+
+  // Inbox (F3-06): conversas, contatos e mensagens guardadas, depois do envio (a mesma key).
+  app.route('/v1/instances', inboxRoutes());
 
   app.route(
     WAITLIST_PATH,

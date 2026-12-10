@@ -72,6 +72,18 @@ export interface WebhookMaintenanceResult {
   expiredRows: number;
 }
 
+/** Resultado da manutenção diária da Inbox (F3-06, D-20). */
+export interface InboxMaintenanceResult {
+  /** Partições mensais criadas (mês corrente e os 2 seguintes). */
+  createdPartitions: number;
+  /** Partições mensais derrubadas por terem saído inteiras da janela de 90 dias. */
+  droppedPartitions: number;
+  /** Mensagens apagadas fora das partições derrubadas (passaram dos 90 dias). */
+  purgedMessages: number;
+  /** Linhas do dedupe por `key.id` (`provider_messages`) que passaram dos 90 dias. */
+  purgedProviderMessages: number;
+}
+
 export interface Db {
   /**
    * Abre uma transação curta, faz `SET LOCAL app.tenant_id` e roda `fn` nela (D-56, D-121).
@@ -98,6 +110,12 @@ export interface Db {
    * tenants, pela função `SECURITY DEFINER` do banco; rodar uma vez por dia (Cron).
    */
   maintainWebhookDeliveries(): Promise<WebhookMaintenanceResult>;
+  /**
+   * Manutenção da Inbox (F3-06, D-20): cria as partições mensais de `inbox_messages`, derruba as
+   * que saíram inteiras dos 90 dias e apaga o resto que passou deles. Para todos os tenants,
+   * pela função `SECURITY DEFINER` do banco; rodar uma vez por dia (Cron).
+   */
+  maintainInbox(): Promise<InboxMaintenanceResult>;
   /** `SELECT 1` fora de transação: linha de base para medir o custo da transação de tenant. */
   ping(): Promise<void>;
   /** Confere se a role conectada é segura para a RLS valer (D-121). */
@@ -290,6 +308,19 @@ export function createDb(options: DbOptions): Db {
         droppedPartitions: Number(row?.dropped_partitions ?? 0),
         purgedRows: Number(row?.purged_rows ?? 0),
         expiredRows: Number(row?.expired_rows ?? 0),
+      };
+    },
+
+    async maintainInbox(): Promise<InboxMaintenanceResult> {
+      const [row] = await sql.unsafe(
+        `SELECT created_partitions, dropped_partitions, purged_messages, purged_provider_messages
+           FROM app.maintain_inbox()`,
+      );
+      return {
+        createdPartitions: Number(row?.created_partitions ?? 0),
+        droppedPartitions: Number(row?.dropped_partitions ?? 0),
+        purgedMessages: Number(row?.purged_messages ?? 0),
+        purgedProviderMessages: Number(row?.purged_provider_messages ?? 0),
       };
     },
 

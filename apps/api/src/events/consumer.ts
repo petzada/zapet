@@ -3,7 +3,7 @@
 //
 // 1. Corpo: na própria mensagem ou, se grande, no R2 (`payload_key`).
 // 2. Tenant: pela referência opaca da instância (`instance_ref`), antes de abrir a transação.
-// 3. Tradução e estado (dedupe, chats, conexão) numa transação do tenant, com a entrega ao
+// 3. Tradução e estado (dedupe, chats, conexão, Inbox) numa transação do tenant, com a entrega ao
 //    destino (`EventSink`) dentro dela: falhou, desfaz tudo e a fila tenta de novo, gerando os
 //    mesmos `evt_...` (at-least-once, dedupe pelo `id`, D-93.6).
 // 4. Depois do commit, os eventos vão também para o inspetor ao vivo do painel (F2-12), por
@@ -16,6 +16,7 @@ import type { IngressEvent } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
 import type { Env } from '../env.js';
+import { recordInbox } from '../inbox/record.js';
 import type { LiveNamespace } from '../live/protocol.js';
 import { publishLiveEvents } from '../live/publish.js';
 import { webhookQueueFromEnv } from '../webhooks/queue.js';
@@ -105,6 +106,8 @@ export async function processIngressEvent(
       receivedAt: message.received_at,
       events: inbound,
     });
+    // Inbox (F3-06): mensagens e última mensagem da conversa, na mesma transação.
+    await recordInbox(tx, ctx.tenantId, translated.events);
     await deps.sink.deliver(tx, ctx.tenantId, translated.events);
     return translated;
   });

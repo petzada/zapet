@@ -1,11 +1,12 @@
 // Cron Triggers do Worker da API (SPEC: health check das instâncias no fornecedor, manutenção do
-// log de entregas dos webhooks; depois, a régua de cobrança da F4-06). O `scheduled` do `src/index.ts` chama `runScheduled`, que escolhe o job
+// log de entregas dos webhooks e da Inbox; depois, a régua de cobrança da F4-06). O `scheduled` do `src/index.ts` chama `runScheduled`, que escolhe o job
 // pela expressão do trigger. Cada expressão aqui precisa estar em `triggers.crons` do wrangler.jsonc.
 import { connectionStringFromEnv, createDb, type Db } from '@zapet/db';
 import { type EmailEnv, type Mailer, mailerFromEnv } from '@zapet/emails';
 import { parseTenantIds } from '@zapet/flags';
 import { type Provider, WhatsMiauProvider } from '@zapet/provider';
 import type { Env } from '../env.js';
+import { runInboxMaintenance } from '../inbox/maintenance.js';
 import { liveInstancesEnabled } from '../instances/live.js';
 import { consoleLogger } from '../log.js';
 import { runWebhookMaintenance, WEBHOOK_MAINTENANCE_CRON } from '../webhooks/maintenance.js';
@@ -42,7 +43,12 @@ export async function runScheduled(
       await instanceHealthJob(env, overrides, log);
       return;
     case WEBHOOK_MAINTENANCE_CRON:
-      await webhookMaintenanceJob(env, overrides, log);
+      // Manutenção diária: log de entregas (F2-11) e Inbox (F3-06), independentes. A falha de
+      // uma não impede a outra; a primeira falha volta ao Cron depois das duas.
+      await runAll([
+        () => webhookMaintenanceJob(env, overrides, log),
+        () => inboxMaintenanceJob(env, overrides, log),
+      ]);
       return;
     default:
       log({ level: 'warn', event: 'cron.unknown_trigger' });
@@ -81,6 +87,53 @@ async function webhookMaintenanceJob(
     purged_rows: result.purgedRows,
     expired_rows: result.expiredRows,
   });
+}
+
+/**
+ * Manutenção da Inbox (F3-06, D-20), uma vez por dia: partições mensais e retenção de 90 dias
+ * por DROP da partição inteira. Para todos os tenants (função do banco).
+ */
+async function inboxMaintenanceJob(
+  env: CronEnv,
+  overrides: CronOverrides,
+  log: CronLogger,
+): Promise<void> {
+  const shared = overrides.db;
+  if (!shared) {
+    try {
+      connectionStringFromEnv(env);
+    } catch {
+      log({ level: 'warn', event: 'cron.inbox_maintenance.db_unconfigured' });
+      return;
+    }
+  }
+  const result = await runInboxMaintenance(
+    env,
+    consoleLogger,
+    shared ? () => shared : undefined,
+    !shared,
+  );
+  log({
+    level: 'info',
+    event: 'cron.inbox_maintenance.done',
+    created_partitions: result.createdPartitions,
+    dropped_partitions: result.droppedPartitions,
+    purged_messages: result.purgedMessages,
+    purged_provider_messages: result.purgedProviderMessages,
+  });
+}
+
+/** Roda todos os jobs, mesmo se um falhar; relança a primeira falha no fim. */
+async function runAll(jobs: readonly (() => Promise<void>)[]): Promise<void> {
+  let failure: { error: unknown } | null = null;
+  for (const job of jobs) {
+    try {
+      await job();
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  if (failure) throw failure.error;
 }
 
 async function instanceHealthJob(

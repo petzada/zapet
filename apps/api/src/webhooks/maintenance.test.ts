@@ -10,6 +10,13 @@ function fakeDb(run: () => Promise<unknown>) {
   const state = { ended: false };
   const db = {
     maintainWebhookDeliveries: run,
+    // A Inbox (F3-06) roda no mesmo Cron diário; aqui ela não tem o que fazer.
+    maintainInbox: async () => ({
+      createdPartitions: 0,
+      droppedPartitions: 0,
+      purgedMessages: 0,
+      purgedProviderMessages: 0,
+    }),
     end: async () => {
       state.ended = true;
     },
@@ -69,6 +76,7 @@ describe('runWebhookMaintenance (F2-11)', () => {
         dropped_partitions: 1,
         expired_rows: 4,
       }),
+      expect.objectContaining({ event: 'cron.inbox_maintenance.done' }),
     ]);
   });
 
@@ -77,6 +85,7 @@ describe('runWebhookMaintenance (F2-11)', () => {
     await runScheduled(WEBHOOK_MAINTENANCE_CRON, {}, { log: (e) => logs.push(e) });
     expect(logs).toEqual([
       expect.objectContaining({ event: 'cron.webhook_maintenance.db_unconfigured' }),
+      expect.objectContaining({ event: 'cron.inbox_maintenance.db_unconfigured' }),
     ]);
   });
 });

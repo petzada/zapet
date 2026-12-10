@@ -13,6 +13,12 @@ export type {
   Chat,
   ErrorCode,
   HealthResponse,
+  InboxChat,
+  InboxChatList,
+  InboxContact,
+  InboxContactList,
+  InboxMessage,
+  InboxMessageList,
   Instance,
   InstanceConnect,
   InstanceConnectRequest,
@@ -22,7 +28,10 @@ export type {
   InstanceQr,
   InstanceStatus,
   InstanceUpdateRequest,
+  ListChatsQuery,
+  ListContactsQuery,
   ListInstancesQuery,
+  ListMessagesQuery,
   MediaInput,
   Message,
   MessageSendRequest,
@@ -43,7 +52,13 @@ export {
   WebhookEventTypeValues,
 } from './generated/openapi.js';
 export type { CursorParams, Page, PagePromise } from './pagination.js';
-export type { Instances, Messages, SendMessageOptions } from './resources.js';
+export type {
+  Chats,
+  Contacts,
+  Instances,
+  Messages,
+  SendMessageOptions,
+} from './resources.js';
 export { VERSION } from './version.js';
 export {
   type RawWebhook,
