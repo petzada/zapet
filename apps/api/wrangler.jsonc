@@ -1,0 +1,26 @@
+// Worker da API pública /v1 (D-55). Publicado pelo CI no merge (D-109), via
+// .github/scripts/deploy-workers.sh.
+//
+// Repositório público (D-110): nada de segredo aqui. Secrets são gravados uma vez, fora do
+// repositório, e sobrevivem aos deploys:
+//   wrangler secret put SENTRY_DSN           (opcional: sem ele, Sentry desligado)
+//   wrangler secret put INTERNAL_TENANT_IDS  (opcional: tenants internos das feature flags)
+//   wrangler secret put DEBUG_TOKEN          (opcional: libera GET /_debug/sentry para a prova)
+// Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "zapet-api",
+  "main": "src/index.ts",
+  // Mantenha <= a data do workerd da versão do wrangler do package.json.
+  "compatibility_date": "2026-12-01",
+  // Exigido pelo @sentry/cloudflare (fornecedores/stack.md §8).
+  "compatibility_flags": ["nodejs_compat"],
+  // Domínio próprio (api.zapet.com.br) depende da zona no Cloudflare (#83); até lá, *.workers.dev.
+  "workers_dev": true,
+  // Id da versão publicada, usado como `release` do Sentry.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // Workers Logs (D-73).
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  "send_metrics": false
+}
