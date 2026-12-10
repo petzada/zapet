@@ -476,7 +476,7 @@ export async function disconnectInstance(
 /**
  * Grava status e número. O número só fica guardado em produção e conectada.
  *
- * Episódio de queda (F3-10, migration 0006): em produção, sair de `connected` sem ninguém pedir
+ * Episódio de queda (F3-10, migration 0007): em produção, sair de `connected` sem ninguém pedir
  * (o status, o QR ou o connect leram a queda antes do Cron) abre o episódio com o número que caiu,
  * para o Cron avisar do mesmo jeito. Voltar a `connected` ou desconectar de propósito
  * (`requested`) fecha o episódio.

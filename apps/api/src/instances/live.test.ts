@@ -223,7 +223,7 @@ describe('instâncias de produção (F3-04)', () => {
     return row.ref;
   }
 
-  /** Episódio de queda da instância (F3-10, migration 0006). */
+  /** Episódio de queda da instância (F3-10, migration 0007). */
   async function episodeOf(
     session: Session,
     publicId: string,

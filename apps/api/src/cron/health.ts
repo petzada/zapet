@@ -4,7 +4,7 @@
 //
 // 1. Conferir: pergunta ao fornecedor (interface `Provider`, D-02) o estado das instâncias de
 //    produção que o Zapet acha conectadas e das que estão num episódio de queda. A que caiu sem
-//    ninguém pedir abre um episódio (`down_since`, `down_phone`, migration 0006); a que voltou
+//    ninguém pedir abre um episódio (`down_since`, `down_phone`, migration 0007); a que voltou
 //    fecha o episódio. O `disconnect` da API grava `disconnected` antes, então desconectar de
 //    propósito não abre episódio nem gera aviso.
 // 2. Avisar: as quedas sem aviso passam por `planDisconnectionNotices` (@zapet/emails): só depois
