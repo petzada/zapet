@@ -5,6 +5,7 @@ import './shell/shell.css';
 import './auth/entrada.css';
 import './inicio/inicio.css';
 import './instancias/instancias.css';
+import './webhooks/webhooks.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -18,6 +19,7 @@ import {
   shellRoutes,
   workspaceFromProjects,
 } from './shell';
+import { createWebhooksApi, Webhooks, type WebhooksApi } from './webhooks';
 
 interface Services {
   readonly shell: ShellServices;
@@ -26,6 +28,8 @@ interface Services {
   readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
   /** Instâncias de teste (F2-24): rotas `/dashboard/instances` da API, ou o fake no dev. */
   readonly instancias?: InstanciasApi;
+  /** Webhooks (F2-26): rotas `/dashboard/webhooks/*` da API (F2-10 a F2-12), ou o fake no dev. */
+  readonly webhooks?: WebhooksApi;
 }
 
 async function services(): Promise<Services> {
@@ -54,6 +58,7 @@ async function services(): Promise<Services> {
     const session = shellFakes.createFakeSession();
     const inicioFakes = await import('./inicio/testing/fakes');
     const instanciasFakes = await import('./instancias/testing/fakes');
+    const webhooksFakes = await import('./webhooks/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -67,6 +72,12 @@ async function services(): Promise<Services> {
         apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
       },
       instancias: instanciasFakes.createFakeInstancias(),
+      // Produção já com endpoint e entregas (quadro 01); o sandbox começa sem endpoint (quadro 02).
+      webhooks: webhooksFakes.createFakeWebhooks(
+        mode === 'live'
+          ? { endpoint: webhooksFakes.fakeEndpoint(), deliveries: webhooksFakes.fakeDeliveries() }
+          : {},
+      ),
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -88,13 +99,14 @@ async function services(): Promise<Services> {
     },
     inicio: { api: createInicioApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
     instancias: createInstanciasApi({ baseUrl: apiUrl }),
+    webhooks: createWebhooksApi({ baseUrl: apiUrl }),
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada, inicio, instancias } = await services();
+const { shell, entrada, inicio, instancias, webhooks } = await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,
@@ -102,6 +114,7 @@ const router = createBrowserRouter(
     pages: {
       ...(inicio && { inicio: <Inicio api={inicio.api} apiOrigin={inicio.apiOrigin} /> }),
       ...(instancias && { instancias: <Instancias api={instancias} /> }),
+      ...(webhooks && { webhooks: <Webhooks api={webhooks} /> }),
     },
   }),
 );

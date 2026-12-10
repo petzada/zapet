@@ -1,0 +1,618 @@
+/* Webhooks (design/telas/webhooks.html). Requer tokens.css, components.css e shell.css do
+   @zapet/ui, mais o shell.css da casca.
+   - o que o quadro traz no <style> e em linha vem para cá com os mesmos valores, por token;
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.s`) viram :hover e :focus-visible,
+     com os valores do kit;
+   - campos, botões e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+
+/* A página entra direto na coluna `.main` da casca. */
+.webhooks {
+  display: contents;
+}
+.webhooks img {
+  height: auto;
+}
+.webhooks .card-h h3 {
+  margin: 0;
+}
+.webhooks code {
+  font-family: var(--font-mono);
+}
+
+/* ── Botões de verdade com as classes do kit ── */
+:where(.webhooks) button:not(.btn) {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.webhooks a.btn {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.webhooks a.btn.dan {
+  color: var(--color-on-danger-action);
+}
+.webhooks .btn .ic {
+  width: 16px;
+  height: 16px;
+}
+.webhooks .wh-link {
+  padding: 0;
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+}
+.webhooks .wh-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ── Campos de verdade ── */
+.webhooks input.inp,
+.webhooks select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text);
+  width: 100%;
+  min-width: 0;
+}
+.webhooks input.inp.mono,
+.webhooks select.inp.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.webhooks input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.webhooks .inp:disabled {
+  color: var(--color-text-disabled);
+}
+.webhooks .inp:hover:not(:focus-visible, .e, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.webhooks .inp:focus-visible:not(.e) {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.webhooks .field .hint.ok {
+  color: var(--color-success-text);
+}
+.webhooks .field .hint {
+  overflow-wrap: anywhere;
+}
+
+/* ── Endpoint ── */
+.webhooks .ep {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-6);
+  align-items: center;
+}
+.webhooks .ep-main {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+}
+.webhooks .ep-note {
+  font-size: var(--text-small);
+  min-width: 0;
+}
+.webhooks .ep-note code {
+  font-size: var(--text-caption);
+}
+.webhooks .ep .url {
+  font: 600 15px / 22px var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.webhooks .ep .meta {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  flex-wrap: wrap;
+}
+.webhooks .ep .meta code {
+  font: 12px / 1 var(--font-mono);
+  color: var(--color-text);
+}
+.webhooks .ep .acts {
+  display: flex;
+  gap: var(--space-2);
+  grid-row: span 2;
+}
+
+/* Menu do endpoint: abre sob o botão, alinhado à direita. */
+.webhooks .wh-menu {
+  position: relative;
+}
+.webhooks .wh-menu .menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 5;
+}
+.webhooks .mi {
+  width: 100%;
+}
+.webhooks .mi .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.webhooks .mi:hover {
+  background: var(--color-tint-hover);
+}
+.webhooks .mi:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+
+/* ── Lista e detalhe, lado a lado ── */
+.webhooks .wh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: var(--gap-panels);
+  flex: 1;
+  min-height: 320px;
+  align-items: start;
+}
+.webhooks .listcard {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+.webhooks .wh-scroll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  /* As linhas sangram para os lados (`.ev` do kit): o respiro evita o corte da rolagem. */
+  margin: 0 calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
+  max-height: 70vh;
+}
+.webhooks .wh-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.webhooks .listcard .ev {
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  width: calc(100% + 2 * var(--space-3));
+}
+.webhooks .listcard .ev .r {
+  text-align: right;
+  min-width: 58px;
+}
+.webhooks .ev:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.webhooks .ev:hover:not(.s) {
+  background: var(--color-tint-hover-soft);
+}
+.webhooks .more {
+  justify-content: center;
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding-top: var(--space-2);
+}
+.webhooks .newpill {
+  position: sticky;
+  top: 0;
+  align-self: center;
+  z-index: 1;
+  margin-bottom: var(--space-2);
+  flex: none;
+}
+
+/* Interruptor "Só falhas" (`.sw` do kit). */
+.webhooks .sw:focus-visible i {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.webhooks .sw:disabled {
+  color: var(--color-text-disabled);
+}
+
+/* Vazios dentro de um card: sem a sombra e o fundo do `.empty` solto. */
+.webhooks .wh-empty {
+  box-shadow: none;
+  background: none;
+  padding: var(--space-6) 0;
+}
+.webhooks .wh-quiet {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ── Detalhe ── */
+.webhooks .wh-detail {
+  min-width: 0;
+}
+.webhooks .dt-h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.webhooks .dt-h > div {
+  min-width: 0;
+}
+.webhooks .dt-h h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.webhooks .dt-h p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.webhooks .dt-h .btn {
+  margin-left: auto;
+  flex: none;
+}
+.webhooks .facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+.webhooks .facts div {
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.webhooks .facts dt {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.webhooks .facts dd {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.webhooks .why {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-small);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.webhooks .why .ic {
+  flex: none;
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+}
+
+/* Abas (`.tabs span` do kit, em botões de verdade). */
+.webhooks .tabs button {
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.webhooks .tabs button:hover {
+  color: var(--color-text);
+}
+.webhooks .tabs button.s {
+  color: var(--color-text);
+  border-bottom-color: var(--color-primary);
+}
+.webhooks .tabs button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Blocos escuros (`.resp` e `.code`): o foco usa a cor do texto do próprio bloco. */
+.webhooks .resp pre.raw {
+  color: var(--color-code-muted);
+}
+.webhooks .resp pre {
+  max-height: 360px;
+  overflow: auto;
+}
+.webhooks .code .copy,
+.webhooks .resp .rh .copy {
+  flex: none;
+}
+.webhooks .code .copy .ic {
+  width: 13px;
+  height: 13px;
+}
+.webhooks .resp .copy:focus-visible,
+.webhooks .code .copy:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+.webhooks .resp pre:focus-visible,
+.webhooks .code pre:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: -2px;
+}
+.webhooks .tries .r.ok {
+  color: var(--color-success-text);
+}
+.webhooks .tries .r.err {
+  color: var(--color-danger-text);
+}
+.webhooks .tries .r.wait {
+  color: var(--color-warn-text);
+}
+
+/* ── Primeira vez: dois caminhos ── */
+.webhooks .doors2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-panels);
+}
+.webhooks .door2 {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+}
+.webhooks .door2 h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+}
+.webhooks .door2 p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.webhooks .door2 .field {
+  width: 100%;
+}
+.webhooks .door2 > .btn {
+  justify-self: start;
+}
+.webhooks .door2 .code {
+  min-width: 0;
+}
+
+/* ── Segredo mostrado uma vez (`.reveal` e `.keybox` de design/telas/keys.html) ── */
+.webhooks .wh-reveal {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.webhooks .wh-reveal:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.webhooks .wh-reveal .reveal-t {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+.webhooks .wh-reveal p {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.webhooks .wh-reveal .keybox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--color-code-bg);
+  color: var(--color-code-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+}
+.webhooks .wh-reveal .keybox code {
+  flex: 1;
+  min-width: 0;
+  font: 600 13px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+.webhooks .wh-reveal .keybox .copy {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--color-code-text);
+  background: color-mix(in srgb, var(--color-code-text) 10%, transparent);
+  font: 700 12px / 1.2 var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.webhooks .wh-reveal .keybox .copy:hover {
+  background: color-mix(in srgb, var(--color-code-text) 16%, transparent);
+}
+.webhooks .wh-reveal .keybox .copy:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+.webhooks .wh-reveal .copy .ic,
+.webhooks .wh-reveal .note-warn .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.webhooks .wh-reveal .note-warn {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.webhooks .wh-reveal .reveal-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── Falha ao carregar ── */
+.webhooks .panel-err {
+  text-align: center;
+  padding: calc(var(--space-6) + var(--space-1));
+}
+.webhooks .panel-err img {
+  width: 72px;
+}
+.webhooks .panel-err h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-title-sm);
+}
+.webhooks .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ── Carregando (quadro 05): esqueletos no formato final ── */
+.webhooks .sk-title {
+  width: 60%;
+  height: 18px;
+  margin-bottom: var(--space-3);
+}
+.webhooks .sk-line {
+  width: 40%;
+}
+.webhooks .sk-head {
+  width: 30%;
+  height: 16px;
+  margin-bottom: var(--space-5);
+}
+.webhooks .sk-row {
+  height: 30px;
+  margin-bottom: var(--space-3);
+}
+.webhooks .sk-why {
+  height: 48px;
+  margin-bottom: var(--space-4);
+}
+.webhooks .sk-body {
+  height: 220px;
+}
+
+/* ── Modais (`.scrim` + `.modal` do kit), por cima da tela inteira ── */
+.webhooks .wh-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  border-radius: 0;
+  overflow-y: auto;
+}
+.webhooks .wh-modal {
+  width: min(540px, 100%);
+}
+.webhooks .wh-modal form {
+  display: contents;
+}
+.webhooks .wh-choices + .field,
+.webhooks .wh-modal .field + .field {
+  margin-top: var(--space-4);
+}
+.webhooks .wh-modal-err {
+  color: var(--color-danger-text);
+  font-size: var(--text-small);
+  margin-top: var(--space-4);
+}
+.webhooks .wh-select {
+  position: relative;
+}
+.webhooks .wh-select select {
+  padding-right: var(--space-8);
+  cursor: pointer;
+}
+.webhooks .wh-select .chev {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.webhooks .wh-choices {
+  display: grid;
+  gap: var(--space-2);
+}
+.webhooks .wh-choice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  cursor: pointer;
+}
+.webhooks .wh-choice:has(input:checked) {
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.webhooks .wh-choice:has(input:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.webhooks .wh-choice input {
+  margin: 3px 0 0;
+  accent-color: var(--color-primary);
+  flex: none;
+}
+.webhooks .wh-choice b {
+  display: block;
+  font-size: var(--text-small);
+}
+.webhooks .wh-choice small {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+/* ── Tela estreita: lista e detalhe em coluna ── */
+@media (max-width: 960px) {
+  .webhooks .wh,
+  .webhooks .doors2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .webhooks .ep {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .webhooks .ep .acts {
+    grid-row: auto;
+  }
+  .webhooks .wh-scroll {
+    max-height: 420px;
+  }
+}
