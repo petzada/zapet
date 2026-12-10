@@ -5,8 +5,10 @@
 # - Push no main (o merge): roda os mesmos checks e, se passarem, publica os Workers em
 #   produção. Não existe staging nem preview (D-109).
 # - Só runners padrão do GitHub (ubuntu-latest), com cache do pnpm (D-131).
+# - No deploy, antes dos Workers, aplica as migrations do banco com MIGRATION_DATABASE_URL
+#   (F0-08, D-121). Falha de migration aborta o deploy; sem o secret, pula com aviso.
 # - Segredos só por nome (D-110). Sem CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID gravados,
-#   o deploy é pulado com aviso e o job termina verde.
+#   a publicação dos Workers é pulada com aviso e o job termina verde.
 
 name: CI
 
@@ -107,39 +109,73 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - name: Conferir segredos da Cloudflare
+      - name: Conferir segredos
         id: gate
+        env:
+          # Só diz se o secret existe; o valor vai apenas para o passo de migration.
+          HAS_MIGRATION_URL: ${{ secrets.MIGRATION_DATABASE_URL != '' }}
         run: |
+          workers=true
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::warning title=Deploy pulado::CLOUDFLARE_API_TOKEN e/ou CLOUDFLARE_ACCOUNT_ID não estão nos secrets do repositório (issue #83). Nada foi publicado."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            workers=false
           fi
+          migrate=true
+          if [ "$HAS_MIGRATION_URL" != "true" ]; then
+            echo "::warning title=Migrations puladas::MIGRATION_DATABASE_URL não está nos secrets do repositório (F0-08). Nenhuma migration foi aplicada."
+            migrate=false
+          fi
+          any=false
+          if [ "$workers" = "true" ] || [ "$migrate" = "true" ]; then
+            any=true
+          fi
+          {
+            echo "workers=$workers"
+            echo "migrate=$migrate"
+            echo "any=$any"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.any == 'true'
         uses: actions/checkout@v5
 
       - name: Instalar pnpm (versão do packageManager)
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.any == 'true'
         uses: pnpm/action-setup@v4
 
       - name: Instalar Node com cache do pnpm
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.any == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
       - name: Instalar dependências
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.any == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.workers == 'true'
         run: pnpm exec turbo run build
 
+      # Antes de publicar: o código novo pode depender do schema novo (D-121). Falha aqui
+      # (inclusive migration já aplicada e editada) encerra o job e nenhum Worker sobe.
+      # O script usa advisory lock: dois deploys próximos não aplicam a mesma migration.
+      - name: Aplicar migrations do banco
+        if: steps.gate.outputs.migrate == 'true'
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: |
+          # O GitHub já mascara o secret inteiro; mascara também as partes (host, usuário,
+          # senha, banco) para o caso de uma mensagem de erro do driver citar só um pedaço.
+          node -e '
+            const u = new URL(process.env.MIGRATION_DATABASE_URL);
+            const parts = [u.hostname, u.username, u.password, decodeURIComponent(u.password), u.pathname.slice(1)];
+            for (const v of parts) if (v && v.length > 3) console.log("::add-mask::" + v);
+          ' 2>/dev/null || echo "::warning::MIGRATION_DATABASE_URL não é uma URL válida; segue só com a máscara padrão do GitHub."
+          pnpm --filter @zapet/db build
+          pnpm --filter @zapet/db migrate
+
       - name: Publicar os Workers
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.workers == 'true'
         run: bash .github/scripts/deploy-workers.sh
