@@ -246,7 +246,9 @@ export async function listMessages(
 function messageBody(instanceId: string, row: MessageRow): InboxMessage {
   const content = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
   const { type: _type, ...rest } = (content ?? {}) as Record<string, unknown>;
+  // O conteúdo vem primeiro: uma chave dele nunca sobrescreve os campos da mensagem.
   return {
+    ...rest,
     id: row.id,
     instance_id: instanceId,
     chat_id: row.chat_id,
@@ -255,7 +257,6 @@ function messageBody(instanceId: string, row: MessageRow): InboxMessage {
     source: row.source,
     status: row.status,
     type: row.type,
-    ...rest,
     created_at: iso(row.created_at),
     edited_at: row.edited_at === null ? null : iso(row.edited_at),
     deleted_at: row.deleted_at === null ? null : iso(row.deleted_at),
