@@ -10,6 +10,7 @@ import { executionContext } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { trackFunnel } from '../metrics/track.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
 import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../webhooks/queue.js';
 import { parseSendBody } from './content.js';
@@ -116,6 +117,9 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         else await pump;
       }
     }
+    // Funil (F2-13): 1ª mensagem pelo sandbox ou 1ª por instância de produção (replay não conta).
+    const step = instance.mode === 'test' ? 'first_message' : 'live_message';
+    await trackFunnel(c, { tenantId: key.tenantId, projectId: key.projectId, step, via: 'api' });
     return c.json(sent.body, sent.httpStatus);
   });
 

@@ -24,6 +24,7 @@ import { type Context, Hono } from 'hono';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { trackFunnel } from '../metrics/track.js';
 import {
   type LiveEnv,
   type LiveProviderFactory,
@@ -94,6 +95,9 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
       sandbox,
       live(c),
     );
+    const { tenantId, projectId } = c.get('apiKey'); // Funil (F2-13): 1ª instância de teste.
+    if (instance.mode === 'test')
+      await trackFunnel(c, { tenantId, projectId, step: 'test_instance', via: 'api' });
     return send(c, instanceBody(instance), 201);
   });
 

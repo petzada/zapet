@@ -17,6 +17,7 @@ const TABLES = [
   'extra_purchases',
   'webhook_endpoints',
   'webhook_deliveries',
+  'funnel_events',
 ] as const;
 
 interface Seed {
