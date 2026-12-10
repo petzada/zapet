@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createDb, type Db } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
+import { fromPublicId } from '../ids.js';
 import type { MagicLinkMessage } from './mailer.js';
 import { CURRENT_TERMS_VERSION } from './terms.js';
 import { type LocalDatabase, startLocalDatabase } from './testing/harness.js';
@@ -93,7 +94,11 @@ describe('E2E no Worker local: cadastro por link mágico (F2-01)', () => {
       ),
     }));
     expect(rows.projects).toEqual([
-      { id: account.default_project_id, name: 'Projeto padrão', is_default: true },
+      {
+        id: fromPublicId('proj', account.default_project_id),
+        name: 'Projeto padrão',
+        is_default: true,
+      },
     ]);
     expect(rows.terms).toEqual([{ terms_version: CURRENT_TERMS_VERSION, context: 'signup' }]);
   });
