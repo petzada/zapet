@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin mínimo atrás do Cloudflare Access (D-108).",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}

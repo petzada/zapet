@@ -1,0 +1,12 @@
+{
+  "name": "@zapet/alerts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker de repasse de alertas (D-74, D-108).",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  }
+}
