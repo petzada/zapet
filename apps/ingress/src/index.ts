@@ -2,10 +2,10 @@
 // da fila de mídia e o Durable Object do alerta de silêncio. O `withSentry` liga o Sentry a
 // partir dos bindings; sem `SENTRY_DSN`, fica desligado e o Worker responde igual.
 import * as Sentry from '@sentry/cloudflare';
+import type { MediaJob } from '@zapet/contracts';
 import { InstanceActivityBase } from './activity-do.js';
 import { createApp, defaultDeps } from './app.js';
 import type { Env } from './env.js';
-import type { MediaJob } from './ingress-event.js';
 import { handleMediaBatch } from './media.js';
 import { sentryOptions } from './sentry.js';
 

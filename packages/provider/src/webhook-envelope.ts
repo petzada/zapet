@@ -1,21 +1,23 @@
-// Leitura mínima do envelope do webhook do fornecedor (`fornecedores/wm-webhooks.md` §3 e §4).
-// O ingress só precisa de três coisas para rotear: o nome do evento, a instância e as URLs de
-// mídia a copiar (W12). O resto do corpo segue opaco para a fila; quem traduz é a F3-03.
+// Leitura mínima do envelope do webhook do fornecedor (`fornecedores/wm-webhooks.md` §3 e §4),
+// para o Worker de entrada (apps/ingress). Mora aqui porque só este pacote conhece o formato do
+// WhatsMiau (D-02, PLANO §1.2 regra 2). O ingress só precisa de três coisas para rotear: o nome
+// do evento, a instância e as URLs de mídia a copiar (W12). O resto do corpo segue opaco para a
+// fila; quem traduz para os eventos Zapet é a F3-03.
 // Nada daqui vai para log: o corpo pode ter texto de mensagem e telefone (D-40).
 
-export type ConnectionSignal = 'open' | 'close';
+export type WebhookConnectionSignal = 'open' | 'close';
 
-export interface MediaRef {
+export interface WebhookMediaRef {
   readonly url: string;
   readonly mimeType?: string;
 }
 
-export interface Envelope {
+export interface WebhookEnvelope {
   readonly event: string;
   readonly instanceRef: string;
   /** Estado da conexão, só em `connection.update`. */
-  readonly connection?: ConnectionSignal;
-  readonly media: readonly MediaRef[];
+  readonly connection?: WebhookConnectionSignal;
+  readonly media: readonly WebhookMediaRef[];
 }
 
 /** Nome de evento: `messages.upsert`, `group-participants.update`, `call`... */
@@ -23,10 +25,10 @@ const EVENT_NAME = /^[a-z][a-z0-9._-]{0,63}$/i;
 /** Ref da instância: vai em chave do R2 e nome de Durable Object; o Zapet cria `zp_<ulid>`. */
 const INSTANCE_REF = /^[A-Za-z0-9_-]{1,128}$/;
 /** Teto de mídias copiadas por evento (um lote de `messages.set` pode trazer muitas). */
-export const MAX_MEDIA_PER_EVENT = 50;
+export const WEBHOOK_MAX_MEDIA_PER_EVENT = 50;
 
 /** Lê o envelope; `null` se faltar `event` ou `instance` válidos. */
-export function readEnvelope(payload: unknown): Envelope | null {
+export function readWebhookEnvelope(payload: unknown): WebhookEnvelope | null {
   if (!isRecord(payload)) return null;
   const { event, instance, data } = payload;
   if (typeof event !== 'string' || !EVENT_NAME.test(event)) return null;
@@ -41,12 +43,12 @@ export function readEnvelope(payload: unknown): Envelope | null {
   };
 }
 
-function connectionOf(data: unknown): ConnectionSignal | undefined {
+function connectionOf(data: unknown): WebhookConnectionSignal | undefined {
   if (!isRecord(data)) return undefined;
   return data.state === 'open' || data.state === 'close' ? data.state : undefined;
 }
 
-function mediaOf(event: string, data: unknown): MediaRef[] {
+function mediaOf(event: string, data: unknown): WebhookMediaRef[] {
   // `mediaUrl` chega dentro de `data.message` (`messages.upsert`) e em cada item do lote de
   // `messages.set`, que segue o mesmo formato (§4.1, §4.5).
   let messages: unknown[];
@@ -54,9 +56,9 @@ function mediaOf(event: string, data: unknown): MediaRef[] {
   else if (event === 'messages.set' && Array.isArray(data)) messages = data;
   else return [];
 
-  const refs: MediaRef[] = [];
+  const refs: WebhookMediaRef[] = [];
   for (const item of messages) {
-    if (refs.length >= MAX_MEDIA_PER_EVENT) break;
+    if (refs.length >= WEBHOOK_MAX_MEDIA_PER_EVENT) break;
     if (!isRecord(item) || !isRecord(item.message)) continue;
     const url = item.message.mediaUrl;
     if (typeof url !== 'string' || !isHttpsUrl(url)) continue;
@@ -76,7 +78,7 @@ function mimeTypeOf(message: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-export function isHttpsUrl(value: string): boolean {
+function isHttpsUrl(value: string): boolean {
   if (value.length > 2048) return false;
   try {
     return new URL(value).protocol === 'https:';

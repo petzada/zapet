@@ -1,6 +1,6 @@
 // Bindings do Worker de entrada (wrangler.jsonc). Segredo nunca entra no código nem no
 // wrangler.jsonc (D-110): o que é secret chega por `wrangler secret put`.
-import type { IngressEvent, MediaJob } from './ingress-event.js';
+import type { IngressEvent, MediaJob } from '@zapet/contracts';
 
 export interface Env {
   /**

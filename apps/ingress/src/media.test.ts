@@ -1,5 +1,5 @@
+import type { MediaJob } from '@zapet/contracts';
 import { describe, expect, it } from 'vitest';
-import type { MediaJob } from './ingress-event.js';
 import {
   copyMedia,
   handleMediaBatch,

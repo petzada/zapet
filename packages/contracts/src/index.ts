@@ -3,5 +3,6 @@
 // src/generated saem dela por `pnpm generate`.
 export * from './errors.js';
 export * from './generated/schemas.js';
+export * from './ingress.js';
 export * from './pagination.js';
 export * from './webhooks.js';

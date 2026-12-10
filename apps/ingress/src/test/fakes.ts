@@ -1,8 +1,8 @@
 // Fakes dos testes: fila, bucket, logger e reporter em memória. Nenhum teste sai para a rede,
 // e nenhum usa um segredo real: o segredo dos testes é gerado aqui a cada execução.
+import type { IngressEvent, MediaJob } from '@zapet/contracts';
 import type { AppDeps } from '../app.js';
 import type { Env } from '../env.js';
-import type { IngressEvent, MediaJob } from '../ingress-event.js';
 import type { LogEntry } from '../log.js';
 import type { MediaBucket } from '../media.js';
 import type { ErrorReport, Reporter } from '../sentry.js';

@@ -1,10 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MEDIA_PER_EVENT, readEnvelope } from './envelope.js';
-import { imageMessage, textMessage } from './test/fakes.js';
+import {
+  readWebhookEnvelope as readEnvelope,
+  WEBHOOK_MAX_MEDIA_PER_EVENT,
+} from './webhook-envelope.js';
 
 const REF = 'zp_01JFAKEFAKEFAKEFAKEFAKEFAK';
 
-describe('readEnvelope', () => {
+/** `messages.upsert` de texto no formato do fornecedor (wm-webhooks.md §4.1). */
+function textMessage() {
+  return {
+    event: 'messages.upsert',
+    instance: REF,
+    date_time: '2026-03-30T14:32:00Z',
+    data: {
+      key: { remoteJid: '5511999999999@s.whatsapp.net', fromMe: false, id: '3EB04A2D1F75' },
+      pushName: 'Maria Silva',
+      status: 'received',
+      message: { conversation: 'Olá! Gostaria de saber o status do meu pedido.' },
+      messageType: 'conversation',
+      messageTimestamp: 1743349920,
+      instanceId: REF,
+    },
+  };
+}
+
+/** `messages.upsert` de imagem, com `mediaUrl` dentro de `message` (§4.1). */
+function imageMessage() {
+  return {
+    event: 'messages.upsert',
+    instance: REF,
+    date_time: '2026-03-30T14:35:00Z',
+    data: {
+      key: { remoteJid: '5511999999999@s.whatsapp.net', fromMe: false, id: '3EB04B3C2E86' },
+      pushName: 'Maria Silva',
+      status: 'received',
+      message: {
+        imageMessage: { mimetype: 'image/jpeg', caption: 'Foto do produto', fileLength: '245832' },
+        mediaUrl: 'https://storage.fornecedor.example/media/3EB04B3C2E86.jpg',
+      },
+      messageType: 'imageMessage',
+      messageTimestamp: 1743350100,
+      instanceId: REF,
+    },
+  };
+}
+
+describe('readWebhookEnvelope', () => {
   it('lê evento e instância de uma mensagem de texto, sem mídia', () => {
     expect(readEnvelope(textMessage())).toEqual({
       event: 'messages.upsert',
@@ -27,9 +68,9 @@ describe('readEnvelope', () => {
     const envelope = readEnvelope({
       event: 'messages.set',
       instance: REF,
-      data: Array.from({ length: MAX_MEDIA_PER_EVENT + 5 }, () => item),
+      data: Array.from({ length: WEBHOOK_MAX_MEDIA_PER_EVENT + 5 }, () => item),
     });
-    expect(envelope?.media).toHaveLength(MAX_MEDIA_PER_EVENT);
+    expect(envelope?.media).toHaveLength(WEBHOOK_MAX_MEDIA_PER_EVENT);
   });
 
   it('ignora mediaUrl que não é https', () => {

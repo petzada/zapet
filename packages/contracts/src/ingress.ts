@@ -1,6 +1,11 @@
-// Mensagens que o ingress grava nas filas. Contrato interno entre o ingress e quem consome
-// (a API, na F3-03): não é evento público. O `payload` segue opaco, como o fornecedor mandou;
-// traduzir para os eventos Zapet (D-24) é da F3-03.
+// Mensagens que o Worker de entrada (apps/ingress, D-93.8) grava nas filas. Contrato interno
+// entre o ingress e quem consome (a API, na F3-03): não é evento público e não está na OpenAPI.
+// Mora aqui pela regra 1 do PLANO §1.2: o formato nasce no pacote de contratos, e o produtor e
+// o consumidor importam daqui. O `payload` segue opaco, como o fornecedor mandou; traduzir para
+// os eventos Zapet (D-24) é da F3-03.
+
+/** Fila dos eventos recebidos do fornecedor (produtor: ingress; consumidor: API). */
+export const INGRESS_EVENTS_QUEUE = 'zapet-ingress-events';
 
 /** Evento recebido do fornecedor, já aceito e guardado. */
 export interface IngressEvent {
@@ -44,30 +49,6 @@ export interface MediaJob {
 }
 
 /** Prefixo das cópias de mídia recebida no R2 (retenção de 30 dias, D-20). */
-export const MEDIA_PREFIX = 'inbound-media/';
-/** Prefixo dos corpos grandes no R2. */
-export const PAYLOAD_PREFIX = 'ingress-payloads/';
-
-export function mediaKey(instanceRef: string, eventId: string, index: number): string {
-  return `${MEDIA_PREFIX}${instanceRef}/${eventId}/${index}`;
-}
-
-export function payloadKey(instanceRef: string, eventId: string): string {
-  return `${PAYLOAD_PREFIX}${instanceRef}/${eventId}.json`;
-}
-
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** `ing_` + ULID (48 bits de tempo + 80 aleatórios, base32 de Crockford): ordena por chegada. */
-export function newIngressId(now: number = Date.now()): string {
-  let time = '';
-  let rest = now;
-  for (let i = 0; i < 10; i++) {
-    time = CROCKFORD.charAt(rest % 32) + time;
-    rest = Math.floor(rest / 32);
-  }
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let entropy = '';
-  for (const byte of bytes) entropy += CROCKFORD.charAt(byte & 31);
-  return `ing_${time}${entropy}`;
-}
+export const INGRESS_MEDIA_PREFIX = 'inbound-media/';
+/** Prefixo dos corpos grandes demais para a fila no R2 (retenção curta: só até o consumo). */
+export const INGRESS_PAYLOAD_PREFIX = 'ingress-payloads/';

@@ -6,19 +6,18 @@
 // O ingress não fala com a API nem com o banco: com a API fora do ar, o evento espera na fila
 // (retenção da Queue) até o consumidor voltar. Erros saem em problem+json (D-21) com
 // `request_id`, sem detalhe que ajude a adivinhar o segredo.
-import { buildProblem, type ErrorCode, PROBLEM_CONTENT_TYPE } from '@zapet/contracts';
-import { INGRESS_SECRET_HEADER } from '@zapet/provider';
-import { Hono } from 'hono';
-import { type Env, secret } from './env.js';
-import { readEnvelope } from './envelope.js';
 import {
+  buildProblem,
+  type ErrorCode,
   type IngressEvent,
   type IngressMedia,
   type MediaJob,
-  mediaKey,
-  newIngressId,
-  payloadKey,
-} from './ingress-event.js';
+  PROBLEM_CONTENT_TYPE,
+} from '@zapet/contracts';
+import { INGRESS_SECRET_HEADER, readWebhookEnvelope } from '@zapet/provider';
+import { Hono } from 'hono';
+import { type Env, secret } from './env.js';
+import { mediaKey, newIngressId, payloadKey } from './keys.js';
 import { consoleLogger, errorName, type Logger } from './log.js';
 import { generateRequestId, safeEqual } from './security.js';
 import { type Reporter, sentryReporter } from './sentry.js';
@@ -103,7 +102,7 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
       return fail('invalid_request', 'O corpo não é JSON válido.');
     }
 
-    const envelope = readEnvelope(payload);
+    const envelope = readWebhookEnvelope(payload);
     if (!envelope) {
       deps.logger({ level: 'warn', event: 'ingress_bad_envelope', request_id: requestId });
       return fail('validation_failed', 'O corpo não traz `event` e `instance` válidos.');

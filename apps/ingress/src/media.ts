@@ -4,8 +4,7 @@
 // crescente; depois de `max_retries`, a mensagem vai para a DLQ (wrangler.jsonc).
 //
 // A URL da mídia nunca vai para log nem para o Sentry (pode identificar a conversa).
-import { isHttpsUrl } from './envelope.js';
-import type { MediaJob } from './ingress-event.js';
+import type { MediaJob } from '@zapet/contracts';
 import { errorName, type Logger } from './log.js';
 import type { Reporter } from './sentry.js';
 
@@ -109,6 +108,16 @@ export async function copyMedia(
     throw new RetryableMediaError(`gravação no R2 falhou (${errorName(error)})`);
   }
   return 'copied';
+}
+
+/** Só baixa de `https` com URL de tamanho razoável. */
+export function isHttpsUrl(value: string): boolean {
+  if (value.length > 2048) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 async function readCapped(response: Response, max: number): Promise<ArrayBuffer | null> {
