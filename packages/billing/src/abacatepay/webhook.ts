@@ -114,6 +114,8 @@ export function parseAbacatePayWebhook(rawBody: string): WebhookEvent | null {
     type: envelope.event.slice(0, 100),
     kind: isCard ? (KINDS[envelope.event] ?? 'other') : 'other',
     chargeId: isCard ? chargeId.slice(0, 200) : null,
+    mandateId: null,
+    reference: null,
     live: envelope.devMode !== true,
     mark: markOf(data?.transparent?.metadata),
   };

@@ -92,3 +92,36 @@ export function metadataFor(key: string): Record<string, string> {
   }
   return { [METADATA_MARK]: key };
 }
+
+// ------------------------------------------------------------------------------------------------
+// Woovi: a marca vai no `correlationID` (D-126)
+// ------------------------------------------------------------------------------------------------
+
+/** Prefixo do `correlationID` de tudo que o Zapet cria na Woovi (cobrança, mandato, reembolso). */
+export const CORRELATION_PREFIX = 'zapet-';
+
+/**
+ * `correlationID` da Woovi para uma chave: `zapet:monthly:sub_1:x` vira `zapet-monthly:sub_1:x`.
+ * Lança `invalid_input` se a chave não é do Zapet (nada sai sem a marca).
+ */
+export function correlationIdFor(key: string): string {
+  if (!parseChargeKey(key)) {
+    throw new GatewayError('invalid_input', 'Chave de cobrança fora do formato do Zapet.');
+  }
+  return `${CORRELATION_PREFIX}${key.slice(PREFIX.length + 1)}`;
+}
+
+/** A chave do Zapet num `correlationID` da Woovi, ou `null` se não é do Zapet. */
+export function keyFromCorrelationId(correlationId: unknown): string | null {
+  if (typeof correlationId !== 'string' || !correlationId.startsWith(CORRELATION_PREFIX)) {
+    return null;
+  }
+  const key = `${PREFIX}:${correlationId.slice(CORRELATION_PREFIX.length)}`;
+  return parseChargeKey(key) ? key : null;
+}
+
+/** Classifica o `correlationID` de um corpo de webhook da Woovi (D-126). */
+export function markOfCorrelationId(correlationId: unknown): WebhookMark {
+  if (typeof correlationId !== 'string' || !correlationId) return 'absent';
+  return keyFromCorrelationId(correlationId) ? 'ours' : 'foreign';
+}

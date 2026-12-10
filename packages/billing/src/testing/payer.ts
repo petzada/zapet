@@ -1,4 +1,5 @@
 // Titular sintético para testes: nenhum dado de pessoa real (repositório público, D-110).
+import type { PixPayer } from '../pix.js';
 import type { Payer } from '../types.js';
 
 /** Completa 9 dígitos com os verificadores de CPF. */
@@ -18,4 +19,17 @@ export const SYNTHETIC_PAYER: Payer = {
   email: 'contrato@example.com',
   taxId: syntheticCpf('123456789'),
   cellphone: '11999990000',
+};
+
+/** O mesmo titular sintético com endereço (o Pix Automático exige). Endereço de um marco público. */
+export const SYNTHETIC_PIX_PAYER: PixPayer = {
+  ...SYNTHETIC_PAYER,
+  address: {
+    zipcode: '01001000',
+    street: 'Praça da Sé',
+    number: 's/n',
+    neighborhood: 'Sé',
+    city: 'São Paulo',
+    state: 'SP',
+  },
 };

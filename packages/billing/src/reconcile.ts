@@ -4,7 +4,7 @@
 // A conta é compartilhada (D-126), então a cobrança procurada pode estar depois das 100 primeiras.
 // A listagem não filtra por `metadata`: pagina da mais nova para a mais antiga, desde o dia da
 // tentativa mais antiga, e para quando acha ou prova a ausência de todas as chaves.
-import type { BillingGateway, Charge } from './types.js';
+import type { Charge, GatewayCore } from './types.js';
 
 /** Teto de páginas (100 cobranças cada) numa conciliação em segundo plano. */
 export const MAX_PAGES = 20;
@@ -53,7 +53,7 @@ export function filterDay(instant: number): string {
  * incompleta, com o que já foi achado.
  */
 export async function findChargesByKey(
-  gateway: Pick<BillingGateway, 'listCharges'>,
+  gateway: Pick<GatewayCore, 'listCharges'>,
   wanted: readonly WantedCharge[],
   options: { maxPages?: number } = {},
 ): Promise<ChargeSearch> {
@@ -83,7 +83,7 @@ export async function findChargesByKey(
   const seenCursors = new Set<string>();
   let after: string | undefined;
   for (let page = 0; page < maxPages; page++) {
-    let read: Awaited<ReturnType<BillingGateway['listCharges']>>;
+    let read: Awaited<ReturnType<GatewayCore['listCharges']>>;
     try {
       read = await gateway.listCharges(after ? { since, after } : { since });
     } catch (error) {
