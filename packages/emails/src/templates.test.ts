@@ -178,4 +178,13 @@ describe('quadros de emails.html', () => {
     expect(email.html).toContain('href="https://app.example.com/avisos/desligar?t=a&amp;b"');
     expect(email.subject).toBe('<script>alert(1)</script> caiu');
   });
+
+  it('link que não é https não vira link clicável', async () => {
+    const { renderAccountEmail } = await import('./mailer.js');
+    for (const url of ['javascript:alert(1)', 'data:text/html,oi', 'http://example.com/x']) {
+      expect(() =>
+        renderAccountEmail('magic_link', { email: 'ana@example.com', url }, config),
+      ).toThrow(RangeError);
+    }
+  });
 });

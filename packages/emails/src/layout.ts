@@ -9,6 +9,7 @@
 // - Celular (até 600 px): menos respiro, título menor e o botão ocupa a largura (quadro 07).
 // - Imagens bloqueadas: o mascote tem `alt` e nada depende dele.
 
+import { isSafeUrl } from './config.js';
 import { escapeHtml } from './format.js';
 import { dark, fixed, light } from './tokens.js';
 
@@ -154,6 +155,15 @@ export function renderText(content: EmailContent): string {
 // HTML
 // ------------------------------------------------------------------------------------------------
 
+/**
+ * Link e imagem só em `https` (ou `http://localhost` no desenvolvimento): uma URL vinda de dado
+ * (`javascript:`, `data:`) nunca vira link clicável. Lança `RangeError` sem a URL (pode ter token).
+ */
+export function safeHref(href: string): string {
+  if (!isSafeUrl(href)) throw new RangeError('link do e-mail precisa ser https');
+  return escapeHtml(href);
+}
+
 function inlineHtml(parts: readonly Inline[], linkColor: string): string {
   return parts
     .map((p) => {
@@ -161,7 +171,7 @@ function inlineHtml(parts: readonly Inline[], linkColor: string): string {
       if ('b' in p) return `<b>${escapeHtml(p.b)}</b>`;
       if ('nowrap' in p) return `<span style="white-space:nowrap">${escapeHtml(p.nowrap)}</span>`;
       const weight = p.strong ? `font-weight:${f['weight-bold']};` : '';
-      return `<a href="${escapeHtml(p.href)}" style="color:${linkColor};${weight}text-decoration:underline" class="zp-link">${escapeHtml(p.a)}</a>`;
+      return `<a href="${safeHref(p.href)}" style="color:${linkColor};${weight}text-decoration:underline" class="zp-link">${escapeHtml(p.a)}</a>`;
     })
     .join('');
 }
@@ -184,7 +194,7 @@ function button(block: Extract<Block, { type: 'button' }>): string {
   const padY = primary ? 14 : 13;
   const cls = primary ? 'zp-btn-pri' : 'zp-btn-sec';
   // Botão "à prova de bala": célula com fundo + link com padding. 14 + 20 + 14 = 48 px (control-lg).
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" class="zp-btn-wrap"><tr><td align="center" bgcolor="${bg}" class="${cls}" style="border-radius:${f['radius-full']};background:${bg};${ring}"><a href="${escapeHtml(block.href)}" class="${cls}-a" style="display:inline-block;padding:${padY}px ${f['space-6']};${font};font-size:${f['text-body']};line-height:${f['leading-body']};font-weight:${f['weight-bold']};color:${fg};text-decoration:none;border-radius:${f['radius-full']};white-space:nowrap">${escapeHtml(block.label)}</a></td></tr></table>`;
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" class="zp-btn-wrap"><tr><td align="center" bgcolor="${bg}" class="${cls}" style="border-radius:${f['radius-full']};background:${bg};${ring}"><a href="${safeHref(block.href)}" class="${cls}-a" style="display:inline-block;padding:${padY}px ${f['space-6']};${font};font-size:${f['text-body']};line-height:${f['leading-body']};font-weight:${f['weight-bold']};color:${fg};text-decoration:none;border-radius:${f['radius-full']};white-space:nowrap">${escapeHtml(block.label)}</a></td></tr></table>`;
 }
 
 function blockHtml(block: Block, previous: Block['type'] | null): string {
@@ -256,7 +266,7 @@ function blockHtml(block: Block, previous: Block['type'] | null): string {
       return row(button(block));
     case 'fallback':
       return row(
-        `<div class="zp-muted" style="${font};font-size:${f['text-caption']};line-height:${board.footerLeading};color:${c['color-text-muted']}">Se o botão não abrir, copie este endereço:<br><a href="${escapeHtml(block.href)}" class="zp-text" style="${mono};font-size:${board.mono};color:${c['color-text']};text-decoration:underline;word-break:break-all">${escapeHtml(block.href)}</a></div>`,
+        `<div class="zp-muted" style="${font};font-size:${f['text-caption']};line-height:${board.footerLeading};color:${c['color-text-muted']}">Se o botão não abrir, copie este endereço:<br><a href="${safeHref(block.href)}" class="zp-text" style="${mono};font-size:${board.mono};color:${c['color-text']};text-decoration:underline;word-break:break-all">${escapeHtml(block.href)}</a></div>`,
       );
     case 'footer': {
       const lines = block.lines
@@ -304,7 +314,7 @@ export function renderHtml(content: EmailContent, options: { mascotUrl?: string 
   const mascot =
     mascotBlock && options.mascotUrl
       ? row(
-          `<img src="${escapeHtml(options.mascotUrl)}" width="${board.mascot}" height="${board.mascot}" alt="${escapeHtml(mascotBlock.alt)}" style="display:block;width:${board.mascot}px;height:auto;border:0;${font};font-size:${f['text-caption']};color:${c['color-text-muted']}">`,
+          `<img src="${safeHref(options.mascotUrl)}" width="${board.mascot}" height="${board.mascot}" alt="${escapeHtml(mascotBlock.alt)}" style="display:block;width:${board.mascot}px;height:auto;border:0;${font};font-size:${f['text-caption']};color:${c['color-text-muted']}">`,
         )
       : '';
   const shown = content.blocks.filter((b) => b.type !== 'mascot');
