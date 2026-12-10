@@ -23,7 +23,8 @@ export interface DisconnectionEvent {
   readonly tenantId: string;
   readonly instanceId: string;
   readonly name: string;
-  readonly phone: string;
+  /** Número que caiu; `null` quando não se sabe (o e-mail omite). */
+  readonly phone: string | null;
   readonly disconnectedAt: Date;
   /** Preenchido quando o número voltou: a queda não gera aviso. */
   readonly reconnectedAt?: Date | null;

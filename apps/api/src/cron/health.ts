@@ -334,7 +334,7 @@ async function notifyTenant(
     tenantId,
     instanceId: row.id,
     name: row.name,
-    phone: row.down_phone ?? '',
+    phone: row.down_phone,
     disconnectedAt: new Date(row.down_since),
   }));
   const batches = planDisconnectionNotices(events, at);

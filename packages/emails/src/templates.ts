@@ -599,8 +599,8 @@ export function webhookPaused(data: WebhookPausedData, config: EmailConfig): Ema
 
 export interface FallenInstance {
   readonly name: string;
-  /** Telefone em E.164 ou já formatado. */
-  readonly phone: string;
+  /** Telefone em E.164 ou já formatado. Sem ele (`null`, vazio), o e-mail omite o número. */
+  readonly phone?: string | null;
   readonly disconnectedAt: Date;
 }
 
@@ -627,20 +627,24 @@ export function instancesDisconnected(
   };
   const footer = noticeFooter(config, data, 'número desconectado');
   if (list.length === 1) {
-    const phone = formatPhone(first.phone);
+    const phone = fallenPhone(first);
     const at = hourMinute(first.disconnectedAt);
     return {
       subject: `${first.name} caiu`,
-      preheader: `${phone} às ${at}. Envios voltam 409.`,
+      preheader: phone ? `${phone} às ${at}. Envios voltam 409.` : `Às ${at}. Envios voltam 409.`,
       blocks: [
         { type: 'title', text: `${first.name} caiu` },
         {
           type: 'paragraph',
-          parts: [
-            'O WhatsApp encerrou a sessão de ',
-            { nowrap: phone },
-            ` às ${at}. Reconecte pelo celular mesmo, com um código.`,
-          ],
+          parts: phone
+            ? [
+                'O WhatsApp encerrou a sessão de ',
+                { nowrap: phone },
+                ` às ${at}. Reconecte pelo celular mesmo, com um código.`,
+              ]
+            : [
+                `O WhatsApp encerrou a sessão deste número às ${at}. Reconecte pelo celular mesmo, com um código.`,
+              ],
         },
         reconnect,
         footer,
@@ -669,7 +673,7 @@ export function instancesDisconnected(
         type: 'items',
         rows: list.map((i) => ({
           title: i.name,
-          detail: `${formatPhone(i.phone)} · ${hourMinute(i.disconnectedAt)}`,
+          detail: [fallenPhone(i), hourMinute(i.disconnectedAt)].filter(Boolean).join(' · '),
         })),
       },
       reconnect,
@@ -681,6 +685,12 @@ export function instancesDisconnected(
       footer,
     ],
   };
+}
+
+/** Número formatado, ou `null` quando não há (o e-mail nunca mostra um "+" sozinho). */
+function fallenPhone(instance: FallenInstance): string | null {
+  const digits = instance.phone?.replace(/\D/g, '') ?? '';
+  return digits ? formatPhone(digits) : null;
 }
 
 export interface ExportReadyData extends NoticeRecipient {
