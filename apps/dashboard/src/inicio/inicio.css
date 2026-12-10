@@ -112,10 +112,10 @@
   outline: 2px solid var(--color-code-text);
   outline-offset: -2px;
 }
-/* Mesmo valor de `.code .tab.h` no kit (o bloco é escuro nos dois temas). */
+/* Como `.code .tab.h` no kit, mas derivado do token (o bloco é escuro nos dois temas). */
 .inicio .code .tab:hover:not(.s) {
   color: var(--color-code-text);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--color-code-text) 6%, transparent);
 }
 
 /* ── Campos e botões de verdade ── */
