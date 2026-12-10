@@ -4,11 +4,13 @@ import '@zapet/ui/shell.css';
 import './shell/shell.css';
 import './auth/entrada.css';
 import './inicio/inicio.css';
+import './instancias/instancias.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
 import { createInicioApi, Inicio, type InicioApi } from './inicio';
+import { createInstanciasApi, Instancias, type InstanciasApi } from './instancias';
 import {
   createProjectsApi,
   createSessionApi,
@@ -22,6 +24,8 @@ interface Services {
   readonly entrada: EntradaServices;
   /** Sandbox do Início (F2-22): rotas `/dashboard/inicio/*` da API (F2-15), ou o fake no dev. */
   readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
+  /** Instâncias de teste (F2-24): rotas `/dashboard/instances` da API, ou o fake no dev. */
+  readonly instancias?: InstanciasApi;
 }
 
 async function services(): Promise<Services> {
@@ -49,6 +53,7 @@ async function services(): Promise<Services> {
       mode === 'live' ? shellFakes.fakeLiveWorkspace : shellFakes.fakeSandboxWorkspace;
     const session = shellFakes.createFakeSession();
     const inicioFakes = await import('./inicio/testing/fakes');
+    const instanciasFakes = await import('./instancias/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -61,6 +66,7 @@ async function services(): Promise<Services> {
         }),
         apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
       },
+      instancias: instanciasFakes.createFakeInstancias(),
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -81,18 +87,22 @@ async function services(): Promise<Services> {
       turnstile: createTurnstile(siteKey),
     },
     inicio: { api: createInicioApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
+    instancias: createInstanciasApi({ baseUrl: apiUrl }),
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada, inicio } = await services();
+const { shell, entrada, inicio, instancias } = await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,
     entrada: <Entrada services={entrada} />,
-    ...(inicio && { pages: { inicio: <Inicio api={inicio.api} apiOrigin={inicio.apiOrigin} /> } }),
+    pages: {
+      ...(inicio && { inicio: <Inicio api={inicio.api} apiOrigin={inicio.apiOrigin} /> }),
+      ...(instancias && { instancias: <Instancias api={instancias} /> }),
+    },
   }),
 );
 
