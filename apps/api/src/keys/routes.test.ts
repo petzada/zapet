@@ -279,6 +279,21 @@ describe('API keys pelo painel e middleware Bearer (F2-03)', () => {
       'invalid_api_key',
     );
     expect(problem.detail).not.toContain(secret);
+    // Sem oráculo: revogada, desconhecida e ausente respondem igual (fora o request_id).
+    const unknown = await expectProblem(
+      await bearer(`zp_test_${'B'.repeat(32)}`, `${PROBE}/whoami`),
+      401,
+      'invalid_api_key',
+    );
+    const absent = await expectProblem(await request(`${PROBE}/whoami`), 401, 'invalid_api_key');
+    const comparable = (p: Problem) => ({
+      type: p.type,
+      title: p.title,
+      detail: p.detail,
+      hint: p.hint,
+    });
+    expect(comparable(unknown)).toEqual(comparable(problem));
+    expect(comparable(absent)).toEqual(comparable(problem));
     // Revogar de novo não muda nada.
     expect((await call(ana, 'POST', `${KEYS}/${created.id}/revoke`)).status).toBe(200);
   });

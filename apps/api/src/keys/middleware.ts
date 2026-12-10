@@ -9,6 +9,7 @@
 //   `tenant_id` e `project_id` de `c.get('apiKey')`, e `assertSameProject` fecha o resto.
 import { connectionStringFromEnv, createDb, type Db, openSql } from '@zapet/db';
 import type { MiddlewareHandler } from 'hono';
+import { executionContext } from '../dashboard/session.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { type ApiKeyMode, hashApiKey, parseApiKey } from './token.js';
@@ -35,6 +36,10 @@ export type ApiKeyEnv = { Bindings: Env; Variables: ApiKeyVariables };
 
 /** `last_used_at` é gravado no máximo uma vez por minuto por key: leitura não vira escrita. */
 export const LAST_USED_RESOLUTION_SECONDS = 60;
+/** Keys lembradas por isolate para pular o UPDATE do último uso (o banco segue sendo o juiz). */
+const TOUCH_MEMORY_LIMIT = 1000;
+/** `keyId` → quando este isolate gravou o último uso dela (ms). */
+const recentlyTouched = new Map<string, number>();
 /** Conexões por requisição: o pool de verdade é o Hyperdrive. */
 const MAX_CONNECTIONS = 2;
 const BEARER_RE = /^Bearer[ \t]+(\S+)[ \t]*$/i;
@@ -70,7 +75,7 @@ export function apiKeyAuth(options: ApiKeyAuthOptions = {}): MiddlewareHandler<A
     } finally {
       const touched = authenticated;
       const closing = (async () => {
-        if (touched) {
+        if (touched && shouldTouch(touched.keyId, Date.now())) {
           await touchLastUsed(db, touched).catch((error: unknown) => options.onTouchError?.(error));
         }
         await db.end();
@@ -101,6 +106,19 @@ function bearerKey(header: string | undefined): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * Caminho quente: dentro do mesmo isolate, a mesma key só tenta gravar o último uso uma vez por
+ * janela. Sem isso, toda requisição abriria uma transação a mais no banco (mesmo sem linha
+ * alterada). Entre isolates, o `WHERE` do UPDATE continua limitando a uma escrita por minuto.
+ */
+function shouldTouch(keyId: string, now: number): boolean {
+  const last = recentlyTouched.get(keyId);
+  if (last !== undefined && now - last < LAST_USED_RESOLUTION_SECONDS * 1000) return false;
+  if (recentlyTouched.size >= TOUCH_MEMORY_LIMIT) recentlyTouched.clear();
+  recentlyTouched.set(keyId, now);
+  return true;
+}
+
 async function touchLastUsed(db: Db, auth: ApiKeyAuth): Promise<void> {
   await db.withTenant(auth.tenantId, (tx) =>
     tx.query(
@@ -118,16 +136,4 @@ function invalidApiKey(): ApiError {
     detail: 'A key não foi enviada, não existe ou foi revogada.',
     hint: 'Envie `Authorization: Bearer zp_test_...` com uma key ativa do painel, em API keys.',
   });
-}
-
-interface WaitUntil {
-  waitUntil(promise: Promise<unknown>): void;
-}
-
-function executionContext(c: { readonly executionCtx: WaitUntil }): WaitUntil | null {
-  try {
-    return c.executionCtx;
-  } catch {
-    return null;
-  }
 }
