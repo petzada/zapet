@@ -1,5 +1,17 @@
 // Ponto de entrada para os Workers. Nada aqui importa `node:fs`.
 
+export type {
+  AccountSummary,
+  ProvisionInput,
+  ProvisionResult,
+  TermsContext,
+} from './accounts.js';
+export {
+  DEFAULT_PROJECT_NAME,
+  loadAccount,
+  provisionAccount,
+  recordTermsAcceptance,
+} from './accounts.js';
 export type { LatencyStats, TenantLatencyReport } from './bench.js';
 export { measureTenantLatency } from './bench.js';
 export type {
@@ -7,8 +19,10 @@ export type {
   DbEnv,
   DbOptions,
   ResolvedApiKey,
+  ResolvedAuthUser,
   RoleReport,
   Row,
+  SignupConsentInput,
   TenantTx,
   TxTiming,
 } from './client.js';
@@ -18,6 +32,7 @@ export {
   createDbFromEnv,
   isRoleSafe,
   isUuid,
+  openSql,
 } from './client.js';
 export type { Migration, MigrationResult } from './migrate.js';
 export { runMigrations } from './migrate.js';

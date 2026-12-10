@@ -13,4 +13,23 @@ export interface Env {
   readonly DEBUG_TOKEN?: string;
   /** Metadados da versão publicada (binding `version_metadata`); vira o `release` do Sentry. */
   readonly CF_VERSION_METADATA?: { readonly id: string; readonly tag?: string };
+
+  // Banco (D-56): Hyperdrive no Worker publicado; `DATABASE_URL` só fora dele (dev local, E2E).
+  readonly HYPERDRIVE?: { readonly connectionString: string };
+  readonly DATABASE_URL?: string;
+
+  // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
+  /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */
+  readonly BETTER_AUTH_SECRET?: string;
+  /** Secret do Cloudflare Turnstile (secret, obrigatório). */
+  readonly TURNSTILE_SECRET_KEY?: string;
+  /** Origem pública da API, ex.: `https://api.zapet.dev`. Sem ele, usa a origem da requisição. */
+  readonly BETTER_AUTH_URL?: string;
+  /** Origens do painel aceitas no login e nos redirects, separadas por vírgula. */
+  readonly AUTH_TRUSTED_ORIGINS?: string;
+  /** Domínio do cookie de sessão compartilhado com o painel (ex.: `zapet.dev`). */
+  readonly AUTH_COOKIE_DOMAIN?: string;
+  /** OAuth do Google (secrets). Sem os dois, o Google fica desligado. */
+  readonly GOOGLE_CLIENT_ID?: string;
+  readonly GOOGLE_CLIENT_SECRET?: string;
 }

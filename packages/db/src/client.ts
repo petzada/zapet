@@ -22,6 +22,22 @@ export interface ResolvedApiKey {
   tenantStatus: 'active' | 'suspended';
 }
 
+/** Membro da conta ligado a uma identidade de login (Better Auth, D-57). */
+export interface ResolvedAuthUser {
+  userId: string;
+  tenantId: string;
+  role: 'owner' | 'admin' | 'member';
+  tenantStatus: 'active' | 'suspended';
+}
+
+export interface SignupConsentInput {
+  /** E-mail do cadastro por link mágico; `null` no Google (o vínculo é pelo id). */
+  email: string | null;
+  termsVersion: string;
+  /** Validade do aceite pendente, em segundos. */
+  ttlSeconds: number;
+}
+
 export interface Db {
   /**
    * Abre uma transação curta, faz `SET LOCAL app.tenant_id` e roda `fn` nela (D-56, D-121).
@@ -31,6 +47,10 @@ export interface Db {
   withTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
   /** Busca uma API key pelo hash (SHA-256 em hex), antes de se saber o tenant. */
   resolveApiKey(keyHash: string): Promise<ResolvedApiKey | null>;
+  /** Conta de uma identidade de login, antes de se saber o tenant. `null` se ainda não tem. */
+  resolveAuthUser(authUserId: string): Promise<ResolvedAuthUser | null>;
+  /** Grava o aceite dos termos dado no cadastro, antes de existir conta. Devolve o id. */
+  recordSignupConsent(input: SignupConsentInput): Promise<string>;
   /** `SELECT 1` fora de transação: linha de base para medir o custo da transação de tenant. */
   ping(): Promise<void>;
   /** Confere se a role conectada é segura para a RLS valer (D-121). */
@@ -53,7 +73,13 @@ export function isRoleSafe(report: RoleReport): boolean {
 }
 
 export interface DbOptions {
-  connectionString: string;
+  /** Conexão nova. Ignorada quando `sql` vem pronto. */
+  connectionString?: string;
+  /**
+   * Cliente postgres.js já aberto, para dividir a conexão com outra biblioteca na mesma
+   * requisição (ex.: o Better Auth via Kysely). O `end()` do `Db` fecha esse cliente também.
+   */
+  sql?: postgres.Sql;
   /** Conexões no pool. Com Hyperdrive, o pool de verdade fica no Hyperdrive. */
   max?: number;
   /** Recebe a duração de cada transação de tenant (medição de latência da D-121). */
@@ -87,13 +113,28 @@ export function createDbFromEnv(env: DbEnv, options: Omit<DbOptions, 'connection
   return createDb({ ...options, connectionString: connectionStringFromEnv(env) });
 }
 
-export function createDb(options: DbOptions): Db {
-  const sql = postgres(options.connectionString, {
-    max: options.max ?? 5,
+function requireConnectionString(options: DbOptions): string {
+  if (!options.connectionString) throw new Error('db: sem connectionString nem sql');
+  return options.connectionString;
+}
+
+/** Cliente postgres.js com a configuração do Zapet (a mesma de `createDb`). */
+export function openSql(
+  connectionString: string,
+  max = 5,
+  extra: Omit<postgres.Options<Record<string, postgres.PostgresType>>, 'max'> = {},
+): postgres.Sql {
+  return postgres(connectionString, {
     // Evita a consulta extra de tipos a cada conexão nova (recomendado com Hyperdrive).
     fetch_types: false,
     onnotice: false,
-  });
+    ...extra,
+    max,
+  }) as unknown as postgres.Sql;
+}
+
+export function createDb(options: DbOptions): Db {
+  const sql = options.sql ?? openSql(requireConnectionString(options), options.max);
   const onTransaction = options.onTransaction;
 
   return {
@@ -132,6 +173,31 @@ export function createDb(options: DbOptions): Db {
         mode: row.mode as ResolvedApiKey['mode'],
         tenantStatus: row.tenant_status as ResolvedApiKey['tenantStatus'],
       };
+    },
+
+    async resolveAuthUser(authUserId: string): Promise<ResolvedAuthUser | null> {
+      if (!isUuid(authUserId)) return null;
+      const rows = await sql.unsafe(
+        'SELECT user_id, tenant_id, role, tenant_status FROM app.resolve_auth_user($1)',
+        [authUserId],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        userId: row.user_id as string,
+        tenantId: row.tenant_id as string,
+        role: row.role as ResolvedAuthUser['role'],
+        tenantStatus: row.tenant_status as ResolvedAuthUser['tenantStatus'],
+      };
+    },
+
+    async recordSignupConsent(input: SignupConsentInput): Promise<string> {
+      const [row] = await sql.unsafe('SELECT app.record_signup_consent($1, $2, $3) AS id', [
+        input.email,
+        input.termsVersion,
+        Math.trunc(input.ttlSeconds),
+      ]);
+      return String(row?.id);
     },
 
     async ping(): Promise<void> {

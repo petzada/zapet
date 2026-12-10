@@ -6,7 +6,14 @@ import { runMigrations } from './migrate.js';
 import { loadMigrations } from './migrations-fs.js';
 import { startTestDatabase, type TestDatabase } from './testing/pglite.js';
 
-const TABLES = ['tenants', 'users', 'projects', 'api_keys', 'instances'] as const;
+const TABLES = [
+  'tenants',
+  'users',
+  'projects',
+  'api_keys',
+  'instances',
+  'terms_acceptances',
+] as const;
 
 interface Seed {
   tenantId: string;
@@ -22,11 +29,15 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
   const apiKey = `zp_test_${randomUUID().replaceAll('-', '')}`;
   return db.withTenant(tenantId, async (tx) => {
     await tx.query('INSERT INTO tenants (id, name) VALUES ($1, $2)', [tenantId, name]);
-    await tx.query('INSERT INTO users (tenant_id, email, role) VALUES ($1, $2, $3)', [
-      tenantId,
-      `dono@${name}.test`,
-      'owner',
-    ]);
+    const [user] = await tx.query<{ id: string }>(
+      'INSERT INTO users (tenant_id, email, role) VALUES ($1, $2, $3) RETURNING id',
+      [tenantId, `dono@${name}.test`, 'owner'],
+    );
+    await tx.query(
+      `INSERT INTO terms_acceptances (tenant_id, user_id, terms_version, accepted_at, context)
+       VALUES ($1, $2, $3, now(), 'signup')`,
+      [tenantId, user?.id, '2026-12-10'],
+    );
     const [project] = await tx.query<{ id: string }>(
       'INSERT INTO projects (tenant_id, name, is_default) VALUES ($1, $2, true) RETURNING id',
       [tenantId, 'Padrão'],
