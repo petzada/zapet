@@ -38,6 +38,8 @@ export interface Env {
   readonly SANDBOX?: DurableObjectNamespace;
   /** `Idempotency-Key` e dedupe do envio (F2-08, D-47): Durable Object `IdempotencyStore`. */
   readonly IDEMPOTENCY?: DurableObjectNamespace;
+  /** Rate limit (F2-09, D-49): Durable Object `RateLimiter`, um por balde. */
+  readonly RATE_LIMIT?: DurableObjectNamespace;
 
   // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
   // devolve as mensagens.
@@ -45,6 +47,12 @@ export interface Env {
   readonly WEBHOOK_DELIVERIES?: Queue<WebhookQueueMessage>;
   /** Chave que cifra os segredos dos endpoints no banco, 32+ caracteres (secret). */
   readonly WEBHOOK_SECRETS_KEY?: string;
+
+  /**
+   * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de
+   * webhook grandes demais para a fila (`ingress-payloads/`) e apaga depois de consumir.
+   */
+  readonly MEDIA_BUCKET?: R2Bucket;
 
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */

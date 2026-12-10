@@ -43,6 +43,10 @@
 //   wrangler secret put EMAIL_REPLY_TO            (opcional)
 //   wrangler secret put EMAIL_MASCOT_URL          (opcional)
 //   wrangler secret put MILLIONSEND_API_URL       (opcional)
+//
+// Eventos do fornecedor (F3-03): consome a fila que o apps/ingress grava. A DLQ é criada uma vez,
+// antes do primeiro deploy com o consumidor:
+//   wrangler queues create zapet-ingress-events-dlq
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -76,20 +80,30 @@
   ],
   // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
   // Idempotência do envio (F2-08, D-47): um DO por tenant, com storage SQLite.
+  // Rate limit (F2-09, D-49): um DO por balde (envio por instância, leitura por key), só memória.
   "durable_objects": {
     "bindings": [
       { "name": "SANDBOX", "class_name": "SandboxInstance" },
-      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" }
+      { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" },
+      { "name": "RATE_LIMIT", "class_name": "RateLimiter" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] },
-    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] }
+    { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] },
+    { "tag": "v3", "new_sqlite_classes": ["RateLimiter"] }
   ],
+  // Filas (D-55). Um Worker tem um só handler `queue`: o index.ts despacha por `batch.queue`.
+  //
   // Entrega dos webhooks (F2-10, D-24): o próprio Worker produz e consome. As novas tentativas
   // (8 em ~21 h) são mensagens novas com `delaySeconds`, controladas pelo banco; o `max_retries`
   // só cobre erro inesperado do consumidor. A fila precisa existir na conta:
   //   wrangler queues create zapet-webhook-deliveries
+  //
+  // Eventos do fornecedor (F3-03): o `apps/ingress` grava cada webhook em `zapet-ingress-events`,
+  // e a API traduz para os eventos Zapet (src/events), que seguem para a fila de entrega acima.
+  // Uma entrega por vez dentro do lote; falha temporária volta para a fila, e o que esgota as
+  // tentativas vai para a DLQ `zapet-ingress-events-dlq`.
   "queues": {
     "producers": [{ "binding": "WEBHOOK_DELIVERIES", "queue": "zapet-webhook-deliveries" }],
     "consumers": [
@@ -100,12 +114,21 @@
         "max_retries": 10,
         // Erro inesperado no meio de uma tentativa: só repete depois de a reserva vencer (60 s).
         "retry_delay": 70
+      },
+      {
+        "queue": "zapet-ingress-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 10,
+        "dead_letter_queue": "zapet-ingress-events-dlq"
       }
     ]
   },
   // Cron Triggers (F3-10): health check das instâncias de produção e aviso de número desconectado.
   // A expressão tem de bater com INSTANCE_HEALTH_CRON (src/cron/index.ts).
   "triggers": { "crons": ["*/5 * * * *"] },
+  // Corpos de webhook grandes (`ingress-payloads/`), gravados pelo ingress no mesmo bucket.
+  "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "zapet-media" }],
   "upload_source_maps": true,
   "send_metrics": false
 }

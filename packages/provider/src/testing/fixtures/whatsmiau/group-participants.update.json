@@ -1,0 +1,27 @@
+{
+  "event": "group-participants.update",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T16:00:00Z",
+  "data": {
+    "id": "120363000000000001@g.us",
+    "author": "100000000000009@lid",
+    "participants": [
+      {
+        "id": "100000000000003@lid",
+        "phoneNumber": "5511900003333@s.whatsapp.net",
+        "admin": false
+      }
+    ],
+    "action": "promote",
+    "participantsData": [
+      {
+        "jid": {
+          "id": "100000000000003@lid",
+          "phoneNumber": "5511900003333@s.whatsapp.net",
+          "admin": false
+        }
+      }
+    ]
+  },
+  "sender": "5511900009999@s.whatsapp.net"
+}

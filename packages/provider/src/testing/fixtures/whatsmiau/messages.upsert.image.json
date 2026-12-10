@@ -1,0 +1,27 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T14:35:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900001111@s.whatsapp.net",
+      "fromMe": false,
+      "id": "3EB0EXEMPLO0000000002"
+    },
+    "pushName": "Contato Exemplo",
+    "status": "received",
+    "message": {
+      "imageMessage": {
+        "mimetype": "image/jpeg",
+        "caption": "Foto do produto",
+        "height": 1080,
+        "width": 1920,
+        "fileLength": "245832"
+      },
+      "mediaUrl": "https://storage.whatsmiau.io/media/3EB0EXEMPLO0000000002.jpg"
+    },
+    "messageType": "imageMessage",
+    "messageTimestamp": 1743350100,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

@@ -21,6 +21,7 @@ import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.
 import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
+import { outgoingRecorder } from '../events/outgoing.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { sandboxPhone } from '../instances/store.js';
 import type { LogEntry } from '../log.js';
@@ -208,7 +209,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   app.route(
     LIVE,
     messagesRoutes({
-      live: { provider: () => live.provider },
+      live: { provider: () => live.provider, registerOutgoing: outgoingRecorder(() => db) },
       waitMs: FAST_WAIT_MS,
       onLateFailure: (failure) => late.push(failure),
     }),
@@ -382,7 +383,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   });
 
   describe('contrato (OpenAPI)', () => {
-    it('declara POST com 200 (dedupe), 201, 202, 4XX e 5XX e os headers da F2-08', () => {
+    it('declara POST com 200 (dedupe), 201, 202, 429 (rate limit, F2-09), 4XX e 5XX e os headers da F2-08', () => {
       const doc = parse(openapiYaml) as {
         paths: Record<
           string,
@@ -390,7 +391,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         >;
       };
       const responses = doc.paths['/v1/instances/{instance_id}/messages']?.post?.responses ?? {};
-      expect(Object.keys(responses).sort()).toEqual(['200', '201', '202', '4XX', '5XX']);
+      expect(Object.keys(responses).sort()).toEqual(['200', '201', '202', '429', '4XX', '5XX']);
       const dedupe = responses['200'] as { headers?: Record<string, unknown> };
       expect(Object.keys(dedupe.headers ?? {})).toEqual(['Zapet-Duplicate-Of']);
       const params = doc.paths['/v1/instances/{instance_id}/messages']?.post?.parameters ?? [];
@@ -631,6 +632,17 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
       const ref = [...refs.entries()].at(-1)?.[1] ?? '';
       const outbox = fake.outbox(ref);
       expect(outbox.at(-1)?.message.to).toEqual({ phone: '+5511955554444' });
+      // F3-03: o envio fica à espera do eco `fromMe`, com o `msg_...` e o `chat_id` da resposta.
+      const rows = await db.withTenant(ana.tenantId, (tx) =>
+        tx.query<{ message_id: string; chat_id: string; source: string; state: string }>(
+          `SELECT message_id, chat_id, source, state FROM provider_messages
+            WHERE tenant_id = $1 AND instance_id = $2`,
+          [ana.tenantId, fromPublicId('inst', instanceId)],
+        ),
+      );
+      expect(rows).toEqual([
+        { message_id: body.id, chat_id: body.chat.chat_id, source: 'api', state: 'pending_echo' },
+      ]);
     });
 
     it('provider lento: 202 queued; falha tardia só avisa o code', async () => {

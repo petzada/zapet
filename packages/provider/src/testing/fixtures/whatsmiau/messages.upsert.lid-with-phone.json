@@ -1,0 +1,21 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:20:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900002222@s.whatsapp.net",
+      "remoteLid": "100000000000001@lid",
+      "fromMe": false,
+      "id": "3EB0EXEMPLOLID0000002"
+    },
+    "pushName": "Contato Sem Número",
+    "status": "received",
+    "message": {
+      "conversation": "Agora com número."
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1743348000,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}
