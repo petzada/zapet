@@ -385,6 +385,11 @@ describe('health check das instâncias por Cron (F3-10)', () => {
     });
     expect(statusCalls).toHaveLength(2);
     expect(report.aborted).toBe(true);
+    // As três da Pet Feliz empatam em `health_checked_at` (todas conferidas em at(5)); o
+    // desempate é pelo `id`, um UUID aleatório. Qual delas fica de fora muda a cada execução.
+    const petFeliz = [...a.instances.values()].map((i) => i.ref);
+    const leftOut = petFeliz.filter((ref) => !statusCalls.includes(ref));
+    expect(leftOut).toHaveLength(1);
     statusCalls = [];
     await runInstanceHealth({
       db,
@@ -396,7 +401,7 @@ describe('health check das instâncias por Cron (F3-10)', () => {
       limits: { maxChecks: 2, concurrency: 1 },
     });
     // A segunda execução começa pelas que ficaram de fora da primeira.
-    expect(statusCalls).toContain(inst(a, 'Delivery').ref);
+    expect(statusCalls[0]).toBe(leftOut[0]);
   });
 
   it('log sem telefone nem e-mail', async () => {

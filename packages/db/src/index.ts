@@ -20,6 +20,7 @@ export type {
   DbOptions,
   ResolvedApiKey,
   ResolvedAuthUser,
+  ResolvedProviderInstance,
   RoleReport,
   Row,
   SignupConsentInput,

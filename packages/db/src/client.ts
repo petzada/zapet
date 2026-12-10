@@ -22,6 +22,14 @@ export interface ResolvedApiKey {
   tenantStatus: 'active' | 'suspended';
 }
 
+/** Instância de produção achada pela referência opaca no fornecedor (`zp_<ulid>`). */
+export interface ResolvedProviderInstance {
+  instanceId: string;
+  tenantId: string;
+  projectId: string;
+  mode: 'live' | 'test';
+}
+
 /** Membro da conta ligado a uma identidade de login (Better Auth, D-57). */
 export interface ResolvedAuthUser {
   userId: string;
@@ -63,6 +71,11 @@ export interface Db {
   resolveApiKey(keyHash: string): Promise<ResolvedApiKey | null>;
   /** Conta de uma identidade de login, antes de se saber o tenant. `null` se ainda não tem. */
   resolveAuthUser(authUserId: string): Promise<ResolvedAuthUser | null>;
+  /**
+   * Instância pela referência no fornecedor, antes de se saber o tenant (o webhook só traz a
+   * referência). Devolve o tenant para abrir a transação certa; `null` se não existe.
+   */
+  resolveProviderInstance(providerInstanceName: string): Promise<ResolvedProviderInstance | null>;
   /** Grava o aceite dos termos dado no cadastro, antes de existir conta. Devolve o id. */
   recordSignupConsent(input: SignupConsentInput): Promise<string>;
   /** Entra na lista de espera, com dedupe pelo e-mail (F1-03). Não há tenant aqui. */
@@ -112,6 +125,8 @@ export interface DbEnv {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY_HASH = /^[0-9a-f]{64}$/;
+/** Mesmo formato do `CHECK` de `instances.provider_instance_name` (migration 0001). */
+const PROVIDER_INSTANCE_NAME = /^zp_[A-Za-z0-9._-]{1,37}$/;
 
 export function isUuid(value: string): boolean {
   return UUID.test(value);
@@ -204,6 +219,22 @@ export function createDb(options: DbOptions): Db {
         tenantId: row.tenant_id as string,
         role: row.role as ResolvedAuthUser['role'],
         tenantStatus: row.tenant_status as ResolvedAuthUser['tenantStatus'],
+      };
+    },
+
+    async resolveProviderInstance(name: string): Promise<ResolvedProviderInstance | null> {
+      if (!PROVIDER_INSTANCE_NAME.test(name)) return null;
+      const rows = await sql.unsafe(
+        'SELECT instance_id, tenant_id, project_id, mode FROM app.resolve_provider_instance($1)',
+        [name],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        instanceId: row.instance_id as string,
+        tenantId: row.tenant_id as string,
+        projectId: row.project_id as string,
+        mode: row.mode as ResolvedProviderInstance['mode'],
       };
     },
 

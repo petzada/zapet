@@ -1,0 +1,15 @@
+{
+  "event": "call",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-08-15T12:00:00Z",
+  "data": {
+    "callId": "CALLEXEMPLO1",
+    "from": "5511900001111@s.whatsapp.net",
+    "callCreator": "5511900001111@s.whatsapp.net",
+    "status": "offer",
+    "media": "audio",
+    "isVideo": false,
+    "isGroup": false,
+    "rtcMediaAvailable": false
+  }
+}

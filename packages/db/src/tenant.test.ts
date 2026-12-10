@@ -18,6 +18,9 @@ const TABLES = [
   'webhook_endpoints',
   'webhook_deliveries',
   'funnel_events',
+  'chats',
+  'provider_messages',
+  'instance_connections',
 ] as const;
 
 interface Seed {
@@ -55,6 +58,23 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
     const [instance] = await tx.query<{ id: string }>(
       'INSERT INTO instances (tenant_id, project_id, mode, name) VALUES ($1, $2, $3, $4) RETURNING id',
       [tenantId, projectId, 'test', 'Loja'],
+    );
+    // Estado da tradução de eventos do fornecedor (F3-03, migration 0006).
+    const chatId = `chat_${name.padEnd(22, '0').slice(0, 22)}`;
+    await tx.query(
+      `INSERT INTO chats (tenant_id, instance_id, id, type, phone, address)
+       VALUES ($1, $2, $3, 'user', '+5511900001111', '5511900001111@s.whatsapp.net')`,
+      [tenantId, instance?.id, chatId],
+    );
+    await tx.query(
+      `INSERT INTO provider_messages
+         (tenant_id, instance_id, provider_message_id, message_id, chat_id, from_me, source, state)
+       VALUES ($1, $2, 'EXEMPLO1', $3, $4, false, 'phone', 'received')`,
+      [tenantId, instance?.id, `msg_${name.padEnd(22, '0').slice(0, 22)}`, chatId],
+    );
+    await tx.query(
+      'INSERT INTO instance_connections (tenant_id, instance_id, connected) VALUES ($1, $2, false)',
+      [tenantId, instance?.id],
     );
     await tx.query('INSERT INTO subscriptions (tenant_id, plan) VALUES ($1, $2)', [
       tenantId,

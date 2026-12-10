@@ -1,0 +1,489 @@
+// Tradução dos eventos neutros do fornecedor (`readInboundEvents`, @zapet/provider) para os
+// eventos públicos do Zapet (D-24, D-93.6, D-119), dentro da transação do tenant da instância.
+//
+// Regras (refs na SPEC):
+// - `chat_id` estável com LID + telefone unificados (D-19, `chats.ts`).
+// - Dedupe por `key.id` da mensagem (`provider_messages`): repetição não gera evento de novo;
+//   `messages.undecryptable` só marca o id, e a cópia que chega depois com `recovered: true` é
+//   que vira `message.received`; `messages.set` (histórico) só registra, sem evento (D-118).
+// - `sent` = eco `fromMe` em `messages.upsert` (D-122.3): o envio da API fica `pending_echo`
+//   até o eco; eco sem envio registrado é mensagem mandada pelo celular (`source: phone`).
+// - `message.status` só avança (`delivered` → `read`), nunca volta.
+// - `instance.disconnected.reason` vem do provider, com `unknown` para o que não é certo
+//   (D-93.7); `instance.phone_changed` sai da comparação do `wuid` com o último número (D-93.12).
+//
+// Nada aqui escreve log: os dados têm telefone e conteúdo (D-40). Quem chama loga só contagens.
+import type { WebhookEvent, WebhookEventSource, WebhookEventType } from '@zapet/contracts';
+import type { TenantTx } from '@zapet/db';
+import type { InboundContent, InboundEvent, InboundParty } from '@zapet/provider';
+import { toPublicId } from '../ids.js';
+import { type InstanceContext, type PublicChat, resolveChat } from './chats.js';
+import { eventIdFor, messageIdFor } from './ids.js';
+
+export const EVENTS_API_VERSION = 'v1';
+
+/** Um evento a publicar, antes do envelope. */
+interface Draft {
+  readonly type: WebhookEventType;
+  readonly createdAt: string;
+  readonly fromMe: boolean | null;
+  readonly source: WebhookEventSource | null;
+  readonly data: Record<string, unknown>;
+  /** Número do envelope quando o próprio evento o define (conexão); senão, o atual. */
+  readonly connectedPhone?: string | null;
+}
+
+export interface TranslateInput {
+  /** Semente dos ids dos eventos (o `ing_...` da entrega): reprocessar dá os mesmos ids. */
+  readonly seed: string;
+  /** Quando o ingress recebeu (ISO 8601): horário dos eventos sem horário próprio. */
+  readonly receivedAt: string;
+  readonly events: readonly InboundEvent[];
+}
+
+export interface TranslateResult {
+  readonly events: WebhookEvent[];
+  /** Códigos crus de queda vistos, só para confirmar o mapeamento da D-93.7 no log. */
+  readonly disconnectCodes: number[];
+}
+
+type MessageRow = {
+  message_id: string;
+  chat_id: string;
+  from_me: boolean;
+  source: WebhookEventSource;
+  state: 'pending_echo' | 'sent' | 'failed' | 'received' | 'undecryptable' | 'history';
+  status: 'delivered' | 'read' | null;
+};
+
+const STATUS_RANK = { delivered: 1, read: 2 } as const;
+
+/** Traduz os eventos de uma entrega. Roda dentro de `withTenant(ctx.tenantId)`. */
+export async function translate(
+  tx: TenantTx,
+  ctx: InstanceContext,
+  input: TranslateInput,
+): Promise<TranslateResult> {
+  const drafts: Draft[] = [];
+  const disconnectCodes: number[] = [];
+  const t = new Translator(tx, ctx, input.receivedAt, drafts);
+  for (const event of input.events) {
+    if (event.kind === 'disconnected' && event.code !== null) disconnectCodes.push(event.code);
+    await t.handle(event);
+  }
+
+  const connectedPhone = drafts.length > 0 ? await t.connectedPhone() : null;
+  const events: WebhookEvent[] = [];
+  for (const [index, draft] of drafts.entries()) {
+    events.push({
+      id: await eventIdFor(`${input.seed}:${index}`),
+      type: draft.type,
+      created_at: draft.createdAt,
+      livemode: ctx.mode === 'live',
+      project_id: toPublicId('proj', ctx.projectId),
+      instance_id: toPublicId('inst', ctx.instanceId),
+      // Conexão: o número do próprio evento (`connected`) ou `null` depois da queda.
+      connected_phone: draft.connectedPhone !== undefined ? draft.connectedPhone : connectedPhone,
+      api_version: EVENTS_API_VERSION,
+      from_me: draft.fromMe,
+      source: draft.source,
+      redelivered: false,
+      data: draft.data,
+    });
+  }
+  return { events, disconnectCodes };
+}
+
+class Translator {
+  readonly #tx: TenantTx;
+  readonly #ctx: InstanceContext;
+  readonly #receivedAt: string;
+  readonly #out: Draft[];
+
+  constructor(tx: TenantTx, ctx: InstanceContext, receivedAt: string, out: Draft[]) {
+    this.#tx = tx;
+    this.#ctx = ctx;
+    this.#receivedAt = receivedAt;
+    this.#out = out;
+  }
+
+  async handle(event: InboundEvent): Promise<void> {
+    switch (event.kind) {
+      case 'message':
+        return event.history ? this.#history(event) : this.#message(event);
+      case 'message_undecryptable':
+        return this.#undecryptable(event);
+      case 'message_status':
+        return this.#status(event);
+      case 'message_edited':
+        return this.#edited(event);
+      case 'message_deleted':
+        return this.#deleted(event);
+      case 'connected':
+        return this.#connected(event.phone);
+      case 'disconnected':
+        return this.#disconnected(event.reason);
+      case 'contacts':
+        for (const contact of event.contacts) await resolveChat(this.#tx, this.#ctx, contact);
+        return;
+      case 'group_participants':
+        return this.#groupParticipants(event);
+    }
+  }
+
+  /** Número conectado agora (`null` fora de `connected`), para o envelope. */
+  async connectedPhone(): Promise<string | null> {
+    const [row] = await this.#tx.query<{ connected: boolean; phone: string | null }>(
+      `SELECT connected, phone FROM instance_connections
+        WHERE tenant_id = $1 AND instance_id = $2`,
+      [this.#ctx.tenantId, this.#ctx.instanceId],
+    );
+    return row?.connected ? row.phone : null;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Mensagens
+
+  async #message(event: Extract<InboundEvent, { kind: 'message' }>): Promise<void> {
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+    const sender = await this.#sender(event.sender);
+    const existing = await this.#row(event.messageId);
+    const createdAt = event.timestamp ?? this.#receivedAt;
+
+    if (!event.fromMe) {
+      // Já publicada: repetição do fornecedor ou o mesmo `key.id` por outro caminho.
+      if (existing && existing.state !== 'undecryptable' && existing.state !== 'history') return;
+      const messageId =
+        existing?.message_id ?? (await messageIdFor(this.#ctx.instanceId, event.messageId));
+      await this.#upsertRow(event.messageId, messageId, chat.chat_id, false, 'phone', 'received');
+      this.#emit('message.received', createdAt, false, 'phone', {
+        chat,
+        ...(sender && { sender }),
+        message: await this.#publicMessage(messageId, event.content, event.quotedMessageId),
+      });
+      return;
+    }
+
+    // Eco da própria instância (D-122.3). Já confirmado: repetição.
+    if (existing && (existing.state === 'sent' || existing.state === 'received')) return;
+    if (existing?.state === 'pending_echo' || existing?.state === 'failed') {
+      // Envio da API confirmado. Se o prazo de 60 s já tinha virado `failed`, o eco atrasado
+      // corrige: a mensagem saiu.
+      await this.#setState(event.messageId, 'sent');
+      this.#emit('message.sent', createdAt, true, existing.source, {
+        message_id: existing.message_id,
+        status: 'sent',
+        type: event.content.type,
+        chat,
+      });
+      return;
+    }
+    // Sem envio registrado: saiu do celular (ou de outro aparelho da conta).
+    const messageId =
+      existing?.message_id ?? (await messageIdFor(this.#ctx.instanceId, event.messageId));
+    await this.#upsertRow(event.messageId, messageId, chat.chat_id, true, 'phone', 'sent');
+    this.#emit('message.sent', createdAt, true, 'phone', {
+      message_id: messageId,
+      status: 'sent',
+      type: event.content.type,
+      chat,
+      message: await this.#publicMessage(messageId, event.content, event.quotedMessageId),
+    });
+  }
+
+  async #history(event: Extract<InboundEvent, { kind: 'message' }>): Promise<void> {
+    // Histórico (D-118): sem evento; só registra o id para o dedupe e aprende o contato.
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+    await this.#insertRowIfAbsent(event.messageId, chat.chat_id, event.fromMe, 'history');
+  }
+
+  async #undecryptable(event: Extract<InboundEvent, { kind: 'message_undecryptable' }>) {
+    // Sem evento público: a cópia, se vier, chega com `recovered: true` e vira `received`.
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+    await this.#insertRowIfAbsent(event.messageId, chat.chat_id, event.fromMe, 'undecryptable');
+  }
+
+  async #status(event: Extract<InboundEvent, { kind: 'message_status' }>): Promise<void> {
+    // Só o status das mensagens que a instância mandou interessa ao cliente.
+    if (!event.fromMe) return;
+    const row = await this.#row(event.messageId);
+    if (!row?.from_me) return;
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+
+    if (row.state === 'pending_echo' || row.state === 'failed') {
+      // Entregue antes do eco chegar (sem ordem garantida): entregue implica enviada.
+      await this.#setState(event.messageId, 'sent');
+      this.#emit('message.sent', this.#receivedAt, true, row.source, {
+        message_id: row.message_id,
+        status: 'sent',
+        chat,
+      });
+    }
+    if (row.status !== null && STATUS_RANK[row.status] >= STATUS_RANK[event.status]) return;
+    await this.#tx.query(
+      `UPDATE provider_messages SET status = $4, updated_at = now()
+        WHERE tenant_id = $1 AND instance_id = $2 AND provider_message_id = $3`,
+      [this.#ctx.tenantId, this.#ctx.instanceId, event.messageId, event.status],
+    );
+    this.#emit('message.status', this.#receivedAt, true, row.source, {
+      message_id: row.message_id,
+      status: event.status,
+      chat,
+    });
+  }
+
+  async #edited(event: Extract<InboundEvent, { kind: 'message_edited' }>): Promise<void> {
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+    const row = await this.#row(event.messageId);
+    const messageId = await this.#messageId(event.messageId, row);
+    this.#emit(
+      'message.edited',
+      event.timestamp ?? this.#receivedAt,
+      event.fromMe,
+      event.fromMe ? (row?.source ?? 'phone') : 'phone',
+      { chat, message: await this.#publicMessage(messageId, event.content, null) },
+    );
+  }
+
+  async #deleted(event: Extract<InboundEvent, { kind: 'message_deleted' }>): Promise<void> {
+    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    if (!chat) return;
+    const row = await this.#row(event.messageId);
+    this.#emit(
+      'message.deleted',
+      this.#receivedAt,
+      event.fromMe,
+      event.fromMe ? (row?.source ?? 'phone') : 'phone',
+      { message_id: await this.#messageId(event.messageId, row), chat },
+    );
+  }
+
+  async #groupParticipants(event: Extract<InboundEvent, { kind: 'group_participants' }>) {
+    const chat = await resolveChat(this.#tx, this.#ctx, event.group);
+    if (!chat) return;
+    const participants: PublicChat[] = [];
+    for (const party of event.participants) {
+      const resolved = await resolveChat(this.#tx, this.#ctx, party);
+      if (resolved) participants.push(resolved);
+    }
+    const author = event.author ? await resolveChat(this.#tx, this.#ctx, event.author) : null;
+    this.#emit('group.participants_changed', this.#receivedAt, null, null, {
+      chat,
+      action: event.action,
+      participants,
+      author,
+    });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Conexão
+
+  async #connected(phone: string | null): Promise<void> {
+    const previous = await this.#connection();
+    if (previous?.connected && (phone === null || previous.phone === phone)) return;
+    const current = phone ?? previous?.phone ?? null;
+    await this.#saveConnection(true, current);
+    if (previous?.phone && phone && previous.phone !== phone) {
+      // Outro número na mesma instância (D-93.12): o painel pergunta se arquiva a Inbox anterior.
+      this.#emit(
+        'instance.phone_changed',
+        this.#receivedAt,
+        null,
+        null,
+        { previous_phone: previous.phone, phone },
+        current,
+      );
+    }
+    this.#emit('instance.connected', this.#receivedAt, null, null, { phone: current }, current);
+  }
+
+  async #disconnected(reason: string): Promise<void> {
+    const previous = await this.#connection();
+    // Já desconectada: repetição, nada a avisar.
+    if (previous && !previous.connected) return;
+    await this.#saveConnection(false, previous?.phone ?? null);
+    this.#emit('instance.disconnected', this.#receivedAt, null, null, { reason }, null);
+  }
+
+  async #connection(): Promise<{ connected: boolean; phone: string | null } | undefined> {
+    const [row] = await this.#tx.query<{ connected: boolean; phone: string | null }>(
+      `SELECT connected, phone FROM instance_connections
+        WHERE tenant_id = $1 AND instance_id = $2 FOR UPDATE`,
+      [this.#ctx.tenantId, this.#ctx.instanceId],
+    );
+    return row;
+  }
+
+  async #saveConnection(connected: boolean, phone: string | null): Promise<void> {
+    await this.#tx.query(
+      `INSERT INTO instance_connections (tenant_id, instance_id, connected, phone)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (instance_id) DO UPDATE
+         SET connected = EXCLUDED.connected, phone = EXCLUDED.phone, updated_at = now()
+       WHERE instance_connections.tenant_id = EXCLUDED.tenant_id`,
+      [this.#ctx.tenantId, this.#ctx.instanceId, connected, phone],
+    );
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Apoio
+
+  #emit(
+    type: WebhookEventType,
+    createdAt: string,
+    fromMe: boolean | null,
+    source: WebhookEventSource | null,
+    data: Record<string, unknown>,
+    connectedPhone?: string | null,
+  ): void {
+    this.#out.push({
+      type,
+      createdAt,
+      fromMe,
+      source,
+      data,
+      ...(connectedPhone !== undefined && { connectedPhone }),
+    });
+  }
+
+  async #sender(party: InboundParty | null): Promise<PublicChat | null> {
+    return party ? resolveChat(this.#tx, this.#ctx, party) : null;
+  }
+
+  async #row(providerMessageId: string): Promise<MessageRow | undefined> {
+    const [row] = await this.#tx.query<MessageRow>(
+      `SELECT message_id, chat_id, from_me, source, state, status FROM provider_messages
+        WHERE tenant_id = $1 AND instance_id = $2 AND provider_message_id = $3
+        FOR UPDATE`,
+      [this.#ctx.tenantId, this.#ctx.instanceId, providerMessageId],
+    );
+    return row;
+  }
+
+  /** `msg_...` de uma mensagem do fornecedor: o registrado, ou o derivado do `key.id`. */
+  async #messageId(providerMessageId: string, row?: MessageRow): Promise<string> {
+    const known = row ?? (await this.#row(providerMessageId));
+    return known?.message_id ?? messageIdFor(this.#ctx.instanceId, providerMessageId);
+  }
+
+  async #upsertRow(
+    providerMessageId: string,
+    messageId: string,
+    chatId: string,
+    fromMe: boolean,
+    source: WebhookEventSource,
+    state: MessageRow['state'],
+  ): Promise<void> {
+    await this.#tx.query(
+      `INSERT INTO provider_messages
+         (tenant_id, instance_id, provider_message_id, message_id, chat_id, from_me, source, state)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (instance_id, provider_message_id) DO UPDATE
+         SET state = EXCLUDED.state, chat_id = EXCLUDED.chat_id, updated_at = now()
+       WHERE provider_messages.tenant_id = EXCLUDED.tenant_id`,
+      [
+        this.#ctx.tenantId,
+        this.#ctx.instanceId,
+        providerMessageId,
+        messageId,
+        chatId,
+        fromMe,
+        source,
+        state,
+      ],
+    );
+  }
+
+  async #insertRowIfAbsent(
+    providerMessageId: string,
+    chatId: string,
+    fromMe: boolean,
+    state: 'history' | 'undecryptable',
+  ): Promise<void> {
+    await this.#tx.query(
+      `INSERT INTO provider_messages
+         (tenant_id, instance_id, provider_message_id, message_id, chat_id, from_me, source, state)
+       VALUES ($1, $2, $3, $4, $5, $6, 'phone', $7)
+       ON CONFLICT (instance_id, provider_message_id) DO NOTHING`,
+      [
+        this.#ctx.tenantId,
+        this.#ctx.instanceId,
+        providerMessageId,
+        await messageIdFor(this.#ctx.instanceId, providerMessageId),
+        chatId,
+        fromMe,
+        state,
+      ],
+    );
+  }
+
+  async #setState(providerMessageId: string, state: MessageRow['state']): Promise<void> {
+    await this.#tx.query(
+      `UPDATE provider_messages SET state = $4, updated_at = now()
+        WHERE tenant_id = $1 AND instance_id = $2 AND provider_message_id = $3`,
+      [this.#ctx.tenantId, this.#ctx.instanceId, providerMessageId, state],
+    );
+  }
+
+  /** `message` dos eventos, no formato do corpo do envio (D-22): uma chave por tipo. */
+  async #publicMessage(
+    messageId: string,
+    content: InboundContent,
+    quotedProviderId: string | null,
+  ): Promise<Record<string, unknown>> {
+    const message: Record<string, unknown> = { id: messageId, type: content.type };
+    switch (content.type) {
+      case 'text':
+        message.text = content.text;
+        break;
+      case 'image':
+      case 'video':
+      case 'audio':
+      case 'document':
+      case 'sticker':
+        message[content.type] = compact({
+          mime_type: content.mimeType,
+          caption: content.caption,
+          filename: content.filename,
+          seconds: content.seconds,
+          ...(content.type === 'audio' && { voice: content.voice }),
+        });
+        break;
+      case 'location':
+        message.location = compact({
+          latitude: content.latitude,
+          longitude: content.longitude,
+          name: content.name,
+          address: content.address,
+        });
+        break;
+      case 'contact':
+        message.contact = { name: content.name, phone: content.phone };
+        break;
+      case 'reaction':
+        message.reaction = {
+          message_id: await this.#messageId(content.targetMessageId),
+          emoji: content.emoji,
+        };
+        break;
+      case 'list_reply':
+      case 'button_reply':
+        message[content.type] = { id: content.id, title: content.title };
+        break;
+      case 'unsupported':
+        break;
+    }
+    if (quotedProviderId) message.reply_to = await this.#messageId(quotedProviderId);
+    return message;
+  }
+}
+
+/** Tira os campos `null` (o formato do corpo de envio não tem `null`). */
+function compact(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null && v !== undefined));
+}

@@ -1,0 +1,21 @@
+{
+  "event": "messages.edited",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T16:10:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900001111@s.whatsapp.net",
+      "id": "3EB0EXEMPLO0000000001",
+      "fromMe": false
+    },
+    "editedMessage": {
+      "conversation": "Texto editado"
+    },
+    "messageType": "conversation",
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA",
+    "pushName": "Contato Exemplo",
+    "status": "received",
+    "messageTimestamp": 1743351000,
+    "source": "whatsapp"
+  }
+}
