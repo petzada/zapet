@@ -3,10 +3,12 @@ import '@zapet/ui/components.css';
 import '@zapet/ui/shell.css';
 import './shell/shell.css';
 import './auth/entrada.css';
+import './inicio/inicio.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
+import { Inicio, type InicioApi } from './inicio';
 import {
   createProjectsApi,
   createSessionApi,
@@ -18,6 +20,12 @@ import {
 interface Services {
   readonly shell: ShellServices;
   readonly entrada: EntradaServices;
+  /**
+   * Sandbox do Início (F2-22). Por enquanto só existe com dados falsos, no `pnpm dev`: as rotas
+   * de painel do checklist ainda não existem na API, então em produção a página segue no aviso
+   * de "em construção" em vez de mostrar dados inventados.
+   */
+  readonly inicio?: InicioApi;
 }
 
 async function services(): Promise<Services> {
@@ -44,9 +52,12 @@ async function services(): Promise<Services> {
     const workspace =
       mode === 'live' ? shellFakes.fakeLiveWorkspace : shellFakes.fakeSandboxWorkspace;
     const session = shellFakes.createFakeSession();
+    const inicioFakes = await import('./inicio/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
+      // Um agente "envia" a 1ª mensagem 6 s depois da instância criada, para ver a celebração.
+      inicio: inicioFakes.createFakeInicio({ autoFirstMessageMs: 6000 }),
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -72,9 +83,13 @@ async function services(): Promise<Services> {
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada } = await services();
+const { shell, entrada, inicio } = await services();
 const router = createBrowserRouter(
-  shellRoutes({ services: shell, entrada: <Entrada services={entrada} /> }),
+  shellRoutes({
+    services: shell,
+    entrada: <Entrada services={entrada} />,
+    ...(inicio && { pages: { inicio: <Inicio api={inicio} /> } }),
+  }),
 );
 
 createRoot(root).render(

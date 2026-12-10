@@ -1,0 +1,285 @@
+/* Início (design/telas/inicio.html). Requer tokens.css, components.css e shell.css do
+   @zapet/ui, mais o shell.css da casca.
+   - o que o quadro traz em linha (`style="..."`) vem para cá com os mesmos valores, por token;
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.d`) viram :hover e :focus-visible,
+     com os valores do kit;
+   - campos, botões e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+
+/* A página entra direto na coluna `.main` da casca. */
+.inicio {
+  display: contents;
+}
+.inicio img {
+  height: auto;
+}
+.inicio .grow {
+  flex: 1;
+  min-width: 0;
+}
+.inicio .card-h h3,
+.inicio .panel-err h3 {
+  margin: 0;
+}
+
+/* Espaço para o mascote que espia o card (quadros 01 e 02: 28px). */
+.inicio .stack.lift {
+  padding-top: calc(var(--space-6) + var(--space-1));
+}
+
+/* ── Checklist ── */
+.inicio .steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inicio .steps .step:last-child {
+  margin-bottom: 0;
+}
+/* O check do passo concluído (`chk` em design/telas/shell.js). */
+.inicio .ck .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.inicio .step .act {
+  display: inline-flex;
+}
+.inicio .step.open .tx {
+  flex: 1;
+  min-width: 0;
+}
+.inicio .body .hint {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+.inicio .body .hint.err {
+  color: var(--color-danger-text);
+}
+.inicio .row-act .btn {
+  flex: none;
+}
+
+/* Esperando o evento (folha S2): a caixa clara, com o spinner dizendo que estamos ouvindo. */
+.inicio .mini-empty.live {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  flex-wrap: wrap;
+}
+.inicio .mini-empty.live > .sp {
+  color: var(--color-text);
+  flex: none;
+}
+.inicio .mini-empty.live b {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.inicio .mini-empty .acts {
+  display: flex;
+  gap: var(--space-2);
+  flex: none;
+  margin-left: auto;
+}
+
+/* ── Bloco de código ── */
+.inicio .code .tabs-row {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+}
+:where(.inicio .code) button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.inicio .code .copy {
+  flex: none;
+}
+.inicio .code .copy .ic {
+  width: 13px;
+  height: 13px;
+}
+/* O bloco é escuro nos dois temas: o foco usa a cor do texto do próprio bloco. */
+.inicio .code .tab:focus-visible,
+.inicio .code .copy:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+.inicio .code pre:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: -2px;
+}
+/* Mesmo valor de `.code .tab.h` no kit (o bloco é escuro nos dois temas). */
+.inicio .code .tab:hover:not(.s) {
+  color: var(--color-code-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ── Campos e botões de verdade ── */
+.inicio input.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font-family: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.inicio input.inp.mono {
+  font-family: var(--font-mono);
+}
+.inicio input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.inicio input.inp:hover:not(:focus-visible, .e) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.inicio input.inp:focus-visible:not(.e) {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.inicio a.btn,
+.inicio a.door {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.inicio a.btn.pri {
+  color: var(--color-on-primary);
+}
+.inicio .btn.pri:hover:not(.l) {
+  background: var(--color-primary-hover);
+}
+.inicio .btn.pri:active:not(.l) {
+  background: var(--color-primary-pressed);
+}
+.inicio .btn.sec:hover:not(.l) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.inicio .btn.sec:active:not(.l) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  background: var(--color-fill-2);
+}
+.inicio .btn.gho:hover {
+  background: var(--color-tint-hover);
+}
+.inicio .btn.gho:active {
+  background: var(--color-tint-pressed);
+}
+.inicio .btn:focus-visible,
+.inicio a.door:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ── Instâncias e portas ── */
+.inicio .inst .who-inst {
+  min-width: 0;
+}
+.inicio a.door:hover {
+  background: var(--color-tint-hover-soft);
+}
+.inicio .door > div {
+  min-width: 0;
+}
+.inicio .door .go {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--color-text-placeholder);
+}
+
+/* ── Painel que não carregou (folha S3) ── */
+.inicio .panel-err {
+  text-align: center;
+  padding: calc(var(--space-6) + var(--space-1));
+}
+.inicio .panel-err img {
+  width: 72px;
+}
+.inicio .panel-err h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-title-sm);
+}
+.inicio .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+/* ── Carregando (quadro 04): esqueletos no formato final ── */
+.inicio .sk-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+}
+.inicio .sk.round {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex: none;
+}
+.inicio .sk.title {
+  height: 22px;
+  margin-bottom: var(--space-2);
+}
+.inicio .sk.h3 {
+  height: 14px;
+}
+.inicio .sk.line {
+  height: 6px;
+  margin-bottom: var(--space-3);
+}
+.inicio .sk.block {
+  height: 200px;
+  border-radius: var(--radius-md);
+  margin: var(--space-2) 0 var(--space-3) calc(22px + var(--space-3));
+}
+.inicio .sk.w10 {
+  width: 10%;
+}
+.inicio .sk.w30 {
+  width: 30%;
+}
+.inicio .sk.w34 {
+  width: 34%;
+}
+.inicio .sk.w40 {
+  width: 40%;
+}
+.inicio .sk.w44 {
+  width: 44%;
+}
+.inicio .sk.w46 {
+  width: 46%;
+}
+.inicio .sk.w50 {
+  width: 50%;
+}
+.inicio .sk.w56 {
+  width: 56%;
+}
+.inicio .sk.w62 {
+  width: 62%;
+}
+.inicio .sk.w70 {
+  width: 70%;
+}
+.inicio .sk.w80 {
+  width: 80%;
+}
+
+/* ── Toast do agente (folha S2): no canto da casca, como os toasts de `erros.css` ── */
+.inicio .toasts {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.inicio .toast .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
