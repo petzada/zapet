@@ -1,6 +1,6 @@
 import { mascot } from '@zapet/ui';
 import comemorando from '@zapet/ui/mascote/comemorando.webp';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { SITE } from './config.ts';
 import { Icon } from './Icon.tsx';
 import { LINKS } from './links.ts';
@@ -53,17 +53,10 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
     [submit],
   );
 
-  // O botão que tinha o foco some quando o campo vira a mensagem: o foco vai para ela, para
-  // quem navega pelo teclado não voltar ao topo da página.
-  const done = useRef<HTMLDivElement>(null);
   // Altura do formulário no momento em que deu certo: a mensagem ocupa no mínimo essa altura,
   // para nada abaixo dela subir (o aceite pode quebrar em duas linhas; a mensagem, em uma).
   const form = useRef<HTMLFormElement>(null);
   const [reserved, setReserved] = useState<number | null>(null);
-  const joined = phase.kind === 'ok';
-  useEffect(() => {
-    if (joined) done.current?.focus({ preventScroll: true });
-  }, [joined]);
 
   const emailId = `${id}-email`;
   const messageId = `${id}-msg`;
@@ -112,7 +105,7 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
   if (phase.kind === 'ok') {
     return (
       <div className="wl" id={id} style={reserved ? { minHeight: reserved } : undefined}>
-        <div className="row ok" role="status" tabIndex={-1} ref={done}>
+        <div className="row ok" role="status" tabIndex={-1} ref={focusOnMount}>
           <img
             src={comemorando}
             alt=""
@@ -240,6 +233,14 @@ export function WaitlistForm({ id, submit }: WaitlistFormProps) {
       </label>
     </form>
   );
+}
+
+/**
+ * O botão que tinha o foco some quando o campo vira a mensagem: o foco vai para ela (no commit,
+ * sem esperar um efeito), para quem navega pelo teclado não voltar ao topo da página.
+ */
+function focusOnMount(element: HTMLElement | null): void {
+  element?.focus({ preventScroll: true });
 }
 
 function ProblemLine({ id, problem }: { id: string; problem: EmailProblem }) {
