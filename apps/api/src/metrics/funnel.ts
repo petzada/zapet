@@ -1,5 +1,5 @@
 // Funil de ativação (F2-13, D-70, D-104): cadastro → instância de teste → 1ª mensagem → 1º webhook
-// → número real → pago, em tabela própria (`funnel_events`, migration 0008). Só o primeiro de
+// → número real → pago, em tabela própria (`funnel_events`, migration 0009). Só o primeiro de
 // cada passo conta. Nada de dado pessoal: tenant, passo, data e canal.
 //
 // - `recordFunnelStep`: grava um marco (idempotente). Quem está numa requisição usa

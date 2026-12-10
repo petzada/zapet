@@ -1,4 +1,4 @@
--- 0008_funnel: funil de ativação em tabela própria (F2-13, D-70, D-104).
+-- 0009_funnel: funil de ativação em tabela própria (F2-13, D-70, D-104).
 --
 -- Um marco por conta e por passo: só o PRIMEIRO de cada passo conta (chave primária + `ON
 -- CONFLICT DO NOTHING`). Nada de dado pessoal aqui (sem e-mail, sem telefone, sem conteúdo):
