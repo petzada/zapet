@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "E-mails transacionais.",
+  "description": "E-mails transacionais: molde dos quadros de emails.html, preferências e agrupamento de avisos, adapter MillionSend e fake (D-83, D-95, D-96).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +16,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "preview": "node scripts/preview.mjs"
   }
 }
