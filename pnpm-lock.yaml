@@ -211,6 +211,9 @@ importers:
       '@zapet/flags':
         specifier: workspace:*
         version: link:../../packages/flags
+      '@zapet/provider':
+        specifier: workspace:*
+        version: link:../../packages/provider
       better-auth:
         specifier: ^1.7.30
         version: 1.7.30(@opentelemetry/api@1.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1)))
