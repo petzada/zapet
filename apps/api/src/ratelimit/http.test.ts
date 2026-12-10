@@ -329,7 +329,8 @@ describe('rate limit do envio: 10 msg/s por instância, rajada de 20 (F2-09)', (
     } finally {
       spy.mockRestore();
     }
-    expect(logs).toEqual([
+    // O funil (F2-13) também loga aqui (sem banco no teste); o que importa é o do rate limit.
+    expect(logs.filter((log) => String(log.event).startsWith('ratelimit'))).toEqual([
       expect.objectContaining({
         level: 'warn',
         event: 'ratelimit_unavailable',
