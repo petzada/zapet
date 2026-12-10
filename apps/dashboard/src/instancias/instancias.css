@@ -1,0 +1,457 @@
+/* Instâncias (design/telas/instancias.html). Requer tokens.css, components.css e shell.css do
+   @zapet/ui, mais o shell.css da casca.
+   - o que o quadro traz no `<style>` e em linha (`style="..."`) vem para cá com os mesmos
+     valores, por token;
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.d`) viram :hover, :focus-visible e
+     :disabled, com os valores do kit;
+   - campos, botões e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+
+/* A página entra direto na coluna `.main` da casca. */
+.instancias {
+  display: contents;
+}
+.instancias img {
+  height: auto;
+}
+.instancias .head .ha {
+  align-items: center;
+  gap: var(--space-4);
+}
+.instancias .quota {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+/* ── Lista à esquerda, instância selecionada à direita (quadro 03) ── */
+.instancias .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: var(--gap-panels);
+  flex: 1;
+  min-height: 0;
+}
+.instancias .listcard {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.instancias .filters {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.instancias .filters select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+  width: 210px;
+  height: 34px;
+}
+.instancias .filters select.inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.instancias .filters select.inp:hover:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.instancias .filters .sw {
+  margin-left: auto;
+}
+.instancias .rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.instancias button.inst {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: calc(100% + 2 * var(--space-3));
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.instancias button.inst.s {
+  background: var(--color-tint-selected);
+}
+.instancias button.inst:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.instancias button.inst:hover:not(.s) {
+  background: var(--color-tint-hover-soft);
+}
+.instancias .inst .who-inst {
+  min-width: 0;
+}
+.instancias .inst .nm,
+.instancias .inst .sub {
+  display: block;
+}
+.instancias .ptag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.instancias .inst.s .ptag {
+  background: var(--color-surface);
+}
+.instancias .more {
+  display: block;
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding-top: var(--space-2);
+}
+
+/* ── Instância selecionada ── */
+.instancias .dt-h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.instancias .dt-h > div {
+  min-width: 0;
+}
+.instancias .dt-h h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+  overflow-wrap: anywhere;
+}
+.instancias .dt-h p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.instancias .dt-h .status {
+  margin-left: auto;
+  flex: none;
+}
+/* Abas de verdade (botões), com os valores de `.tabs span`, `.h`, `.s` e `.f` do kit. */
+.instancias .tabs button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+}
+.instancias .tabs button:hover {
+  color: var(--color-text);
+}
+.instancias .tabs button.s {
+  color: var(--color-text);
+  border-bottom-color: var(--color-primary);
+}
+.instancias .tabs button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.instancias .quick {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.instancias .idrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+}
+/* O ID dentro dos modais (S2), antes do ID em destaque da tela. */
+.instancias-modal code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.instancias .idrow code,
+.instancias .cfg .r code {
+  font: 600 12px / 1 var(--font-mono);
+  color: var(--color-text);
+  background: var(--color-fill-1);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+.instancias .idrow .note {
+  margin-left: auto;
+}
+.instancias .copy .ic {
+  width: 14px;
+  height: 14px;
+}
+.instancias .dacts {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-divider);
+}
+.instancias .morebox {
+  position: relative;
+  margin-left: auto;
+}
+/* O menu de mais ações abre colado embaixo do botão (S2, "Menu de mais ações"). */
+.instancias .morebox .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 5;
+}
+
+/* ── Configurações (quadro 06) ── */
+.instancias .cfg {
+  display: grid;
+}
+.instancias .cfg .g {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+  display: grid;
+  gap: var(--space-2);
+}
+.instancias .cfg .g:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.instancias .cfg h4 {
+  margin: 0;
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.instancias .cfg .r {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+}
+.instancias .cfg .r > div > b {
+  display: block;
+  font-size: var(--text-small);
+}
+.instancias .cfg .r .d {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.instancias .cfg .r .d b {
+  color: var(--color-text);
+}
+.instancias .cfg .r .d.err {
+  color: var(--color-danger-text);
+}
+.instancias .cfg .retry {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.instancias .cfg .idc {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.instancias .cfg .btn.del {
+  color: var(--color-danger-text);
+}
+.instancias .cfg .sk.tall {
+  height: 36px;
+}
+.instancias .sk.w30 {
+  width: 30%;
+}
+
+/* Switch de verdade (botão), com os valores de `.sw`, `.sw.f` e `.sw.d` do kit. */
+.instancias button.sw {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.instancias button.sw:focus-visible {
+  outline: 0;
+}
+.instancias button.sw:focus-visible i {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.instancias button.sw:disabled {
+  cursor: default;
+}
+/* Salvando (S3): o switch mostra que está carregando e trava. */
+.instancias button.sw.busy {
+  opacity: 0.55;
+}
+
+/* ── Vazio, erro e carregando ── */
+.instancias .empty.fill {
+  flex: 1;
+  justify-content: center;
+}
+.instancias .empty.flat {
+  box-shadow: none;
+  padding: var(--space-6) 0;
+}
+.instancias .panel-err {
+  text-align: center;
+  padding: calc(var(--space-6) + var(--space-1));
+}
+.instancias .panel-err img {
+  width: 72px;
+}
+.instancias .panel-err h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-title-sm);
+}
+.instancias .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+/* Quadro 05: esqueletos no formato final. */
+.instancias .sk.filter {
+  width: 50%;
+  height: 34px;
+  margin-bottom: var(--space-4);
+}
+.instancias .sk.row {
+  height: 44px;
+  margin-bottom: var(--space-3);
+}
+.instancias .sk.title {
+  width: 55%;
+  height: 20px;
+  margin-bottom: var(--space-2);
+}
+.instancias .sk.sub {
+  width: 35%;
+  margin-bottom: var(--space-5);
+}
+.instancias .sk.block {
+  height: 120px;
+  margin-bottom: var(--space-4);
+}
+.instancias .sk.foot {
+  height: 56px;
+}
+
+/* ── Modais (S2 e S3): por cima da tela inteira, que continua montada atrás ── */
+.scrim.instancias-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  border-radius: 0;
+}
+.instancias-modal {
+  width: 500px;
+  max-width: 100%;
+}
+.instancias-modal .field + .field {
+  margin-top: var(--space-3);
+}
+.instancias-modal .limit {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-danger-text);
+}
+/* Campo digitável com a cara de `.inp`; hover e foco são os de `.inp.h` e `.inp.f`. */
+.instancias-modal :is(input, select).inp {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+}
+.instancias-modal input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.instancias-modal :is(input, select).inp:hover:not(:focus-visible, .e) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.instancias-modal :is(input, select).inp:focus-visible:not(.e) {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+
+/* ── Toast (S3, "Excluiu"): no canto da casca, como os toasts de `erros.css` ── */
+.instancias .toasts {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.instancias .toast .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+/* ── Botões e links: hover e foco com os valores de `.h`, `.p` e `.f` do kit ── */
+:is(.instancias, .instancias-modal) a.btn {
+  color: var(--color-text);
+  text-decoration: none;
+}
+:is(.instancias, .instancias-modal) .btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+:is(.instancias, .instancias-modal) .btn.pri:hover:not(.d, .l) {
+  background: var(--color-primary-hover);
+}
+:is(.instancias, .instancias-modal) .btn.pri:active:not(.d, .l) {
+  background: var(--color-primary-pressed);
+}
+:is(.instancias, .instancias-modal) .btn.sec:hover:not(.d, .l, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+:is(.instancias, .instancias-modal) .btn.sec:active:not(.d, .l, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  background: var(--color-fill-2);
+}
+:is(.instancias, .instancias-modal) .btn.gho:hover {
+  background: var(--color-tint-hover);
+}
+:is(.instancias, .instancias-modal) .btn.gho:active {
+  background: var(--color-tint-pressed);
+}
+:is(.instancias, .instancias-modal) .btn.dan:hover:not(.d, .l) {
+  background: var(--color-danger-action-hover);
+}
+:is(.instancias, .instancias-modal) .btn:disabled {
+  cursor: not-allowed;
+}
