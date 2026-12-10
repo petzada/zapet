@@ -1,6 +1,14 @@
 import type { InicioSnapshotBody } from '@zapet/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createInicioApi, formatPhone, InicioRequestError } from './http';
+import {
+  createInicioApi,
+  formatPhone,
+  INICIO_LIVE_POLL_MS,
+  INICIO_LIVE_RETRY_MS,
+  InicioRequestError,
+  type LiveSocket,
+  toSnapshot,
+} from './http';
 
 const BASE = 'https://api.exemplo.test';
 const PROJECT = 'proj_0123456789abcdefghijkl';
@@ -24,6 +32,39 @@ const json = (value: unknown, status = 200) =>
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** WebSocket falso do inspetor ao vivo: o teste faz o papel do servidor. */
+function fakeSockets() {
+  const opened: (LiveSocket & { url: string; sent: string[]; closed: boolean })[] = [];
+  return {
+    opened,
+    open(url: string): LiveSocket {
+      const socket = {
+        url,
+        sent: [] as string[],
+        closed: false,
+        onmessage: null,
+        onclose: null,
+        send(data: string) {
+          socket.sent.push(data);
+        },
+        close() {
+          socket.closed = true;
+        },
+      } as (typeof opened)[number];
+      opened.push(socket);
+      return socket;
+    },
+    /** O servidor manda uma mensagem pela conexão mais nova. */
+    say(message: unknown) {
+      opened.at(-1)?.onmessage?.({ data: JSON.stringify(message) });
+    },
+    /** A conexão mais nova cai. */
+    drop() {
+      opened.at(-1)?.onclose?.();
+    },
+  };
+}
 
 describe('createInicioApi (F2-15)', () => {
   it('fala com /dashboard/inicio pela sessão e converte o retrato', async () => {
@@ -85,6 +126,7 @@ describe('createInicioApi (F2-15)', () => {
       baseUrl: BASE,
       fetch: fetch as typeof globalThis.fetch,
       pollMs: 1000,
+      webSocket: null,
     });
     const seen: unknown[] = [];
     const stop = api.subscribe(PROJECT, (snapshot) => seen.push(snapshot));
@@ -99,6 +141,99 @@ describe('createInicioApi (F2-15)', () => {
     const before = count;
     await vi.advanceTimersByTimeAsync(5000);
     expect(count).toBe(before);
+  });
+
+  it('evento ao vivo (F2-12) relê o retrato na hora, sem esperar a releitura', async () => {
+    vi.useFakeTimers();
+    let current = body();
+    let count = 0;
+    const fetch = async () => {
+      count += 1;
+      return json(current);
+    };
+    const sockets = fakeSockets();
+    const api = createInicioApi({
+      baseUrl: BASE,
+      fetch: fetch as typeof globalThis.fetch,
+      pollMs: 1000,
+      webSocket: sockets.open,
+    });
+    const seen: unknown[] = [];
+    const stop = api.subscribe(PROJECT, (snapshot) => seen.push(snapshot));
+    expect(sockets.opened.map((socket) => socket.url)).toEqual([
+      `wss://api.exemplo.test/dashboard/live?project_id=${PROJECT}`,
+    ]);
+    sockets.say({ type: 'ready', project_id: PROJECT });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Com a conexão aberta, a releitura fica espaçada.
+    const idle = count;
+    await vi.advanceTimersByTimeAsync(INICIO_LIVE_POLL_MS - 1000);
+    expect(count).toBe(idle);
+
+    current = body({
+      steps: { ...current.steps, first_message: { at: '2026-12-10T12:03:00.000Z', via: 'api' } },
+    });
+    sockets.say({ type: 'event', event: { type: 'message.sent' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ steps: { first_message: { via: 'api' } } });
+
+    // O webhook é entregue depois do evento: a releitura extra pega o passo concluído.
+    current = body({
+      steps: { ...current.steps, first_webhook: { at: '2026-12-10T12:03:01.000Z' } },
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(seen).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sockets.opened[0]?.sent).toContain('ping');
+
+    stop();
+    expect(sockets.opened[0]?.closed).toBe(true);
+    const before = count;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count).toBe(before);
+    expect(sockets.opened).toHaveLength(1);
+  });
+
+  it('sem a conexão ao vivo, a releitura segura a tela e a conexão é refeita', async () => {
+    vi.useFakeTimers();
+    let current = body();
+    const fetch = async () => json(current);
+    const sockets = fakeSockets();
+    const api = createInicioApi({
+      baseUrl: BASE,
+      fetch: fetch as typeof globalThis.fetch,
+      pollMs: 1000,
+      webSocket: sockets.open,
+    });
+    const seen: unknown[] = [];
+    const stop = api.subscribe(PROJECT, (snapshot) => seen.push(snapshot));
+    sockets.say({ type: 'ready', project_id: PROJECT });
+    await vi.advanceTimersByTimeAsync(0);
+
+    sockets.drop();
+    current = body({
+      steps: { ...current.steps, first_message: { at: '2026-12-10T12:03:00.000Z' } },
+    });
+    // Nenhum evento ao vivo chegou: quem avisa é a releitura, no ritmo normal.
+    await vi.advanceTimersByTimeAsync(INICIO_LIVE_RETRY_MS);
+    expect(seen).toHaveLength(1);
+    expect(sockets.opened).toHaveLength(2);
+
+    // A conexão que nunca abre (rota fora do ar) é tentada de novo, cada vez mais espaçada.
+    sockets.drop();
+    await vi.advanceTimersByTimeAsync(INICIO_LIVE_RETRY_MS);
+    expect(sockets.opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(INICIO_LIVE_RETRY_MS);
+    expect(sockets.opened).toHaveLength(3);
+    stop();
+  });
+
+  it('o segredo do webhook só entra no retrato quando a API manda', () => {
+    expect(toSnapshot(body()).webhookSecret).toBeUndefined();
+    expect(toSnapshot(body({ webhook_secret: 'whsec_teste' })).webhookSecret).toBe('whsec_teste');
   });
 
   it('formata o número brasileiro', () => {

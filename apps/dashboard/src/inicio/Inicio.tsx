@@ -37,6 +37,7 @@ import {
   webhookUrlProblem,
 } from './content';
 import { elapsed, firstName, hour, when } from './format';
+import { InicioRequestError } from './http';
 
 /** Quanto tempo o cabeçalho fica em celebração antes de voltar ao normal (DESIGN.md). */
 export const CELEBRATION_MS = 8000;
@@ -83,6 +84,25 @@ function writeSkipped(skipped: boolean): void {
   }
 }
 
+/**
+ * O que dizer quando uma chamada falha: o próximo passo que a API mandou (`hint` do
+ * problem+json), ou o que aconteceu (`detail`). Sem resposta da API, o texto da tela.
+ */
+function problemText(error: unknown, fallback: string): string {
+  if (error instanceof InicioRequestError) return error.hint ?? error.detail ?? fallback;
+  return fallback;
+}
+
+/** Os textos da API marcam código com crases: na tela viram `<code>`. */
+function withCode(text: string): ReactNode {
+  let offset = 0;
+  return text.split('`').map((part, index) => {
+    const start = offset;
+    offset += part.length + 1;
+    return index % 2 === 1 ? <code key={start}>{part}</code> : part;
+  });
+}
+
 /** O passo aberto: o primeiro que falta, na ordem sugerida. */
 function currentStep(snapshot: InicioSnapshot): StepId | null {
   return STEP_IDS.find((id) => !snapshot.steps[id]) ?? null;
@@ -107,7 +127,9 @@ export function Inicio({
       : shell.projectId;
 
   const [snapshot, setSnapshot] = useState<InicioSnapshot | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // O segredo do webhook só vem na resposta que cria o endpoint: fica aqui até "Já copiei".
+  const [secret, setSecret] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [party, setParty] = useState<StepDone | null>(null);
   const [toast, setToast] = useState<AgentToast | null>(null);
@@ -136,13 +158,21 @@ export function Inicio({
     let current = true;
     previous.current = null;
     setSnapshot(null);
-    setFailed(false);
+    setFailed(null);
+    setSecret(null);
     api.load(projectId).then(
       (loaded) => {
         if (current) apply(loaded);
       },
-      () => {
-        if (current) setFailed(true);
+      (error: unknown) => {
+        if (current) {
+          setFailed(
+            problemText(
+              error,
+              'Nada foi perdido: suas instâncias de teste continuam como estavam.',
+            ),
+          );
+        }
       },
     );
     const unsubscribe = api.subscribe(projectId, (next) => {
@@ -178,7 +208,7 @@ export function Inicio({
     setSkipped(next);
   }
 
-  if (failed) {
+  if (failed !== null) {
     return (
       <div className="inicio">
         <div className="head">
@@ -196,7 +226,7 @@ export function Inicio({
                 height={mascot.preocupado.height}
               />
               <h3>Não conseguimos carregar seus primeiros passos</h3>
-              <p>Nada foi perdido: suas instâncias de teste continuam como estavam.</p>
+              <p>{withCode(failed)}</p>
               <button
                 type="button"
                 className="btn sec sm"
@@ -320,7 +350,13 @@ export function Inicio({
                 content={content}
                 now={now()}
                 onChange={apply}
+                secret={secret}
+                onSecret={setSecret}
               />
+            )}
+            {/* Com o passo aberto, o segredo aparece dentro dele. */}
+            {secret !== null && (skipped || currentStep(snapshot) !== 'first_webhook') && (
+              <SecretReveal secret={secret} onDone={() => setSecret(null)} />
             )}
           </section>
         </div>
@@ -425,6 +461,9 @@ interface StepsProps {
   readonly content: ToolContent;
   readonly now: Date;
   readonly onChange: (snapshot: InicioSnapshot) => void;
+  /** Segredo do webhook recém-criado, enquanto a pessoa não disse que copiou. */
+  readonly secret: string | null;
+  readonly onSecret: (secret: string | null) => void;
 }
 
 function Steps(props: StepsProps) {
@@ -529,8 +568,8 @@ function CreateInstanceStep({ api, projectId, onChange }: StepsProps) {
     setBusy(true);
     try {
       onChange(await api.createInstance(projectId, name.trim().replace(/\s+/g, ' ')));
-    } catch {
-      setProblem('Não conseguimos criar a instância. Tente de novo.');
+    } catch (error) {
+      setProblem(problemText(error, 'Não conseguimos criar a instância. Tente de novo.'));
       setBusy(false);
     }
   }
@@ -563,7 +602,7 @@ function CreateInstanceStep({ api, projectId, onChange }: StepsProps) {
       </form>
       {problem && (
         <span id={hintId} className="hint err" role="alert">
-          {problem}
+          {withCode(problem)}
         </span>
       )}
     </OpenStep>
@@ -612,13 +651,98 @@ function FirstMessageStep({ instance, content }: StepsProps) {
   );
 }
 
-function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: StepsProps) {
+/** Quanto tempo o botão fica em "Copiado" antes de voltar. */
+const COPIED_MS = 2000;
+
+/**
+ * O segredo do webhook, mostrado uma vez só (como a key recém-criada em design/telas/keys.html):
+ * fica na tela até a pessoa dizer que copiou.
+ */
+function SecretReveal({
+  secret,
+  onDone,
+}: {
+  readonly secret: string;
+  readonly onDone: () => void;
+}) {
+  const [copy, setCopy] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const titleId = useId();
+
+  useEffect(() => {
+    if (copy === 'idle') return;
+    const timer = setTimeout(() => setCopy('idle'), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function copySecret(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopy('ok');
+    } catch {
+      setCopy('fail');
+    }
+  }
+
+  return (
+    <section className="reveal" aria-labelledby={titleId}>
+      <div>
+        <b id={titleId} className="reveal-t">
+          Segredo do webhook
+        </b>
+        <p>
+          Copie agora: ele não aparece de novo. Seu app usa este segredo para conferir que cada
+          evento veio mesmo do Zapet.
+        </p>
+      </div>
+      <div className="keybox">
+        <code>{secret}</code>
+        <button
+          type="button"
+          className={copy === 'ok' ? 'copy ok' : 'copy'}
+          onClick={() => void copySecret()}
+        >
+          <Icon name={copy === 'ok' ? 'check' : 'copy'} />
+          <span aria-live="polite">
+            {copy === 'ok'
+              ? 'Copiado'
+              : copy === 'fail'
+                ? 'Não deu para copiar. Selecione o texto.'
+                : 'Copiar'}
+          </span>
+        </button>
+      </div>
+      <div className="note-warn">
+        <Icon name="lock" />
+        <span>
+          Guarde como secret no servidor, nunca no código do navegador. Se perder, gere outro em{' '}
+          <Link to={paths.webhooks}>Webhooks</Link>.
+        </span>
+      </div>
+      <div className="reveal-foot">
+        <button type="button" className="btn pri sm" onClick={onDone}>
+          Já copiei
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function FirstWebhookStep({
+  api,
+  projectId,
+  snapshot,
+  content,
+  onChange,
+  secret,
+  onSecret,
+}: StepsProps) {
   const saved = snapshot.webhookUrl;
   const [editing, setEditing] = useState(false);
   const [url, setUrl] = useState(saved ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [simulation, setSimulation] = useState<'idle' | 'busy' | 'sent' | 'failed'>('idle');
+  const [simulation, setSimulation] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [simulationProblem, setSimulationProblem] = useState<string | null>(null);
   const fieldId = useId();
   const hintId = useId();
   const waiting = saved !== null && !editing;
@@ -631,11 +755,14 @@ function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: Steps
     if (invalid) return;
     setBusy(true);
     try {
-      onChange(await api.saveWebhook(projectId, url.trim()));
+      const { webhookSecret, ...next } = await api.saveWebhook(projectId, url.trim());
+      if (webhookSecret) onSecret(webhookSecret);
+      onChange(next);
       setEditing(false);
       setSimulation('idle');
-    } catch {
-      setProblem('Não conseguimos salvar a URL. Tente de novo.');
+      setSimulationProblem(null);
+    } catch (error) {
+      setProblem(problemText(error, 'Não conseguimos salvar a URL. Tente de novo.'));
     }
     setBusy(false);
   }
@@ -643,11 +770,15 @@ function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: Steps
   async function simulate(): Promise<void> {
     if (simulation === 'busy') return;
     setSimulation('busy');
+    setSimulationProblem(null);
     try {
       onChange(await api.simulateInbound(projectId));
       setSimulation('sent');
-    } catch {
-      setSimulation('failed');
+    } catch (error) {
+      setSimulation('idle');
+      setSimulationProblem(
+        problemText(error, 'Não conseguimos simular a mensagem. Tente de novo.'),
+      );
     }
   }
 
@@ -655,6 +786,7 @@ function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: Steps
     <OpenStep id="first_webhook">
       <p>{content.webhookIntro}</p>
       <CodeBlock label="Como receber o 1º webhook" snippets={content.webhookSnippets()} />
+      {secret !== null && <SecretReveal secret={secret} onDone={() => onSecret(null)} />}
       {waiting ? (
         <>
           <div className="mini-empty live" role="status">
@@ -686,9 +818,9 @@ function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: Steps
               </button>
             </span>
           </div>
-          {simulation === 'failed' && (
+          {simulationProblem && (
             <span className="hint err" role="alert">
-              Não conseguimos simular a mensagem. Tente de novo.
+              {withCode(simulationProblem)}
             </span>
           )}
           {simulation === 'sent' && (
@@ -724,7 +856,7 @@ function FirstWebhookStep({ api, projectId, snapshot, content, onChange }: Steps
           </form>
           {problem && (
             <span id={hintId} className="hint err" role="alert">
-              {problem}
+              {withCode(problem)}
             </span>
           )}
         </>

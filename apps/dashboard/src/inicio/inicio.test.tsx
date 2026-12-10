@@ -7,6 +7,7 @@ import { shellRoutes } from '../shell';
 import { createFakeSession, fakeSandboxWorkspace } from '../shell/testing/fakes';
 import { instanceNameProblem, toolContent, webhookUrlProblem } from './content';
 import { elapsed, when } from './format';
+import { InicioRequestError } from './http';
 import { Inicio, SKIPPED_STORAGE_KEY } from './Inicio';
 import {
   createFakeInicio,
@@ -20,6 +21,11 @@ const NOW = new Date('2026-12-10T14:31:00.000Z');
 const now = () => NOW;
 const API = 'https://api.exemplo.test';
 const WEBHOOK = 'https://xkqzbn.supabase.co/functions/v1/zapet-webhook';
+const SECRET = 'whsec_teste0123456789abcdefghij';
+
+/** Erro como a API responde (problem+json). */
+const apiError = (status: number, detail: string, hint?: string) =>
+  new InicioRequestError(status, { code: 'validation_failed', detail, ...(hint && { hint }) });
 
 function open(
   options: FakeInicioOptions & { tool?: ToolId; celebrationMs?: number; toastMs?: number } = {},
@@ -178,6 +184,24 @@ describe('passo 1: criar instância de teste', () => {
       'Não conseguimos criar a instância. Tente de novo.',
     );
     expect(within(card).getByText('0 de 5')).toBeTruthy();
+  });
+
+  it('quando a API explica a falha, a tela mostra o próximo passo dela', async () => {
+    const { user } = open({
+      failCreate: apiError(
+        409,
+        'O projeto já tem 5 instâncias de teste.',
+        'Apague uma instância de teste em Instâncias e crie de novo.',
+      ),
+    });
+    const card = await checklist();
+
+    await user.type(within(card).getByLabelText('Nome da instância'), 'Loja');
+    await user.click(within(card).getByRole('button', { name: 'Criar instância' }));
+
+    expect((await within(card).findByRole('alert')).textContent).toBe(
+      'Apague uma instância de teste em Instâncias e crie de novo.',
+    );
   });
 });
 
@@ -462,6 +486,71 @@ describe('passo 3: receber o 1º webhook', () => {
     expect(within(card).getByText('2 de 5')).toBeTruthy();
   });
 
+  it('mostra o segredo do webhook uma vez, com copiar, até "Já copiei"', async () => {
+    const { user } = open({ snapshot: fakeTwoOfFive(NOW), webhookSecret: SECRET });
+    const card = await checklist();
+
+    await user.type(within(card).getByLabelText('URL do webhook no seu app'), WEBHOOK);
+    await user.click(within(card).getByRole('button', { name: 'Salvar e testar' }));
+
+    const reveal = await within(card).findByRole('region', { name: 'Segredo do webhook' });
+    expect(within(reveal).getByText(SECRET)).toBeTruthy();
+    expect(reveal.textContent).toContain('Copie agora: ele não aparece de novo.');
+
+    await user.click(within(reveal).getByRole('button', { name: 'Copiar' }));
+    expect(await within(reveal).findByRole('button', { name: 'Copiado' })).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe(SECRET);
+
+    // O passo conclui e o segredo continua na tela: só sai quando a pessoa diz que copiou.
+    await user.click(within(card).getByRole('button', { name: 'Simular mensagem recebida' }));
+    expect(await within(card).findByText('3 de 5')).toBeTruthy();
+    const kept = within(card).getByRole('region', { name: 'Segredo do webhook' });
+    expect(within(kept).getByText(SECRET)).toBeTruthy();
+
+    await user.click(within(kept).getByRole('button', { name: 'Já copiei' }));
+    expect(within(card).queryByRole('region', { name: 'Segredo do webhook' })).toBeNull();
+    expect(card.textContent).not.toContain(SECRET);
+  });
+
+  it('trocar a URL não mostra segredo: ele só vem quando o webhook é criado', async () => {
+    const { user } = open({
+      snapshot: { ...fakeTwoOfFive(NOW), webhookUrl: WEBHOOK },
+      webhookSecret: SECRET,
+    });
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Trocar a URL' }));
+    await user.click(within(card).getByRole('button', { name: 'Salvar e testar' }));
+
+    expect(await within(card).findByText(`Esperando o primeiro evento em ${WEBHOOK}`)).toBeTruthy();
+    expect(within(card).queryByRole('region', { name: 'Segredo do webhook' })).toBeNull();
+  });
+
+  it('salvar e simular mostram o próximo passo que a API mandou', async () => {
+    const { user } = open({
+      snapshot: { ...fakeTwoOfFive(NOW), webhookUrl: WEBHOOK },
+      failSimulate: apiError(
+        422,
+        'O webhook de teste do projeto está pausado.',
+        'Reative o webhook em Webhooks e simule de novo.',
+      ),
+      failSaveWebhook: apiError(422, 'A URL do webhook precisa ser um endereço `https` público.'),
+    });
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Simular mensagem recebida' }));
+    expect((await within(card).findByRole('alert')).textContent).toBe(
+      'Reative o webhook em Webhooks e simule de novo.',
+    );
+
+    await user.click(within(card).getByRole('button', { name: 'Trocar a URL' }));
+    await user.click(within(card).getByRole('button', { name: 'Salvar e testar' }));
+    // Sem `hint`, vale o `detail`; o trecho entre crases vira código.
+    const alert = await within(card).findByRole('alert');
+    expect(alert.textContent).toBe('A URL do webhook precisa ser um endereço https público.');
+    expect(alert.querySelector('code')?.textContent).toBe('https');
+  });
+
   it('deixa trocar a URL salva', async () => {
     const { api, user } = open({ snapshot: { ...fakeTwoOfFive(NOW), webhookUrl: WEBHOOK } });
     const card = await checklist();
@@ -520,6 +609,20 @@ describe('carregando e falha (quadro 04, folha S3)', () => {
 
     expect(await checklist()).toBeTruthy();
     expect(api.calls.load).toBe(2);
+  });
+});
+
+describe('falha de carga explicada pela API', () => {
+  it('o painel mostra o próximo passo que a API mandou', async () => {
+    open({
+      failLoad: true,
+      loadError: apiError(401, 'Sua sessão expirou.', 'Entre de novo no painel.'),
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Não conseguimos carregar seus primeiros passos');
+    expect(alert.textContent).toContain('Entre de novo no painel.');
+    expect(alert.textContent).not.toContain('Nada foi perdido');
   });
 });
 

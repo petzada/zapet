@@ -293,3 +293,101 @@
   height: 12px;
   stroke-width: 3;
 }
+
+/* ── Texto de erro vindo da API: o trecho entre crases ── */
+.inicio .hint code,
+.inicio .panel-err code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ── Segredo do webhook, mostrado uma vez (`.reveal` e `.keybox` de design/telas/keys.html) ── */
+.inicio .reveal {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* Fora do passo aberto, separa do checklist. */
+.inicio .card > .reveal {
+  margin-top: var(--space-4);
+}
+.inicio .reveal .reveal-t {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+}
+.inicio .reveal p {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.inicio .reveal .keybox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--color-code-bg);
+  color: var(--color-code-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+}
+.inicio .reveal .keybox code {
+  flex: 1;
+  min-width: 0;
+  font: 600 13px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+.inicio .reveal .keybox .copy {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--color-code-text);
+  background: color-mix(in srgb, var(--color-code-text) 10%, transparent);
+  font: 700 12px / 1.2 var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.inicio .reveal .keybox .copy:hover {
+  background: color-mix(in srgb, var(--color-code-text) 16%, transparent);
+}
+.inicio .reveal .keybox .copy:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+.inicio .reveal .copy .ic {
+  width: 14px;
+  height: 14px;
+}
+.inicio .reveal .note-warn {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.inicio .reveal .note-warn > span {
+  flex: 1;
+  min-width: 0;
+}
+.inicio .reveal .note-warn .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.inicio .reveal .note-warn a {
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+}
+.inicio .reveal-foot {
+  display: flex;
+  justify-content: flex-end;
+}

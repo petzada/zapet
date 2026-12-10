@@ -23,6 +23,7 @@ export {
   INICIO_POLL_MS,
   type InicioApiOptions,
   InicioRequestError,
+  type LiveSocket,
   toSnapshot,
 } from './http';
 export {
