@@ -6,9 +6,10 @@ import { consoleLogger } from '../../log.js';
 import { createMemoryMailer } from '../mailer.js';
 import { fakeSiteverify } from './siteverify.js';
 
-// Mesmo wrangler.jsonc do Worker publicado: o DO declarado lá precisa sair daqui também.
-// O wrangler.jsonc declara também o DO de idempotência (F2-08): a classe tem de sair daqui.
+// Mesmo wrangler.jsonc do Worker publicado: os DOs declarados lá (sandbox, idempotência da
+// F2-08 e rate limit da F2-09) precisam sair daqui também.
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
+export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
 
 const mailer = createMemoryMailer();

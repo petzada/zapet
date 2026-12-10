@@ -38,6 +38,8 @@ export interface Env {
   readonly SANDBOX?: DurableObjectNamespace;
   /** `Idempotency-Key` e dedupe do envio (F2-08, D-47): Durable Object `IdempotencyStore`. */
   readonly IDEMPOTENCY?: DurableObjectNamespace;
+  /** Rate limit (F2-09, D-49): Durable Object `RateLimiter`, um por balde. */
+  readonly RATE_LIMIT?: DurableObjectNamespace;
 
   // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
   // devolve as mensagens.

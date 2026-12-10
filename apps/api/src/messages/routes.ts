@@ -3,7 +3,9 @@
 //
 // Ordem: key → instância (outro projeto `404`, outro modo `409`) → conta suspensa (só
 // produção para, D-93.13) → corpo (D-22) → `to` (D-19) → idempotência e dedupe (D-47, D-93.4,
-// F2-08) → envio híbrido (D-78).
+// F2-08) → rate limit (D-49, F2-09) → envio híbrido (D-78). A idempotência vem antes do limite:
+// repetição ou duplicata devolve o guardado sem gastar ficha, e um `429` libera a guarda (não
+// fica guardado como resultado da key; o SDK repete com a mesma key).
 // Erros em problem+json pelo `onError` do app (D-21).
 import { type Context, Hono } from 'hono';
 import { executionContext } from '../dashboard/session.js';
@@ -11,6 +13,7 @@ import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { trackFunnel } from '../metrics/track.js';
+import { limitSend } from '../ratelimit/http.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
 import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../webhooks/queue.js';
 import { parseSendBody } from './content.js';
@@ -89,6 +92,12 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     const ctx = executionContext(c);
     // Posto pelo app antes de qualquer rota; fora dele (teste da rota solta), `none`.
     const requestId = (c.var as { requestId?: string }).requestId ?? 'none';
+    // Rate limit (F2-09, D-49): 10 msg/s por instância, logo antes do sandbox ou do fornecedor.
+    const limited = await limitSend(c, instance.id);
+    if (limited) {
+      await guard.release();
+      return limited;
+    }
 
     let sent: Awaited<ReturnType<typeof sendMessage>>;
     try {

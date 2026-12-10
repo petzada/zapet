@@ -382,7 +382,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   });
 
   describe('contrato (OpenAPI)', () => {
-    it('declara POST com 200 (dedupe), 201, 202, 4XX e 5XX e os headers da F2-08', () => {
+    it('declara POST com 200 (dedupe), 201, 202, 429 (rate limit, F2-09), 4XX e 5XX e os headers da F2-08', () => {
       const doc = parse(openapiYaml) as {
         paths: Record<
           string,
@@ -390,7 +390,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         >;
       };
       const responses = doc.paths['/v1/instances/{instance_id}/messages']?.post?.responses ?? {};
-      expect(Object.keys(responses).sort()).toEqual(['200', '201', '202', '4XX', '5XX']);
+      expect(Object.keys(responses).sort()).toEqual(['200', '201', '202', '429', '4XX', '5XX']);
       const dedupe = responses['200'] as { headers?: Record<string, unknown> };
       expect(Object.keys(dedupe.headers ?? {})).toEqual(['Zapet-Duplicate-Of']);
       const params = doc.paths['/v1/instances/{instance_id}/messages']?.post?.parameters ?? [];

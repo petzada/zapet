@@ -350,6 +350,13 @@ paths:
         novo: volta `200` com a mensagem original e o header `Zapet-Duplicate-Of`.
         `Zapet-Dedupe: off` desliga esse dedupe. Timeout ou `503` deixam o estado
         desconhecido: repita com a mesma `Idempotency-Key`.
+
+        **Rate limit (D-49):** 10 mensagens por segundo por instância, com rajada de
+        até 20, em teste e em produção. Toda resposta que gastou uma ficha traz
+        `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`. Passou do limite:
+        `429 rate_limited` com `Retry-After` (e `retry_after` no corpo); espere e repita
+        com a mesma `Idempotency-Key` (o `429` não fica guardado nela). Repetição
+        e duplicata não gastam ficha. O final `0429` do sandbox só simula esse erro.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/ZapetDedupe"
@@ -381,6 +388,13 @@ paths:
                   $ref: "#/components/examples/MessageSent"
         "201":
           description: O WhatsApp aceitou o envio dentro do limite de espera.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -392,6 +406,13 @@ paths:
           description: |
             Envio na fila: o WhatsApp não respondeu a tempo (ou o sandbox simula uma
             falha assíncrona). O resultado chega por `message.sent` ou `message.failed`.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
           content:
             application/json:
               schema:
@@ -399,6 +420,26 @@ paths:
               examples:
                 queued:
                   $ref: "#/components/examples/MessageQueued"
+        "429":
+          description: |
+            Mais de 10 mensagens por segundo na instância (rajada de até 20, D-49).
+            Espere o `Retry-After` e repita; o SDK faz isso sozinho.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                rateLimited:
+                  $ref: "#/components/examples/ProblemRateLimited"
         "4XX":
           $ref: "#/components/responses/Problem"
         "5XX":
@@ -540,17 +581,19 @@ components:
         type: integer
         minimum: 0
     RateLimitLimit:
-      description: Limite de requisições da janela atual (D-49).
+      description: |
+        Requisições que cabem de uma vez, com o limite cheio (D-49): 20 no envio (rajada),
+        50 na leitura. O limite volta no ritmo de 10/s no envio e 50/s na leitura.
       schema:
         type: integer
         minimum: 0
     RateLimitRemaining:
-      description: Requisições que ainda cabem na janela atual (D-49).
+      description: Requisições que ainda cabem agora, depois desta (D-49).
       schema:
         type: integer
         minimum: 0
     RateLimitReset:
-      description: Segundos até a janela atual reiniciar (D-49).
+      description: Segundos até o limite estar cheio de novo (D-49).
       schema:
         type: integer
         minimum: 0
