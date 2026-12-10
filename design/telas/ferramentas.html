@@ -58,12 +58,12 @@ const toolChips = sel => `<div class="tools">${TOOLS.map(t=>`<span class="chip $
 const codeBox = (tab, body) => `<div class="code"><div class="bar"><span class="tab s">${tab}</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre>${body}</pre></div>`;
 const JSONCFG = `{
   <span class="k">"mcpServers"</span>: {
-    <span class="k">"zapet"</span>: { <span class="k">"url"</span>: <span class="s">"https://mcp.zapet.com.br"</span> }
+    <span class="k">"zapet"</span>: { <span class="k">"url"</span>: <span class="s">"https://mcp.zapet.dev"</span> }
   }
 }`;
 const install = {
   'Cursor': `<button class="btn pri" style="justify-self:start">${ic('plus','width:14px;height:14px')}Adicionar ao Cursor</button><div class="or2">Ou cole em <code>.cursor/mcp.json</code>:</div>${codeBox('mcp.json', JSONCFG)}`,
-  'Claude Code': `${codeBox('Terminal','claude mcp add --transport http zapet https://mcp.zapet.com.br')}<div class="or2">Na primeira chamada o Claude abre o navegador para você autorizar.</div>`,
+  'Claude Code': `${codeBox('Terminal','claude mcp add --transport http zapet https://mcp.zapet.dev')}<div class="or2">Na primeira chamada o Claude abre o navegador para você autorizar.</div>`,
   'Windsurf': `<div class="or2">Cole em <code>~/.codeium/windsurf/mcp_config.json</code>:</div>${codeBox('mcp_config.json', JSONCFG.replace('"url"','"serverUrl"'))}`,
 };
 const cando = `<div class="cando"><div class="yes"><h4>A sua IA pode</h4><ul><li>${ic('check')}Criar instâncias e gerar link de conexão</li><li>${ic('check')}Configurar o webhook e ver as entregas</li><li>${ic('check')}Gerar código para a sua stack</li><li>${ic('check')}Enviar mensagens: livre no teste; em produção, só se você ligar na instância</li></ul></div><div class="no"><h4>Não pode</h4><ul><li>${ic('x')}Ler as suas conversas</li><li>${ic('x')}Criar instância paga além do plano</li><li>${ic('x')}Ver ou criar API keys</li></ul></div></div>`;
@@ -105,7 +105,7 @@ B.push(`<div><div class="blabel">S1 · Ferramentas de IA · autorização <span>
   ${S('Terminal · antes','O que a pessoa vê ao rodar o comando.', `<div class="term" style="max-width:600px"><span class="c">$</span> npx zapet login
 Abrindo o navegador para autorizar…
 Seu código: <span class="s">WDJB-MJHT</span>
-<span class="c">Se o navegador não abrir: https://zapet.com.br/cli</span>
+<span class="c">Se o navegador não abrir: https://zapet.dev/cli</span>
 <span class="c">⠋ aguardando autorização (vale 10 min)</span></div>`)}
   ${S('Terminal · depois','Autorizado: já sugere o próximo comando.', `<div class="term" style="max-width:600px"><span class="k">✓</span> Autorizado como rafaela.albuquerque@clinicasorrisointegrada.com.br
   Projeto Clínica Sorriso · modo teste

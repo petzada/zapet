@@ -5,9 +5,9 @@
 
 ## Produto
 Zapet é uma API de instâncias de WhatsApp para quem constrói apps com IA (Lovable, Bolt, Cursor, Claude Code). Tem três superfícies:
-- **Painel** (`app.zapet.com.br`): usado **no computador**, geralmente ao lado do Lovable ou do Cursor (desktop de 1280 px como referência, deve funcionar a partir de 1024 px). Tarefa principal: **enviar a 1ª mensagem em menos de 5 minutos** (D-70), depois acompanhar instâncias, webhooks e Inbox.
-- **Link de conexão** (`conectar.zapet.com.br`): aberto **no celular** do cliente final (390 px), que só escaneia o QR e vê "conectado". É a única tela que o cliente final da agência vê.
-- **Site + doc** (`zapet.com.br`, `docs.zapet.com.br`): desktop e celular. O site vende, a doc ensina humanos e agentes de IA.
+- **Painel** (`app.zapet.dev`): usado **no computador**, geralmente ao lado do Lovable ou do Cursor (desktop de 1280 px como referência, deve funcionar a partir de 1024 px). Tarefa principal: **enviar a 1ª mensagem em menos de 5 minutos** (D-70), depois acompanhar instâncias, webhooks e Inbox.
+- **Link de conexão** (`conectar.zapet.dev`): aberto **no celular** do cliente final (390 px), que só escaneia o QR e vê "conectado". É a única tela que o cliente final da agência vê.
+- **Site + doc** (`zapet.dev`, `docs.zapet.dev`): desktop e celular. O site vende, a doc ensina humanos e agentes de IA.
 
 ## Público e voz
 - **Quem:** vibecoders iniciantes (sabem pouco de API e programam "conversando" com a IA) e freelancers e agências pequenas que constroem para clientes.
@@ -36,7 +36,7 @@ Zapet é uma API de instâncias de WhatsApp para quem constrói apps com IA (Lov
   - **Primário: preto** `#121212` (no escuro inverte para off-white `#F2F2F0` com texto preto).
   - **Neutros sem bege:** canvas `#F1F1EF`, painéis `#FFFFFF`.
   - **Caramelo não é cor de interface:** é do mascote. Na UI aparece só no momento de celebração (1ª mensagem enviada), com `accent-bg` + `accent-strong`.
-  - **Exceção: o site (zapet.com.br) usa o caramelo como cor de marca** (tokens `--site-*`, 2026-12-10). Ali ele aparece em blocos, faixas e na pílula do título. O painel continua sóbrio.
+  - **Exceção: o site (zapet.dev) usa o caramelo como cor de marca** (tokens `--site-*`, 2026-12-10). Ali ele aparece em blocos, faixas e na pílula do título. O painel continua sóbrio.
   - **Status:** verde/âmbar/vermelho só para status, sempre ponto + texto.
 - **Tipografia:** **Figtree** (interface e títulos, 800 nos títulos) + **JetBrains Mono** (código, IDs, keys).
 - **Logo:** wordmark "zapet" em Figtree 800, minúsculo, + o sticker do Zapinho como símbolo (favicon, avatar de redes) (D-111).
@@ -243,10 +243,10 @@ Imagens geradas a partir deste brief e aprovadas pelo fundador. Elas servem de *
 
 ### 2026-12-10 — E-mails (D-08, D-30, D-42, D-43, D-83)
 - **Molde único:** marca, título que é a notícia, um parágrafo, um botão, o link em texto e o rodapé com o motivo do envio. Avisos têm "desligar este aviso"; e-mails de pagamento não. Nenhum fala de nota fiscal.
-- **Remetente:** Zapet `<avisos@zapet.com.br>`. A resposta vai para o suporte e vira ticket (D-39), então não existe "não responda".
+- **Remetente:** Zapet `<avisos@zapet.dev>`. A resposta vai para o suporte e vira ticket (D-39), então não existe "não responda".
 - **Mascote só nos e-mails bons** (boas-vindas, recibo, exportação pronta). Fica de fora no link mágico e nas cobranças.
 - **A régua de cobrança sobe o tom:** D0 em cinza ("tudo segue funcionando"), D2, D5 e D25 em vermelho. Cada e-mail diz o que parou, o que está guardado e o próximo prazo. O fim do teste com cobrança recusada usa o texto do D2 (D-43).
-- **"Pagar" abre a fatura sem login** (`pagar.zapet.com.br/f/…`): mostra só o valor e o Pix copia e cola. Cartão exige entrar na conta. Uma fatura já paga diz isso, sem dados da conta.
+- **"Pagar" abre a fatura sem login** (`pagar.zapet.dev/f/…`): mostra só o valor e o Pix copia e cola. Cartão exige entrar na conta. Uma fatura já paga diz isso, sem dados da conta.
 - **A exportação exige login para baixar**, porque o arquivo tem conversas de clientes.
 - **Vários números caídos juntos geram um e-mail só.**
 - **As versões de WhatsApp** do trial e da cobrança foram escritas na mesma folha, com o link inteiro, sem encurtador.

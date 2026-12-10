@@ -64,11 +64,11 @@ Disponível na cloud (https://docs.millionsend.com/smtp.md):
 
 (https://docs.millionsend.com/concepts/domains.md)
 - **DKIM:** um único TXT em `millionsend._domainkey`. É BYODKIM com RSA-2048 gerado por domínio, e a chave privada vai para o SES sem ficar armazenada.
-- **SPF / MAIL FROM (domínio de retorno):** registros MX e TXT (SPF) num subdomínio de bounce. O campo `custom_return_path` tem padrão `"send"`, o que para o Zapet daria `send.zapet.com.br` (inferência a partir do OpenAPI de `POST /domains`). Só as linhas DKIM e SPF bloqueiam o envio.
+- **SPF / MAIL FROM (domínio de retorno):** registros MX e TXT (SPF) num subdomínio de bounce. O campo `custom_return_path` tem padrão `"send"`, o que para o Zapet daria `send.zapet.dev` (inferência a partir do OpenAPI de `POST /domains`). Só as linhas DKIM e SPF bloqueiam o envio.
 - **DMARC:** é verificado e exibido, inclusive quando herdado do domínio pai (RFC 7489), mas **não bloqueia** o envio.
 - **Região SES:** escolhida por domínio e fixa. O enum do OpenAPI lista `us-east-1`, `eu-west-1`, `sa-east-1` e `ap-northeast-1`. A cloud oferece "as regiões disponíveis no momento", então não ficou confirmado se `sa-east-1` está aberta na cloud hoje.
 - Um domínio não verificado em 72 horas é apagado. A cloud aceita até 10 domínios por hora.
-- **Limite de domínio novo:** conta a idade do domínio registrado. Menos de 24 horas: 100/dia. De 1 a 7 dias: 300/dia. De 7 a 30 dias: 2.000/dia. Acima de 30 dias vale só o limite do plano. Como `zapet.com.br` provavelmente tem mais de 30 dias, esse limite não deve se aplicar (confirmar a idade do domínio). O excesso não é recusado: fica em espera e sai depois de 00:00 UTC.
+- **Limite de domínio novo:** conta a idade do domínio registrado. Menos de 24 horas: 100/dia. De 1 a 7 dias: 300/dia. De 7 a 30 dias: 2.000/dia. Acima de 30 dias vale só o limite do plano. Como `zapet.dev` provavelmente tem mais de 30 dias, esse limite não deve se aplicar (confirmar a idade do domínio). O excesso não é recusado: fica em espera e sai depois de 00:00 UTC.
 - Rastreamento de abertura e clique é configurado por domínio. Atrás do Cloudflare, o CNAME de tracking precisa ficar "DNS only".
 
 ## 5. Webhooks e supressão
@@ -117,11 +117,11 @@ Disponível na cloud (https://docs.millionsend.com/smtp.md):
     headers: { Authorization: `Bearer ${env.MILLIONSEND_API_KEY}`,
                "Content-Type": "application/json",
                "Idempotency-Key": idemKey },
-    body: JSON.stringify({ from: "Zapet <avisos@zapet.com.br>", to, subject, html, text }),
+    body: JSON.stringify({ from: "Zapet <avisos@zapet.dev>", to, subject, html, text }),
   });
   ```
 - No Worker, use a **API HTTP, não o SMTP**.
-- Recomendação: usar chave `sending_access` restrita ao domínio `zapet.com.br`. Para link mágico, desligar o rastreamento de clique no domínio, já que a docs descreve reescrita de links e detecção de prefetch.
+- Recomendação: usar chave `sending_access` restrita ao domínio `zapet.dev`. Para link mágico, desligar o rastreamento de clique no domínio, já que a docs descreve reescrita de links e detecção de prefetch.
 
 ## Riscos e observações
 

@@ -35,7 +35,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 | Fase | Entrega | Quem usa no fim |
 |---|---|---|
 | **F0** Fundação | Monorepo, CI com deploy em produção, feature flags, banco, contratos, UI kit | Só a gente |
-| **F1** Lista de espera | `zapet.com.br` no ar captando e-mails (D-66 fase 1) | Público |
+| **F1** Lista de espera | `zapet.dev` no ar captando e-mails (D-66 fase 1) | Público |
 | **F2** Sandbox até a 1ª mensagem | Cadastro → instância de teste → 1ª mensagem → 1º webhook, tudo simulado (D-70) | Beta interno |
 | **F3** WhatsApp de verdade | Fornecedor, link de conexão, Inbox, mídia, número de founder | Beta interno |
 | **F4** Cobrança | Trial com cartão/Pix, planos, extras, régua 2/5/30 | Beta fechado |
@@ -51,7 +51,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 
 | Bloqueia | O que fazer | Ref |
 |---|---|---|
-| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), PlanetScale Postgres SP, Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.com.br` no Cloudflare | D-55..58, D-110 |
+| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), PlanetScale Postgres SP, Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.dev` no Cloudflare | D-55..58, D-110 |
 | F1 | **MillionSend:** conta, domínio de envio verificado (SPF/DKIM) e chave de API | D-96 |
 | F3 | **Key do WhatsMiau** para o tenant interno + respostas por escrito (tolerância a disparo em massa, limite de instâncias). Cobrança da vaga e pareamento já decididos (D-128, D-130) | §5 SPEC |
 | F3 | Número de founder + número reserva (D-82) | D-82 |
@@ -83,7 +83,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 | F1-02 | Recomendador de plano como função pura e testada (Solo/Builder/Constructor + extras a R$ 39,90; Agência a partir de 50, sem preço) | F0-01 | `packages/pricing` | Testes cobrem 1, 2, 3, 4, 7, 10, 12 e 50 números com os textos do quadro S4 | D-09, D-10, D-85 |
 | F1-03 | `POST /v1/waitlist` (rota interna): e-mail validado, aceite LGPD gravado com versão e data, dedupe ("já está na lista"), Turnstile invisível com desafio quando desconfia | F0-04, F0-06 | `apps/api`, `packages/db` | Testes dos 8 estados do quadro S1 de `site.html` (inválido, sem aceite, duplicado, falha, robô…) | D-60, `site.html` S1 |
 | F1-04 | Formulário ligado à API: o campo vira a mensagem de sucesso sem mover o hero; e-mail de confirmação (sem bônus, D-98) | F1-01, F1-03 | `apps/web`, `packages/emails` | E2E (Playwright) com o fake de e-mail: enviar → mensagem no lugar do campo → e-mail de confirmação gerado; em produção, o e-mail chega pelo MillionSend | D-96, `site.html` 02, `emails.html` |
-| F1-05 | Deploy em `zapet.com.br` com Cloudflare Web Analytics | F1-04, F1-06 | infra | Site no domínio, envio real gravando na base de produção | D-104 |
+| F1-05 | Deploy em `zapet.dev` com Cloudflare Web Analytics | F1-04, F1-06 | infra | Site no domínio, envio real gravando na base de produção | D-104 |
 | F1-06 | Política de privacidade redigida pelo Claude a partir da spec e de modelos de SaaS e LGPD; página no site | F1-01 | `apps/web/legal` | Fundador aprovou o texto no PR | D-61, D-112 |
 
 > O **chat vendedor** do site (D-41) entra na F6, junto do agente de suporte (D-100). Até lá, o botão "Dúvidas? Pergunte" fica fora do ar.
@@ -132,7 +132,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 | F3-02 | **Worker de entrada separado:** recebe do WhatsMiau, confere o segredo do header, grava em Queue e só então responde 2xx; copia a mídia recebida (`mediaUrl`) para o R2; deploy independente; alerta de silêncio anormal por instância | F3-01 | `apps/ingress` | Teste: evento do fornecedor vira evento Zapet na Queue; API fora não perde evento | D-93.8 |
 | F3-03 | Tradução de eventos do fornecedor para os eventos Zapet (D-24), `chat_id` estável com LID + telefone unificados, `instance.disconnected.reason` (com `unknown`), `instance.phone_changed` pelo `wuid`, eco `fromMe` confirmando `sent`; dedupe por `key.id` (`undecryptable` + `recovered`, `messages.set`) | F3-02 | `apps/api/events` | Testes com payloads reais gravados (fixtures) | D-19, D-93.6, D-93.7, D-93.12, D-119, D-122 |
 | F3-04 | Instâncias de produção: criar só dentro da franquia (`402 quota_exceeded` acima), conectar, QR, status, desconectar, trocar número | F3-01, F2-05 | `apps/api/instances` | Testes de franquia; conexão real feita no tenant interno, em produção | D-34, D-76, D-109 |
-| F3-05 | `apps/connect` (`conectar.zapet.com.br/<token>`): link que expira em 24 h, pode ser revogado; no celular, código de pareamento (`pairingCode` do WhatsMiau) renovado a cada 60 s, sem contador (D-128); no computador, QR; status ao vivo em WebSocket | F3-04 | `apps/connect` | Quadros de `conexao.html` em 390 px; conexão real por código pelo celular, no tenant interno | D-14, D-107, `conexao.html` |
+| F3-05 | `apps/connect` (`conectar.zapet.dev/<token>`): link que expira em 24 h, pode ser revogado; no celular, código de pareamento (`pairingCode` do WhatsMiau) renovado a cada 60 s, sem contador (D-128); no computador, QR; status ao vivo em WebSocket | F3-04 | `apps/connect` | Quadros de `conexao.html` em 390 px; conexão real por código pelo celular, no tenant interno | D-14, D-107, `conexao.html` |
 | F3-06 | Inbox: guardar mensagens, chats e contatos; `GET /chats`, `/contacts`, `/messages` com paginação e `since`; retenção 90 dias por partição | F3-03 | `apps/api/inbox`, `packages/db` | Testes de paginação e de expurgo por `DROP PARTITION` | D-15, D-20, D-93.14 |
 | F3-07 | Mídia: `POST /v1/media` (16 MB para foto, vídeo e áudio; 100 MB para documento; 24 h no R2), envio por `url`/`base64`/`media_id`, mídia recebida por URL assinada e `GET /v1/media/{id}` por 30 dias | F3-06 | `apps/api/media` | Testes de upload, URL assinada expirada e expurgo | D-23, D-93.17, D-129 |
 | F3-08 | LGPD por contato: apagar (`DELETE …/chats/{chat_id}/data`), exportar; Inbox desligada por instância (modo só relay, payload mascarado no log) | F3-06 | `apps/api/inbox` | Testes de apagar, exportar e do mascaramento | D-63, D-93.11 |
@@ -166,7 +166,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 | F5-02 | CLI: `npx zapet login` por código de confirmação e `npx zapet listen --forward` com túnel em DO | F5-01, F2-12 | `packages/cli`, `apps/api/tunnel` | E2E: evento do sandbox chega num `localhost` de teste | D-27, D-94 |
 | F5-03 | MCP remoto (`createMcpHandler`, HTTP streamable) com OAuth pelo plugin `mcp()` do Better Auth, por projeto e modo; tools de instâncias, conexão, webhooks, logs e código | F2-11 | `apps/api/mcp` | Conecta no Claude e no Cursor; autorização aparece em "Ferramentas de IA" | D-28, D-94 |
 | F5-04 | MCP envia mensagens com os limites: ligado por instância, 50/dia, só para quem já conversou | F5-03, F3-06 | `apps/api/mcp` | Testes de cada limite | D-77 |
-| F5-05 | Docs: Fumadocs + Scalar em `docs.zapet.com.br`; páginas de cada `code` de erro; `llms.txt` e `llms-full.txt` gerados da mesma fonte | F0-03, F1-01 | `apps/web/docs` | Cada `code` do catálogo tem página; `llms.txt` publicado | D-21, D-51 |
+| F5-05 | Docs: Fumadocs + Scalar em `docs.zapet.dev`; páginas de cada `code` de erro; `llms.txt` e `llms-full.txt` gerados da mesma fonte | F0-03, F1-01 | `apps/web/docs` | Cada `code` do catálogo tem página; `llms.txt` publicado | D-21, D-51 |
 | F5-06 | Prompts por ferramenta (Lovable, Bolt, v0, Cursor, Claude Code, Windsurf), em inglês, com `ZAPET_INSTANCE_ID` e Edge Function do Supabase | F5-05 | `packages/prompts` | **Teste de ponta a ponta manual** no Lovable, Bolt e Cursor reais, registrado no PR | D-52, D-93.1, D-93.5 |
 | F5-07 | Receitas (bot de IA, mini-CRM, captura de leads) e starters open source (Lovable remixável, Next.js + Supabase) | F5-06 | `apps/web/docs`, repos de starter | Starter Next.js sobe com o botão Deploy e manda mensagem no sandbox | D-53, D-54 |
 | F5-08 | Painel: Ferramentas de IA (MCP e CLI autorizados, desconectar) | F5-03, F2-25 | `apps/dashboard/ferramentas` | Quadros de `ferramentas.html` | D-94, `ferramentas.html` |

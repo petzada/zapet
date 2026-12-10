@@ -56,7 +56,7 @@ describe('runDailyDigest', () => {
     expect(headers.get('Authorization')).toBe('Bearer ms_chave_de_teste');
     expect(headers.get('Idempotency-Key')).toBe('zapet-alerts-digest-2026-12-10');
     expect(email?.json).toMatchObject({
-      from: 'Zapet <avisos@zapet.com.br>',
+      from: 'Zapet <avisos@zapet.dev>',
       to: 'fundador@exemplo.com',
       subject: 'Zapet · resumo diário: 1 erro novo',
     });

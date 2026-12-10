@@ -110,19 +110,19 @@ B.push(`<div><div class="blabel">S2 · Suspensão · pagamento, API e avisos <sp
   ${S('Pagando','O botão segura o tamanho.', `<button class="btn pri lg l" aria-busy="true" style="width:196px">Pagar R$ 326,80<span class="sp"></span></button>`)}
   ${S('Pagou entre D0 e D2','Tudo volta na hora; só o toast.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Pagamento confirmado. Tudo voltou ao normal.</b><span>A API voltou e os 71 envios recusados podem ser refeitos.</span></div></div>`)}
   ${S('402 no Playground','A resposta tem o hint para o link de pagamento e um atalho ao lado.', `<div style="max-width:640px;display:grid;gap:8px"><div class="resp"><div class="rh"><span class="http err">402 Payment Required</span>18 ms<span class="copy">Copiar</span></div><pre>{
-  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/payment_required"</span>,
+  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.dev/errors/payment_required"</span>,
   <span class="k">"title"</span>: <span class="s">"API pausada por falta de pagamento"</span>,
   <span class="k">"status"</span>: 402,
   <span class="k">"code"</span>: <span class="s">"payment_required"</span>,
-  <span class="hl"><span class="k">"hint"</span>: <span class="s">"Pague em https://app.zapet.com.br/conta/pagar"</span></span>
+  <span class="hl"><span class="k">"hint"</span>: <span class="s">"Pague em https://app.zapet.dev/conta/pagar"</span></span>
 }</pre></div><div><button class="btn pri sm">Pagar fatura</button></div></div>`)}
   ${S('Link de conexão (página pública)','O cliente do vibecoder não vê nada sobre pagamento.', card(`<div class="empty" style="box-shadow:none;padding:8px 0"><img class="sm" src="../mascote/esperando.png" alt=""><h3>Este link não está disponível no momento</h3><p>Fale com quem enviou o link para receber um novo.</p></div>`,520))}
   ${S('E-mail · D2','Mesmo texto da faixa, com o botão de pagar.', card(`<div class="mail"><div class="mh">Zapet · Sua API foi pausada</div><p>Olá, Rafaela. Não conseguimos cobrar R$ 326,80 no Visa •••• 2207 em 09/12 e 10/12.</p><p>Desde hoje, a API está pausada: seus números continuam conectados, mas os envios voltam com erro 402. Se a fatura não for paga até 14/12, os números são desligados.</p><p><button class="btn pri sm">Pagar R$ 326,80</button></p></div>`,560))}
   ${S('WhatsApp · todas as etapas','Curto, do número do próprio Zapet; o link leva direto à página de pagar.', `<div class="msgs">${[
-    ['D0','Não conseguimos cobrar R$ 326,80 no seu cartão. Tudo segue funcionando. Pague em zapet.com.br/pagar'],
-    ['D2','Sua API do Zapet foi pausada por falta de pagamento. Os números seguem conectados até 14/12. zapet.com.br/pagar'],
-    ['D5','Seus números no Zapet foram desligados. Conversas e chaves ficam guardadas até 08/01. zapet.com.br/pagar'],
-    ['D25','Seus dados no Zapet serão apagados em 08/01. Pague ou exporte a Inbox: zapet.com.br/pagar'],
+    ['D0','Não conseguimos cobrar R$ 326,80 no seu cartão. Tudo segue funcionando. Pague em zapet.dev/pagar'],
+    ['D2','Sua API do Zapet foi pausada por falta de pagamento. Os números seguem conectados até 14/12. zapet.dev/pagar'],
+    ['D5','Seus números no Zapet foram desligados. Conversas e chaves ficam guardadas até 08/01. zapet.dev/pagar'],
+    ['D25','Seus dados no Zapet serão apagados em 08/01. Pague ou exporte a Inbox: zapet.dev/pagar'],
   ].map(([d,t])=>`<div class="m"><span>${d}</span><div class="chat" style="min-height:0;padding:0;background:none"><div class="bub in">${t}<div class="meta">9:00</div></div></div></div>`).join('')}</div>`)}
 </div></div>`);
 

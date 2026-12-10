@@ -27,7 +27,7 @@ import {
 } from './queue.js';
 import { checkWebhookUrl } from './url.js';
 
-export const WEBHOOK_USER_AGENT = 'Zapet-Webhooks/1.0 (+https://docs.zapet.com.br/webhooks)';
+export const WEBHOOK_USER_AGENT = 'Zapet-Webhooks/1.0 (+https://docs.zapet.dev/webhooks)';
 /** Quanto do corpo da resposta do cliente fica guardado (bytes aproximados, em caracteres). */
 export const MAX_RESPONSE_EXCERPT = 1_024;
 /** Uma tentativa `sending` mais velha que isto é de um consumidor que caiu: pode ser retomada. */

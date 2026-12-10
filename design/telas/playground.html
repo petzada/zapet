@@ -90,7 +90,7 @@ B.push(board('03','número inválido','422 invalid_phone: o campo marca o erro e
   <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel()}${toField('9999-000','Faltou o DDD. Use DDD + número, ex.: 11 99999-9999.',true)}${types()}${msgField()}${sendBtn()}</div></div>${codeJS('9999-000')}</div>
   <div class="stack">${convo(chat8.split('<div class="bub out">Oi, Rafaela!')[0])}
   <div class="card"><div class="card-h"><h3>Resposta da API</h3><small>POST /v1/instances/inst_7Kx2aP9/messages</small></div><div class="resp"><div class="rh"><span class="http err">422 Unprocessable</span>41 ms<span class="copy">Copiar</span></div><pre>{
-  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/invalid_phone"</span>,
+  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.dev/errors/invalid_phone"</span>,
   <span class="k">"title"</span>: <span class="s">"Número inválido"</span>,
   <span class="k">"status"</span>: 422,
   <span class="k">"detail"</span>: <span class="s">"\\"9999-000\\" não parece um telefone."</span>,
@@ -104,7 +104,7 @@ B.push(board('03','número inválido','422 invalid_phone: o campo marca o erro e
 B.push(board('04','produção','envio real: botão "Enviar de verdade", sem faixa de teste, curl com a key zp_live_ mascarada', `<div class="app">${side({active:'playground', mode:'live', plan:'Solo · 1 de 1 instância'})}<div class="main">${head('Mensagens enviadas daqui são reais e chegam no WhatsApp do destinatário.')}
   <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel('var(--color-success)','Loja Centro')}${toField('+55 11 99999-0000','Seu WhatsApp do cadastro. A mensagem chega no seu celular.')}${types()}${msgField('Teste de produção: pedido #4821 saiu para entrega 🛵','52 / 4.096')}${sendBtn('Enviar de verdade','pri','<span class="note">Sai do número +55 11 98765-4321</span>')}</div></div>
   <div class="card"><div class="card-h"><h3>O mesmo, em código</h3><small>atualiza enquanto você digita</small></div><div class="code"><div class="bar"><span class="tab">JavaScript</span><span class="tab s">curl</span><span class="tab">Prompt p/ IA</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div>
-<pre>curl https://api.zapet.com.br/v1/instances/inst_Lc4n7R/messages \\
+<pre>curl https://api.zapet.dev/v1/instances/inst_Lc4n7R/messages \\
   -H <span class="s">"Authorization: Bearer <span class="secret">zp_live_8fK2mQ9xaLp4</span>"</span> \\
   -H <span class="s">"Content-Type: application/json"</span> \\
   -d <span class="s">'{"to":"+5511999990000",
@@ -130,13 +130,13 @@ B.push(`<div><div class="blabel">S1 · Playground · tipos de mensagem <span>—
 
 B.push(`<div><div class="blabel">S2 · Playground · erros e avisos <span>— cada um diz o que houve e o que fazer; problema da conta vai na faixa, problema do envio fica no formulário</span></div><div class="sheet">
   ${S('Instância desconectada (409)','O seletor mostra o estado e oferece reconectar ali mesmo.', card(`<div class="form">${instSel('var(--color-danger)','Bot de Teste do Agente de IA',`<div class="inline-err">${ic('alert','width:14px;height:14px')}Desconectou às 14h30.<a style="color:inherit;font-weight:700;text-decoration:underline">Reconectar</a></div>`)}${sendBtn('Enviar','pri d')}</div>`))}
-  ${S('Fornecedor fora (503)','Automático (D-75). problem+json completo (D-93): diz que não é o código da pessoa, quando tentar de novo e que o estado é desconhecido.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http err">503 Service Unavailable</span>8,0 s · Retry-After: 30</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/provider_unavailable"</span>,
+  ${S('Fornecedor fora (503)','Automático (D-75). problem+json completo (D-93): diz que não é o código da pessoa, quando tentar de novo e que o estado é desconhecido.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http err">503 Service Unavailable</span>8,0 s · Retry-After: 30</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.dev/errors/provider_unavailable"</span>,
   <span class="k">"title"</span>: <span class="s">"Instabilidade no fornecedor do WhatsApp"</span>, <span class="k">"status"</span>: 503,
   <span class="k">"detail"</span>: <span class="s">"Não é o seu código: o fornecedor não respondeu."</span>,
   <span class="k">"code"</span>: <span class="s">"provider_unavailable"</span>, <span class="k">"retry_after"</span>: 30,
   <span class="k">"hint"</span>: <span class="s">"Repita com a mesma Idempotency-Key; não enviamos duas vezes."</span>,
   <span class="k">"request_id"</span>: <span class="s">"req_4Hn8Qa"</span> }</pre></div>`)}
-  ${S('Limite por segundo (429)','Raro no playground; aparece se a pessoa clicar muito rápido. Diz quanto esperar.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http warn">429 Too Many Requests</span>12 ms · Retry-After: 1</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/rate_limited"</span>,
+  ${S('Limite por segundo (429)','Raro no playground; aparece se a pessoa clicar muito rápido. Diz quanto esperar.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http warn">429 Too Many Requests</span>12 ms · Retry-After: 1</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.dev/errors/rate_limited"</span>,
   <span class="k">"title"</span>: <span class="s">"Muitas mensagens por segundo"</span>, <span class="k">"status"</span>: 429,
   <span class="k">"code"</span>: <span class="s">"rate_limited"</span>, <span class="k">"retry_after"</span>: 1,
   <span class="k">"hint"</span>: <span class="s">"Até 10 mensagens por segundo por instância. O SDK espera e tenta de novo sozinho."</span>,

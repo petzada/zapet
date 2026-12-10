@@ -65,7 +65,7 @@ describe('FakeProvider', () => {
     const provider = new FakeProvider({ autoConnect: { phone: '+5511900002222' } });
     const { ref } = await provider.create();
     await provider.connect(ref);
-    const media = { url: 'https://media.zapet.com.br/x' };
+    const media = { url: 'https://media.zapet.dev/x' };
     const contents: OutgoingMessage['content'][] = [
       { type: 'text', text: 'oi', linkPreview: false },
       { type: 'image', media, caption: 'legenda' },

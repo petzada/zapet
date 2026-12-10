@@ -94,7 +94,7 @@
   .amenu .theme { padding: 4px var(--space-3) var(--space-2); }
   .amenu .theme .seg { grid-template-columns: 1fr 1fr 1fr; }
 
-  /* ── Site (zapet.com.br): landing, lista de espera e preços ── */
+  /* ── Site (zapet.dev): landing, lista de espera e preços ── */
   .site { width: 1280px; background: var(--color-bg); border-radius: 16px; overflow: hidden; position: relative; font-size: var(--text-body-lg); line-height: var(--leading-body-lg); }
   .site .wrap { width: var(--layout-site); margin: 0 auto; }
   .snav { display: flex; align-items: center; gap: var(--space-6); height: 72px; padding: 0 var(--space-10); }

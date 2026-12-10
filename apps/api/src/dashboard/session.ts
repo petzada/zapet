@@ -99,6 +99,6 @@ export function executionContext(c: { readonly executionCtx: WaitUntil }): WaitU
 function routeNotFound(method: string, path: string): ApiError {
   return new ApiError('not_found', {
     detail: `A rota ${method} ${path} não existe.`,
-    hint: 'Confira o método e o caminho na referência da API: https://docs.zapet.com.br',
+    hint: 'Confira o método e o caminho na referência da API: https://docs.zapet.dev',
   });
 }

@@ -53,7 +53,7 @@ describe('exemplos da OpenAPI', () => {
 describe('schema Problem (D-21, D-93.3)', () => {
   const validate = validator.schema('Problem');
   const base = {
-    type: 'https://docs.zapet.com.br/errors/not_found',
+    type: 'https://docs.zapet.dev/errors/not_found',
     title: 'Não encontrado',
     status: 404,
     detail: 'A instância inst_x não existe neste projeto.',
