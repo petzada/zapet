@@ -8,7 +8,7 @@
 // - `pump`: lê os eventos guardados no sandbox de uma instância de teste (F2-06) e enfileira os
 //   que ainda não têm entrega. Repetir é inofensivo: a entrega é única por (endpoint, evento).
 import type { WebhookEvent } from '@zapet/contracts';
-import type { Db } from '@zapet/db';
+import type { Db, TenantTx } from '@zapet/db';
 import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
 import { usableSecretsKey } from './crypto.js';
@@ -109,12 +109,26 @@ export async function dispatchEvents(
   tenantId: string,
   events: readonly WebhookEvent[],
 ): Promise<DispatchResult> {
+  if (events.length === 0) return { queued: 0, held: 0 };
+  return db.withTenant(tenantId, (tx) => dispatchEventsInTx(tx, queue, tenantId, events));
+}
+
+/**
+ * O mesmo que `dispatchEvents`, dentro de uma transação do tenant já aberta por quem chama (o
+ * consumidor de eventos do fornecedor, F3-03, grava o estado e as entregas juntos).
+ */
+export async function dispatchEventsInTx(
+  tx: TenantTx,
+  queue: WebhookQueue,
+  tenantId: string,
+  events: readonly WebhookEvent[],
+): Promise<DispatchResult> {
   const routed = events
     .map((event) => ({ event, projectId: fromPublicId('proj', event.project_id) }))
     .filter((e): e is { event: WebhookEvent; projectId: string } => e.projectId !== null);
   if (routed.length === 0) return { queued: 0, held: 0 };
 
-  return db.withTenant(tenantId, async (tx) => {
+  {
     const projectIds = [...new Set(routed.map((r) => r.projectId))];
     const endpoints = await tx.query<EndpointRef & { created_at: Date | string }>(
       `SELECT id, project_id, mode, status, created_at FROM webhook_endpoints
@@ -166,5 +180,5 @@ export async function dispatchEvents(
       await queue.sendBatch(messages.slice(i, i + 100));
     }
     return { queued: messages.length, held };
-  });
+  }
 }

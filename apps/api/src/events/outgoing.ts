@@ -66,6 +66,29 @@ export async function registerOutgoing(
 }
 
 /**
+ * O `LiveSender.registerOutgoing` do envio de produção (F2-07): grava o envio aceito numa
+ * transação do tenant da key. `db` é uma função porque o envio lento termina depois da resposta
+ * `202` (`waitUntil`), quando o banco da requisição pode já ter sido fechado.
+ */
+export function outgoingRecorder(db: () => Db) {
+  return async (
+    auth: { readonly tenantId: string },
+    instance: { readonly id: string; readonly projectId: string; readonly mode: 'test' | 'live' },
+    registration: Omit<OutgoingRegistration, 'source'>,
+  ): Promise<void> => {
+    const ctx: InstanceContext = {
+      tenantId: auth.tenantId,
+      instanceId: instance.id,
+      projectId: instance.projectId,
+      mode: instance.mode,
+    };
+    await db().withTenant(ctx.tenantId, (tx) =>
+      registerOutgoing(tx, ctx, { ...registration, source: 'api' }),
+    );
+  };
+}
+
+/**
  * Confere um envio depois do prazo: ainda sem eco → `failed` + `message.failed`. Idempotente
  * (o evento tem id derivado do envio). Devolve `true` se publicou a falha. Quem agenda a
  * conferência (fila com atraso ou cron) é a F2-07/F2-10.
@@ -126,7 +149,7 @@ export async function failIfNoEcho(
         },
       },
     };
-    await sink.deliver(ctx.tenantId, [event]);
+    await sink.deliver(tx, ctx.tenantId, [event]);
     return true;
   });
 }

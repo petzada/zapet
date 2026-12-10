@@ -6,17 +6,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IngressEvent, WebhookEvent } from '@zapet/contracts';
-import { createDb, type Db } from '@zapet/db';
+import { createDb, type Db, type TenantTx } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import { toPublicId } from '../ids.js';
 import { schema } from '../test/openapi.js';
+import type { WebhookQueue, WebhookQueueMessage } from '../webhooks/queue.js';
 import { findChat, type InstanceContext } from './chats.js';
 import { type ConsumerDeps, handleIngressBatch, processIngressEvent } from './consumer.js';
 import { chatIdForPhone } from './ids.js';
 import type { EventsLogEntry } from './log.js';
 import { ECHO_TIMEOUT_MS, failIfNoEcho, registerOutgoing } from './outgoing.js';
-import type { EventSink } from './sink.js';
+import { type EventSink, webhookSink } from './sink.js';
 
 const FIXTURES = fileURLToPath(
   new URL('../../../../packages/provider/src/testing/fixtures/whatsmiau/', import.meta.url).href,
@@ -32,7 +33,7 @@ class MemorySink implements EventSink {
   readonly delivered: { tenantId: string; event: WebhookEvent }[] = [];
   readonly rejected: WebhookEvent[] = [];
   failNext = false;
-  async deliver(tenantId: string, events: readonly WebhookEvent[]): Promise<void> {
+  async deliver(_tx: TenantTx, tenantId: string, events: readonly WebhookEvent[]): Promise<void> {
     if (this.failNext) {
       this.failNext = false;
       this.rejected.push(...events);
@@ -131,7 +132,7 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
     db = createDb({ connectionString: local.url, max: 1 });
     tenantA = await seedTenant('Conta A');
     tenantB = await seedTenant('Conta B');
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await db?.end();
@@ -611,6 +612,65 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
         deps(sink),
       );
       expect(calls).toEqual(['retry:texto', 'ack:imagem']);
+    });
+
+    it('entrega da F2-10: cria a entrega e enfileira na mesma transação; fila fora desfaz tudo', async () => {
+      const owner = await seedTenant('Conta com webhook');
+      const seed = await newInstance(owner);
+      await db.withTenant(owner.tenantId, (tx) =>
+        tx.query(
+          `INSERT INTO webhook_endpoints
+             (tenant_id, project_id, mode, url, secret_ciphertext, secret_prefix, created_at)
+           VALUES ($1, $2, 'live', 'https://cliente.exemplo/webhook', 'v1:aXY=:Y2lmcmFkbw==',
+                   'whsec_test', '2020-01-01T00:00:00Z')`,
+          [owner.tenantId, owner.projectId],
+        ),
+      );
+      const sent: WebhookQueueMessage[] = [];
+      let down = true;
+      const queue: WebhookQueue = {
+        send: async (body) => {
+          sent.push(body);
+        },
+        sendBatch: async (messages) => {
+          if (down) throw new Error('fila fora');
+          for (const m of messages) sent.push(m.body);
+        },
+      };
+      const deliveries = () =>
+        db.withTenant(owner.tenantId, (tx) =>
+          tx.query<{ id: string; event_id: string; event_type: string; status: string }>(
+            `SELECT id, event_id, event_type, status FROM webhook_deliveries WHERE tenant_id = $1`,
+            [owner.tenantId],
+          ),
+        );
+      const message = ingress(seed.ref, 'messages.upsert.text');
+
+      await expect(processIngressEvent(deps(webhookSink(queue)), message)).rejects.toThrow(
+        'fila fora',
+      );
+      expect(await deliveries()).toEqual([]);
+
+      down = false;
+      expect(await processIngressEvent(deps(webhookSink(queue)), message)).toBe('processed');
+      const rows = await deliveries();
+      expect(rows).toEqual([
+        expect.objectContaining({ event_type: 'message.received', status: 'pending' }),
+      ]);
+      expect(rows[0]?.event_id).toMatch(/^evt_[A-Za-z0-9]{22}$/);
+      expect(sent).toEqual([
+        expect.objectContaining({
+          kind: 'deliver',
+          tenant_id: owner.tenantId,
+          delivery_id: String(rows[0]?.id),
+          attempt: 0,
+        }),
+      ]);
+
+      // A mesma entrega de novo (at-least-once): nenhuma entrega nova.
+      await processIngressEvent(deps(webhookSink(queue)), message);
+      expect(await deliveries()).toHaveLength(1);
+      expect(sent).toHaveLength(1);
     });
 
     it('log só com metadados: sem telefone, nome, JID ou texto', () => {

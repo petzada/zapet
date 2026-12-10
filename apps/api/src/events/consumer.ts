@@ -11,12 +11,16 @@
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
 import type { IngressEvent } from '@zapet/contracts';
-import type { Db } from '@zapet/db';
+import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
+import type { Env } from '../env.js';
+import { webhookQueueFromEnv } from '../webhooks/queue.js';
 import type { InstanceContext } from './chats.js';
 import type { EventsLogger } from './log.js';
-import type { EventSink } from './sink.js';
+import { countingSink, type EventSink, webhookSink } from './sink.js';
 import { translate } from './translate.js';
+
+export const INGRESS_QUEUE_NAME = 'zapet-ingress-events';
 
 /** O mínimo do R2 que o consumidor usa (binding `MEDIA_BUCKET`). */
 export interface PayloadBucket {
@@ -92,7 +96,7 @@ export async function processIngressEvent(
       receivedAt: message.received_at,
       events: inbound,
     });
-    await deps.sink.deliver(ctx.tenantId, translated.events);
+    await deps.sink.deliver(tx, ctx.tenantId, translated.events);
     return translated;
   });
 
@@ -137,6 +141,30 @@ export async function handleIngressBatch(batch: IngressBatch, deps: ConsumerDeps
       });
       message.retry();
     }
+  }
+}
+
+/**
+ * Handler da fila `zapet-ingress-events` no Worker: banco do env, R2 dos corpos grandes e a
+ * entrega da F2-10 (sem ela configurada, os eventos só são contados no log). Uma conexão basta:
+ * as mensagens são tratadas uma a uma, e a entrega usa a mesma transação.
+ */
+export async function handleIngressQueue(
+  batch: IngressBatch,
+  env: Env,
+  logger: EventsLogger,
+): Promise<void> {
+  const queue = webhookQueueFromEnv(env);
+  const db = createDbFromEnv(env, { max: 1 });
+  try {
+    await handleIngressBatch(batch, {
+      db,
+      bucket: env.MEDIA_BUCKET ?? null,
+      sink: queue ? webhookSink(queue) : countingSink(logger),
+      logger,
+    });
+  } finally {
+    await db.end();
   }
 }
 
