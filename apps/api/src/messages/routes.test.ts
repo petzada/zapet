@@ -539,7 +539,11 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
       expect(body.status).toBe('queued');
       release();
       const failure = await eventually(async () => late.at(-1));
-      expect(failure).toEqual({ mode: 'live', code: 'provider_unavailable' });
+      expect(failure).toEqual({
+        requestId: expect.stringMatching(/^req_[A-Za-z0-9]{20}$/),
+        mode: 'live',
+        code: 'provider_unavailable',
+      });
     });
 
     it('erro do provider a tempo vira problem+json do catálogo', async () => {

@@ -134,7 +134,7 @@ export function createApp(
         deps.logger({
           level: 'warn',
           event: 'message_send_late_failure',
-          request_id: 'none',
+          request_id: failure.requestId,
           method: 'POST',
           route: '/v1/instances/:id/messages',
           status: 0,

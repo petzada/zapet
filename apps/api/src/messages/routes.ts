@@ -49,6 +49,8 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     const parsed = parseSendBody(await readJson(c.req.raw));
     const to = normalizeRecipient(parsed.to);
     const ctx = executionContext(c);
+    // Posto pelo app antes de qualquer rota; fora dele (teste da rota solta), `none`.
+    const requestId = (c.var as { requestId?: string }).requestId ?? 'none';
 
     const sent = await sendMessage(
       {
@@ -56,7 +58,7 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         live: options.live ?? null,
         waitMs: options.waitMs ?? SEND_WAIT_MS,
         waitUntil: (promise) => ctx?.waitUntil(promise),
-        onLateFailure: options.onLateFailure ?? (() => {}),
+        onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
       },
       { auth: key, instance, type: parsed.type, to, content: parsed.content },
     );

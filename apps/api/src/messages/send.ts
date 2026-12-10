@@ -49,6 +49,8 @@ export interface LiveChat {
 
 /** Falha que chegou depois do `202` (só o `code`, nunca o conteúdo). */
 export interface LateFailure {
+  /** `request_id` do envio que respondeu `202`, para casar o aviso com a requisição. */
+  readonly requestId: string;
   readonly mode: 'test' | 'live';
   readonly code: string;
 }
@@ -59,7 +61,7 @@ export interface SendDeps {
   readonly waitMs: number;
   /** Para o envio continuar depois da resposta `202` (o `executionCtx` do Worker). */
   readonly waitUntil: (promise: Promise<unknown>) => void;
-  readonly onLateFailure: (failure: LateFailure) => void;
+  readonly onLateFailure: (failure: Omit<LateFailure, 'requestId'>) => void;
 }
 
 export interface SendInput {

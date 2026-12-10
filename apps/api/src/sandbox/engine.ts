@@ -281,7 +281,7 @@ export class SandboxEngine {
     const messageId = randomId('msg');
     const event = await this.#emit(meta, 'message.received', 'phone', {
       chat: {
-        chat_id: await chatId(meta.instanceId, `phone:${input.from}`),
+        chat_id: await phoneChatId(meta.instanceId, input.from),
         type: 'user',
         phone: input.from,
         name,
@@ -504,7 +504,7 @@ async function chatOf(
 ): Promise<Record<string, unknown>> {
   if ('phone' in message.to) {
     const phone = message.to.phone;
-    return { chat_id: await chatId(instanceId, `phone:${phone}`), type: 'user', phone };
+    return { chat_id: await phoneChatId(instanceId, phone), type: 'user', phone };
   }
   return { chat_id: await chatId(instanceId, `address:${message.to.address}`) };
 }
@@ -525,6 +525,15 @@ function base62(bytes: Uint8Array): string {
   let out = '';
   for (const byte of bytes) out += ALPHABET[byte % 62];
   return out;
+}
+
+/**
+ * `chat_id` do contato `phone` (E.164) na instância `instanceId` (uuid interno). Fonte única:
+ * o envio da API (`messages/chat.ts`) usa esta mesma função, então a resposta do envio e os
+ * eventos `message.sent`/`message.received` do mesmo contato sempre trazem o mesmo id.
+ */
+export function phoneChatId(instanceId: string, phone: string): Promise<string> {
+  return chatId(instanceId, `phone:${phone}`);
 }
 
 /**
