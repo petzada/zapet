@@ -1,0 +1,17 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "../../design/guide-components.html"]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../design/tokens.css",
+        "../../design/components.css",
+        "../../design/telas/shell.css",
+        "../../design/guide-components.html"
+      ]
+    }
+  }
+}

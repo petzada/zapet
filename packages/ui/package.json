@@ -8,14 +8,26 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./tokens.css": "./css/tokens.css",
+    "./components.css": "./css/components.css",
+    "./shell.css": "./css/shell.css",
+    "./mascote/*.webp": "./mascote/*.webp"
   },
   "files": [
-    "dist"
+    "dist",
+    "css",
+    "mascote"
+  ],
+  "sideEffects": [
+    "*.css"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node vitrine/build.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "lucide": "^1.89.0"
   }
 }
