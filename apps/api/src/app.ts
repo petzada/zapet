@@ -9,6 +9,7 @@ import { unconfiguredMailer } from './auth/mailer.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
@@ -72,6 +73,8 @@ export function createApp(
 
   // Projetos do painel (F2-02), pela sessão do painel. Sem login configurado, responde 404.
   app.route('/dashboard/projects', projectsRoutes());
+  // API keys do painel (F2-03): criar, listar com prefixo e revogar, pela sessão do painel.
+  app.route('/dashboard/keys', keysRoutes());
 
   app.get('/v1/health', (c) => {
     c.header('Cache-Control', 'no-store');
