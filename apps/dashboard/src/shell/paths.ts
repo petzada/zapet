@@ -1,0 +1,52 @@
+// Rotas do painel e endereços de fora. Um lugar só, para as telas não espalharem caminho.
+import type { IconName } from '@zapet/ui';
+
+export const paths = {
+  inicio: '/',
+  playground: '/playground',
+  instancias: '/instancias',
+  webhooks: '/webhooks',
+  inbox: '/inbox',
+  keys: '/keys',
+  ajuda: '/ajuda',
+  conta: '/conta',
+  perfil: '/conta/perfil',
+  notificacoes: '/conta/notificacoes',
+  entrar: '/entrar',
+} as const;
+
+export type PageKey = Exclude<keyof typeof paths, 'entrar'>;
+
+export const externalLinks = {
+  docs: 'https://docs.zapet.com.br',
+  status: 'https://status.zapet.com.br',
+} as const;
+
+export const pageTitles: Record<PageKey, string> = {
+  inicio: 'Início',
+  playground: 'Playground',
+  instancias: 'Instâncias',
+  webhooks: 'Webhooks',
+  inbox: 'Inbox',
+  keys: 'API keys',
+  ajuda: 'Ajuda',
+  conta: 'Conta e faturas',
+  perfil: 'Perfil',
+  notificacoes: 'Notificações',
+};
+
+export interface NavItem {
+  readonly key: PageKey;
+  readonly icon: IconName;
+}
+
+/** Itens da barra lateral, na ordem do desenho (`side()` em design/telas/shell.js). */
+export const navItems: readonly NavItem[] = [
+  { key: 'inicio', icon: 'home' },
+  { key: 'playground', icon: 'play' },
+  { key: 'instancias', icon: 'phone' },
+  { key: 'webhooks', icon: 'hook' },
+  { key: 'inbox', icon: 'inbox' },
+  { key: 'keys', icon: 'key' },
+  { key: 'ajuda', icon: 'smile' },
+];
