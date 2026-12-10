@@ -50,6 +50,9 @@
       "simple": { "limit": 10, "period": 60 }
     }
   ],
+  // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
+  "durable_objects": { "bindings": [{ "name": "SANDBOX", "class_name": "SandboxInstance" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] }],
   "upload_source_maps": true,
   "send_metrics": false
 }

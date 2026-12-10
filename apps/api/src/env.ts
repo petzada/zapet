@@ -18,6 +18,9 @@ export interface Env {
   readonly HYPERDRIVE?: { readonly connectionString: string };
   readonly DATABASE_URL?: string;
 
+  /** Sandbox das instâncias de teste (F2-06, D-26): Durable Object `SandboxInstance`. */
+  readonly SANDBOX?: DurableObjectNamespace;
+
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */
   readonly BETTER_AUTH_SECRET?: string;
