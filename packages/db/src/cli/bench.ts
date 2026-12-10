@@ -16,6 +16,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     return 2;
   }
   const samples = Number(env.BENCH_SAMPLES ?? 50);
+  if (!Number.isInteger(samples) || samples < 1 || samples > 10_000) {
+    process.stderr.write('bench: BENCH_SAMPLES precisa ser um inteiro entre 1 e 10000\n');
+    return 2;
+  }
   const db = createDb({ connectionString: url, max: 1 });
   try {
     const role = await db.inspectRole();

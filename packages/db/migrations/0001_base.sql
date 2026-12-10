@@ -140,6 +140,8 @@ CREATE FUNCTION app.resolve_api_key(p_key_hash text)
   $$;
 
 -- Privilégios da aplicação: só DML nas tabelas de tenant, nada de DDL nem de schema_migrations.
+-- No Postgres < 15, PUBLIC ainda pode criar objetos em `public`: fecha isso explicitamente.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;
 GRANT USAGE ON SCHEMA public, app TO zapet_app;
 GRANT EXECUTE ON FUNCTION app.current_tenant_id() TO zapet_app;
