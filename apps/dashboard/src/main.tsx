@@ -13,8 +13,6 @@ import {
   workspaceFromProjects,
 } from './shell';
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'https://api.zapet.com.br';
-
 async function services(): Promise<ShellServices> {
   // Só no `pnpm dev`: `VITE_FAKE_SESSION=sandbox` (ou `live`) abre a casca com dados falsos.
   if (import.meta.env.DEV && import.meta.env.VITE_FAKE_SESSION) {
@@ -25,9 +23,11 @@ async function services(): Promise<ShellServices> {
         : fakes.fakeSandboxWorkspace;
     return { session: fakes.createFakeSession(), loadWorkspace: async () => workspace };
   }
+  const apiUrl = import.meta.env.VITE_API_URL;
+  if (!apiUrl) throw new Error('Falta VITE_API_URL na configuração do build do painel.');
   return {
-    session: createSessionApi({ baseUrl: API_URL }),
-    loadWorkspace: workspaceFromProjects(createProjectsApi({ baseUrl: API_URL })),
+    session: createSessionApi({ baseUrl: apiUrl }),
+    loadWorkspace: workspaceFromProjects(createProjectsApi({ baseUrl: apiUrl })),
   };
 }
 

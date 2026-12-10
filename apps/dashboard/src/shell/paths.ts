@@ -17,10 +17,14 @@ export const paths = {
 
 export type PageKey = Exclude<keyof typeof paths, 'entrar'>;
 
-export const externalLinks = {
-  docs: 'https://docs.zapet.com.br',
-  status: 'https://status.zapet.com.br',
-} as const;
+/**
+ * Endereços de fora, pela configuração do build (`VITE_DOCS_URL`, `VITE_STATUS_URL`).
+ * Sem valor, o item aparece como texto, sem link quebrado.
+ */
+export const externalLinks: { readonly docs?: string; readonly status?: string } = {
+  ...(import.meta.env.VITE_DOCS_URL && { docs: import.meta.env.VITE_DOCS_URL }),
+  ...(import.meta.env.VITE_STATUS_URL && { status: import.meta.env.VITE_STATUS_URL }),
+};
 
 export const pageTitles: Record<PageKey, string> = {
   inicio: 'Início',

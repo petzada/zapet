@@ -71,34 +71,38 @@ export function AvatarMenu({ id, user, invoiceOpen, anchor, onClose, onSignOut }
         <Icon name="smile" />
         Ajuda e suporte
       </Link>
-      <a
-        className="mi"
-        role="menuitem"
-        href={externalLinks.docs}
-        target="_blank"
-        rel="noreferrer"
-        onClick={onClose}
-      >
-        <Icon name="book" />
-        Documentação
-        <span className="why">
-          <Icon name="ext" label="Abre em outra aba" />
-        </span>
-      </a>
-      <a
-        className="mi"
-        role="menuitem"
-        href={externalLinks.status}
-        target="_blank"
-        rel="noreferrer"
-        onClick={onClose}
-      >
-        <Icon name="wifi" />
-        Status do serviço
-        <span className="why">
-          <Icon name="ext" label="Abre em outra aba" />
-        </span>
-      </a>
+      {externalLinks.docs && (
+        <a
+          className="mi"
+          role="menuitem"
+          href={externalLinks.docs}
+          target="_blank"
+          rel="noreferrer"
+          onClick={onClose}
+        >
+          <Icon name="book" />
+          Documentação
+          <span className="why">
+            <Icon name="ext" label="Abre em outra aba" />
+          </span>
+        </a>
+      )}
+      {externalLinks.status && (
+        <a
+          className="mi"
+          role="menuitem"
+          href={externalLinks.status}
+          target="_blank"
+          rel="noreferrer"
+          onClick={onClose}
+        >
+          <Icon name="wifi" />
+          Status do serviço
+          <span className="why">
+            <Icon name="ext" label="Abre em outra aba" />
+          </span>
+        </a>
+      )}
       <div className="msep" />
       <button type="button" className="mi" role="menuitem" onClick={onSignOut}>
         <Icon name="arrow" />

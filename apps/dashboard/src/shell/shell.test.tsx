@@ -75,7 +75,7 @@ describe('barra lateral', () => {
     ]);
     const docs = within(nav).getByRole('link', { name: /Documentação/ });
     expect(docs.getAttribute('target')).toBe('_blank');
-    expect(docs.getAttribute('href')).toBe('https://docs.zapet.com.br');
+    expect(docs.getAttribute('href')).toBe('https://docs.example.test');
   });
 
   it('marca o item da rota atual e troca ao navegar', async () => {

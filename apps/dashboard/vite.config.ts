@@ -18,6 +18,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
+    env: {
+      VITE_DOCS_URL: 'https://docs.example.test',
+      VITE_STATUS_URL: 'https://status.example.test',
+    },
     passWithNoTests: true,
   },
 });

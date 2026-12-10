@@ -11,11 +11,11 @@ export const fakeMe: Me = {
     email_verified: true,
   },
   account: {
-    tenant_id: '00000000-0000-4000-8000-000000000001',
-    user_id: '00000000-0000-4000-8000-000000000002',
+    tenant_id: 'ten_fake',
+    user_id: 'usr_fake',
     role: 'owner',
     tenant_status: 'active',
-    default_project_id: '00000000-0000-4000-8000-000000000003',
+    default_project_id: 'proj_fake_padrao',
   },
   terms: {
     current_version: '2026-12-10',
@@ -29,7 +29,7 @@ export const fakeMe: Me = {
 export const fakeSandboxWorkspace: Workspace = {
   orgName: 'Clínica Sorriso Odontologia Integrada',
   planLabel: 'Sandbox · sem plano ainda',
-  projects: [{ id: '00000000-0000-4000-8000-000000000003', name: 'Meu projeto' }],
+  projects: [{ id: 'proj_fake_padrao', name: 'Meu projeto' }],
   instanceAlerts: 0,
   invoiceOpen: false,
 };
@@ -39,9 +39,9 @@ export const fakeLiveWorkspace: Workspace = {
   orgName: 'Clínica Sorriso Odontologia Integrada',
   planLabel: 'Constructor · 12 instâncias',
   projects: [
-    { id: '00000000-0000-4000-8000-000000000003', name: 'Meu projeto' },
-    { id: '00000000-0000-4000-8000-000000000004', name: 'Agendamentos' },
-    { id: '00000000-0000-4000-8000-000000000005', name: 'Pós-consulta' },
+    { id: 'proj_fake_padrao', name: 'Meu projeto' },
+    { id: 'proj_fake_agenda', name: 'Agendamentos' },
+    { id: 'proj_fake_pos', name: 'Pós-consulta' },
   ],
   instanceAlerts: 2,
   invoiceOpen: true,

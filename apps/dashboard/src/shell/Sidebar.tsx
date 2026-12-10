@@ -62,13 +62,20 @@ export function Sidebar(props: SidebarProps) {
             )}
           </NavLink>
         ))}
-        <a className="nav" href={externalLinks.docs} target="_blank" rel="noreferrer">
-          <Icon name="book" />
-          Documentação
-          <span className="ext">
-            <Icon name="ext" label="Abre em outra aba" />
+        {externalLinks.docs ? (
+          <a className="nav" href={externalLinks.docs} target="_blank" rel="noreferrer">
+            <Icon name="book" />
+            Documentação
+            <span className="ext">
+              <Icon name="ext" label="Abre em outra aba" />
+            </span>
+          </a>
+        ) : (
+          <span className="nav">
+            <Icon name="book" />
+            Documentação
           </span>
-        </a>
+        )}
       </nav>
       {account ? (
         <button
