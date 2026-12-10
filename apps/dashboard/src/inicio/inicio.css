@@ -83,10 +83,20 @@
 }
 
 /* ── Bloco de código ── */
+/* Em coluna estreita a barra quebra linha: as abas não se espremem sob o botão de copiar. */
+.inicio .code .bar {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
 .inicio .code .tabs-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   min-width: 0;
+}
+.inicio .code .tab {
+  flex: none;
+  white-space: nowrap;
 }
 :where(.inicio .code) button {
   appearance: none;
