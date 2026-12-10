@@ -12,6 +12,7 @@ import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { instancesRoutes } from './instances/routes.js';
 import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { messagesRoutes } from './messages/routes.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
 import { panelCors } from './middleware/panel-cors.js';
 import { siteCors } from './middleware/site-cors.js';
@@ -122,6 +123,23 @@ export function createApp(
           method: 'ANY',
           route: '/v1/instances',
           status: 0,
+        }),
+    }),
+  );
+  // Envio (F2-07), depois das instâncias: reaproveita a key já resolvida por elas.
+  app.route(
+    '/v1/instances',
+    messagesRoutes({
+      onLateFailure: (failure) =>
+        deps.logger({
+          level: 'warn',
+          event: 'message_send_late_failure',
+          request_id: 'none',
+          method: 'POST',
+          route: '/v1/instances/:id/messages',
+          status: 0,
+          // Só o `code` do catálogo: nunca telefone ou conteúdo (D-40).
+          error_name: `${failure.mode}:${failure.code}`,
         }),
     }),
   );

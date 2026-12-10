@@ -1,0 +1,90 @@
+// Envio da API pública (F2-07): `POST /v1/instances/:id/messages`, pela key do projeto (D-18).
+// Contrato em `@zapet/contracts/openapi.yaml` (`sendMessage`).
+//
+// Ordem: key → instância (outro projeto `404`, outro modo `409`) → conta suspensa (só
+// produção para, D-93.13) → corpo (D-22) → `to` (D-19) → envio híbrido (D-78).
+// Erros em problem+json pelo `onError` do app (D-21).
+import { type Context, Hono } from 'hono';
+import { executionContext } from '../dashboard/session.js';
+import { ApiError } from '../errors.js';
+import { fromPublicId } from '../ids.js';
+import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
+import { parseSendBody } from './content.js';
+import { normalizeRecipient } from './recipient.js';
+import { type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
+import { findInstanceForSend } from './store.js';
+
+export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
+  /** Sandbox das instâncias de teste. Padrão: o binding `SANDBOX` do Worker. */
+  readonly sandbox?: SandboxClient;
+  /** Envio de produção. Padrão: nenhum (`503 provider_unavailable` até a F3 ligar). */
+  readonly live?: LiveSender;
+  /** Espera do envio antes do `202` (D-78). Padrão: `SEND_WAIT_MS`. */
+  readonly waitMs?: number;
+  /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
+  readonly onLateFailure?: (failure: LateFailure) => void;
+}
+
+export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKeyEnv> {
+  const app = new Hono<ApiKeyEnv>();
+  const auth = apiKeyAuth(options);
+
+  // Montada sob `/v1/instances`, a key já pode ter sido resolvida pelo middleware das
+  // instâncias: não abre um segundo banco para a mesma requisição.
+  app.use('/:id/messages', async (c, next) => {
+    if (c.get('apiKey') && c.get('db')) return next();
+    return auth(c, next);
+  });
+
+  app.post('/:id/messages', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await findInstanceForSend(c.get('db'), key, instanceIdParam(c));
+    if (instance.mode === 'live' && key.tenantStatus === 'suspended') {
+      throw new ApiError('account_suspended', {
+        detail: 'A conta está suspensa: o envio por instâncias de produção está parado.',
+        hint: 'Regularize o pagamento no painel, em Cobrança. Keys de teste continuam funcionando.',
+      });
+    }
+    const parsed = parseSendBody(await readJson(c.req.raw));
+    const to = normalizeRecipient(parsed.to);
+    const ctx = executionContext(c);
+
+    const sent = await sendMessage(
+      {
+        sandbox: options.sandbox ?? sandboxFromEnv(c.env),
+        live: options.live ?? null,
+        waitMs: options.waitMs ?? SEND_WAIT_MS,
+        waitUntil: (promise) => ctx?.waitUntil(promise),
+        onLateFailure: options.onLateFailure ?? (() => {}),
+      },
+      { auth: key, instance, type: parsed.type, to, content: parsed.content },
+    );
+    c.header('Cache-Control', 'no-store');
+    return c.json(sent.body, sent.httpStatus);
+  });
+
+  return app;
+}
+
+/** Id do path: só `inst_...` (D-18). Malformado vira `404`, como id de outro projeto. */
+function instanceIdParam(c: Context<ApiKeyEnv>): string {
+  return fromPublicId('inst', c.req.param('id')) ?? '';
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text().catch(() => '');
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = undefined;
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new ApiError('invalid_request', {
+      detail: 'O corpo da requisição precisa ser um objeto JSON.',
+      hint: 'Envie `Content-Type: application/json` com um objeto, ex.: {"to": "11 99999-9999", "text": "Olá"}.',
+    });
+  }
+  return body as Record<string, unknown>;
+}

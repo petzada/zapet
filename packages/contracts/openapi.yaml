@@ -41,6 +41,10 @@ tags:
       Uma instância é um número de WhatsApp conectado ao Zapet. O id `inst_...` nunca
       muda e vai no path de toda chamada (D-18). A key alcança só as instâncias do
       projeto dela e do mesmo modo: `zp_test_` vê as de teste e `zp_live_` as de produção.
+  - name: Mensagens
+    description: |
+      Envio de mensagens por uma instância (D-22). O resultado do envio, a entrega e a
+      leitura chegam por webhook (D-78).
 
 paths:
   /v1/health:
@@ -306,6 +310,70 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Instance"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/messages:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      operationId: sendMessage
+      tags: [Mensagens]
+      summary: Enviar mensagem
+      description: |
+        Envia uma mensagem pela instância (D-22). A chave presente no corpo define o
+        tipo: `text`, `image`, `video`, `audio`, `document`, `sticker`, `location`,
+        `contact` ou `reaction`. Mande exatamente uma. `buttons`, `list` e `poll`
+        ainda não estão liberados (D-120) e respondem `422 validation_failed`.
+
+        **Destino (`to`, D-19):** telefone em qualquer formato (`(11) 99999-9999`,
+        `11999999999`, `+55 11 99999-9999`, `+1 415 555 2671`) ou um `chat_id`
+        recebido num evento. 10 ou 11 dígitos são número do Brasil com DDD; com `+`
+        (ou `55` na frente), o DDI vale. Formato ambíguo gera `422 invalid_phone` com
+        um `hint` do que corrigir.
+
+        **Resposta híbrida (D-78):** a API espera o WhatsApp até ~8 s. Se ele
+        respondeu, volta `201` com `status: "sent"` (ou o erro, na hora). Se passou do
+        limite, volta `202` com `status: "queued"` e o resultado chega pelo webhook
+        `message.sent` ou `message.failed`. Entregue e lida chegam sempre por
+        `message.status`. Estados: `queued → sent → delivered → read | failed`.
+
+        **Sandbox (`zp_test_`):** os finais `0400`, `0409`, `0429` e `0500` simulam
+        erros (D-93.10); o final `0500` volta `202` e, logo depois, `message.failed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageSendRequest"
+            examples:
+              text:
+                $ref: "#/components/examples/MessageSendText"
+              image:
+                $ref: "#/components/examples/MessageSendImage"
+      responses:
+        "201":
+          description: O WhatsApp aceitou o envio dentro do limite de espera.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                sent:
+                  $ref: "#/components/examples/MessageSent"
+        "202":
+          description: |
+            Envio na fila: o WhatsApp não respondeu a tempo (ou o sandbox simula uma
+            falha assíncrona). O resultado chega por `message.sent` ou `message.failed`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                queued:
+                  $ref: "#/components/examples/MessageQueued"
         "4XX":
           $ref: "#/components/responses/Problem"
         "5XX":
@@ -777,6 +845,180 @@ components:
           minLength: 1
           maxLength: 100
 
+    MessageType:
+      title: MessageType
+      description: |
+        Tipo da mensagem (D-22). Novos tipos podem surgir dentro da v1: trate os
+        desconhecidos (D-48).
+      type: string
+      enum: [text, image, video, audio, document, sticker, location, contact, reaction]
+
+    MessageStatus:
+      title: MessageStatus
+      description: |
+        Estado público da mensagem (D-78): `queued → sent → delivered → read | failed`.
+        O envio responde `sent` ou `queued`; os demais chegam por webhook.
+      type: string
+      enum: [queued, sent, delivered, read, failed]
+
+    MediaInput:
+      title: MediaInput
+      description: |
+        Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
+        com o upload de mídia.
+      type: object
+      required: [url]
+      properties:
+        url:
+          description: URL `https` do arquivo.
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 2048
+        caption:
+          description: Legenda (imagem, vídeo e documento).
+          type: string
+          minLength: 1
+          maxLength: 1024
+        filename:
+          description: Nome do arquivo. Obrigatório em `document`.
+          type: string
+          minLength: 1
+          maxLength: 255
+        voice:
+          description: Em `audio`, `true` manda como mensagem de voz (gravada na hora).
+          type: boolean
+
+    MessageSendRequest:
+      title: MessageSendRequest
+      description: |
+        Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
+        `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
+        Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
+        vier, precisa ser igual à chave presente.
+      type: object
+      required: [to]
+      properties:
+        to:
+          description: |
+            Destino (D-19): telefone em qualquer formato ou `chat_id` (`chat_...`)
+            recebido num evento.
+          type: string
+          minLength: 1
+          maxLength: 64
+        type:
+          $ref: "#/components/schemas/MessageType"
+        text:
+          description: Texto da mensagem, até 4.096 caracteres.
+          type: string
+          minLength: 1
+          maxLength: 4096
+        image:
+          $ref: "#/components/schemas/MediaInput"
+        video:
+          $ref: "#/components/schemas/MediaInput"
+        audio:
+          $ref: "#/components/schemas/MediaInput"
+        document:
+          $ref: "#/components/schemas/MediaInput"
+        sticker:
+          $ref: "#/components/schemas/MediaInput"
+        location:
+          type: object
+          required: [latitude, longitude]
+          properties:
+            latitude:
+              type: number
+              minimum: -90
+              maximum: 90
+            longitude:
+              type: number
+              minimum: -180
+              maximum: 180
+            name:
+              type: string
+              minLength: 1
+              maxLength: 255
+            address:
+              type: string
+              minLength: 1
+              maxLength: 255
+        contact:
+          type: object
+          required: [name, phone]
+          properties:
+            name:
+              description: Nome do contato compartilhado.
+              type: string
+              minLength: 1
+              maxLength: 255
+            phone:
+              description: Telefone do contato, nos mesmos formatos aceitos em `to`.
+              type: string
+              minLength: 1
+              maxLength: 64
+        reaction:
+          type: object
+          required: [message_id, emoji]
+          properties:
+            message_id:
+              description: Id da mensagem que recebe a reação.
+              type: string
+              pattern: "^msg_[A-Za-z0-9]+$"
+            emoji:
+              description: Emoji da reação. String vazia remove a reação.
+              type: string
+              maxLength: 32
+
+    Chat:
+      title: Chat
+      description: |
+        Conversa de destino (D-19). O `chat_id` é estável e opaco: o mesmo contato tem
+        sempre o mesmo `chat_id` no envio e nos eventos recebidos.
+      type: object
+      additionalProperties: false
+      required: [chat_id, type, phone, name]
+      properties:
+        chat_id:
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        type:
+          type: string
+          enum: [user, group]
+        phone:
+          description: Telefone do contato (E.164), ou `null` em grupos.
+          type: [string, "null"]
+          pattern: '^\+[1-9]\d{7,14}$'
+        name:
+          description: Nome do contato, quando conhecido.
+          type: [string, "null"]
+
+    Message:
+      title: Message
+      description: Mensagem enviada (D-22, D-78).
+      type: object
+      additionalProperties: false
+      required: [id, instance_id, status, type, chat, created_at]
+      properties:
+        id:
+          description: Id da mensagem. É o `message_id` dos eventos `message.*`.
+          type: string
+          pattern: "^msg_[A-Za-z0-9]+$"
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        status:
+          $ref: "#/components/schemas/MessageStatus"
+        type:
+          $ref: "#/components/schemas/MessageType"
+        chat:
+          $ref: "#/components/schemas/Chat"
+        created_at:
+          description: Quando o Zapet recebeu o envio (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+
     HealthResponse:
       title: HealthResponse
       type: object
@@ -945,6 +1187,48 @@ components:
             created_at: "2026-12-10T14:30:00Z"
             updated_at: "2026-12-10T14:30:00Z"
         has_more: false
+
+    MessageSendText:
+      summary: Texto
+      value:
+        to: (11) 99999-0000
+        text: Oi! Seu horário está confirmado para amanhã às 9h.
+
+    MessageSendImage:
+      summary: Imagem com legenda
+      value:
+        to: "+5511999990000"
+        image:
+          url: https://exemplo.com.br/promo.jpg
+          caption: Promoção de dezembro
+
+    MessageSent:
+      summary: Enviada (201)
+      value:
+        id: msg_9fQ2kL7
+        instance_id: inst_7Kx2aP9
+        status: sent
+        type: text
+        chat:
+          chat_id: chat_5V8kQ2
+          type: user
+          phone: "+5511999990000"
+          name: null
+        created_at: "2026-12-10T14:03:00Z"
+
+    MessageQueued:
+      summary: Na fila (202)
+      value:
+        id: msg_Pq81Zt
+        instance_id: inst_7Kx2aP9
+        status: queued
+        type: text
+        chat:
+          chat_id: chat_5V8kQ2
+          type: user
+          phone: "+5511999990000"
+          name: null
+        created_at: "2026-12-10T14:03:00Z"
 
     WebhookMessageReceived:
       summary: Mensagem recebida
