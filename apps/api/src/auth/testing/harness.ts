@@ -1,0 +1,50 @@
+// Só para testes (Node): Postgres local (PGlite, como em packages/db) com as migrations do
+// repositório e a sessão na role da aplicação.
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { runMigrations } from '@zapet/db';
+
+const MIGRATIONS_DIR = fileURLToPath(
+  new URL('../../../../../packages/db/migrations/', import.meta.url).href,
+);
+
+export interface LocalDatabase {
+  readonly url: string;
+  readonly pg: PGlite;
+  stop(): Promise<void>;
+}
+
+/** PGlite pelo protocolo de rede, migrado, com a sessão já na role da aplicação. */
+export async function startLocalDatabase(): Promise<LocalDatabase> {
+  const pg = await PGlite.create();
+  const server = new PGLiteSocketServer({
+    db: pg,
+    host: '127.0.0.1',
+    port: 0,
+    // Uma sessão só no PGlite: as conexões dividem a sessão e as consultas entram em fila.
+    maxConnections: 16,
+  });
+  await server.start();
+  // O PGlite não autentica; a senha fictícia existe só porque o Hyperdrive local exige uma.
+  const url = `postgres://zapet_test:pglite@${server.getServerConn()}/postgres`;
+  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
+  const migrations = await Promise.all(
+    files.map(async (file) => ({
+      id: file.slice(0, -'.sql'.length),
+      sql: await readFile(join(MIGRATIONS_DIR, file), 'utf8'),
+    })),
+  );
+  await runMigrations(url, migrations);
+  await pg.exec('SET ROLE zapet_app');
+  return {
+    url,
+    pg,
+    async stop() {
+      await server.stop();
+      await pg.close();
+    },
+  };
+}

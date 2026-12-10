@@ -6,6 +6,15 @@
 //   wrangler secret put SENTRY_DSN           (opcional: sem ele, Sentry desligado)
 //   wrangler secret put INTERNAL_TENANT_IDS  (opcional: tenants internos das feature flags)
 //   wrangler secret put DEBUG_TOKEN          (opcional: libera GET /_debug/sentry para a prova)
+//
+// Login do painel (F2-01), em /auth/*. Sem os obrigatórios, /auth/* responde 404:
+//   wrangler secret put BETTER_AUTH_SECRET    (obrigatório: 32+ caracteres aleatórios)
+//   wrangler secret put TURNSTILE_SECRET_KEY  (obrigatório: secret do widget do cadastro)
+//   wrangler secret put BETTER_AUTH_URL       (origem pública da API; sem ele, a da requisição)
+//   wrangler secret put AUTH_TRUSTED_ORIGINS  (origens do painel, separadas por vírgula)
+//   wrangler secret put AUTH_COOKIE_DOMAIN    (opcional: cookie dividido com o painel)
+//   wrangler secret put GOOGLE_CLIENT_ID      (opcional: com o de baixo, liga o Google)
+//   wrangler secret put GOOGLE_CLIENT_SECRET
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -19,8 +28,14 @@
   "workers_dev": true,
   // Id da versão publicada, usado como `release` do Sentry.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
-  // Workers Logs (D-73).
-  "observability": { "enabled": true },
+  // Workers Logs (D-73), só com as linhas que o app escreve (log.ts, sem conteúdo). O log
+  // automático de invocação fica desligado: ele grava a URL inteira, e a query string do
+  // `GET /auth/magic-link/verify?token=...` e do callback do Google carrega credencial de uso único.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // Banco (D-56): Hyperdrive `zapet-db` → role de login `zapet_api`, membro de `zapet_app` (RLS
+  // vale). O id não é segredo. No `wrangler dev`, a conexão local vem de
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "550c7cc9acbe43c2a930b8c33a8328bf" }],
   "upload_source_maps": true,
   "send_metrics": false
 }
