@@ -22,6 +22,8 @@
     "bench": "node dist/cli/bench.js"
   },
   "dependencies": {
+    "@zapet/billing": "workspace:*",
+    "@zapet/pricing": "workspace:*",
     "postgres": "^4.3.0"
   },
   "devDependencies": {

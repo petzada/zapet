@@ -13,6 +13,8 @@ const TABLES = [
   'api_keys',
   'instances',
   'terms_acceptances',
+  'subscriptions',
+  'extra_purchases',
 ] as const;
 
 interface Seed {
@@ -50,6 +52,15 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
     const [instance] = await tx.query<{ id: string }>(
       'INSERT INTO instances (tenant_id, project_id, mode, name) VALUES ($1, $2, $3, $4) RETURNING id',
       [tenantId, projectId, 'test', 'Loja'],
+    );
+    await tx.query('INSERT INTO subscriptions (tenant_id, plan) VALUES ($1, $2)', [
+      tenantId,
+      'solo',
+    ]);
+    await tx.query(
+      `INSERT INTO extra_purchases (tenant_id, method, amount_cents, charge_key, expires_at)
+       VALUES ($1, 'card', 3990, $2, now() + interval '1 hour')`,
+      [tenantId, `zapet:extra:${name}:1`],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey };
   });
