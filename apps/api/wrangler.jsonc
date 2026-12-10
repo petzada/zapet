@@ -27,6 +27,12 @@
 //   wrangler secret put WHATSMIAU_INGRESS_URL     (obrigatório: URL https do apps/ingress)
 //   wrangler secret put WHATSMIAU_INGRESS_SECRET  (obrigatório: 32+ caracteres aleatórios)
 //   wrangler secret put WHATSMIAU_API_URL         (opcional: base da API do fornecedor)
+//
+// Webhooks de saída (F2-10), em /dashboard/webhooks e na fila abaixo. Sem ele, a rota responde
+// 404 e a fila devolve as mensagens:
+//   wrangler secret put WEBHOOK_SECRETS_KEY   (obrigatório: 32+ caracteres aleatórios; cifra os
+//                                              segredos dos endpoints no banco. Trocar invalida
+//                                              os segredos já gravados.)
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -61,6 +67,23 @@
   // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
   "durable_objects": { "bindings": [{ "name": "SANDBOX", "class_name": "SandboxInstance" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] }],
+  // Entrega dos webhooks (F2-10, D-24): o próprio Worker produz e consome. As novas tentativas
+  // (8 em ~21 h) são mensagens novas com `delaySeconds`, controladas pelo banco; o `max_retries`
+  // só cobre erro inesperado do consumidor. A fila precisa existir na conta:
+  //   wrangler queues create zapet-webhook-deliveries
+  "queues": {
+    "producers": [{ "binding": "WEBHOOK_DELIVERIES", "queue": "zapet-webhook-deliveries" }],
+    "consumers": [
+      {
+        "queue": "zapet-webhook-deliveries",
+        "max_batch_size": 10,
+        "max_batch_timeout": 1,
+        "max_retries": 10,
+        // Erro inesperado no meio de uma tentativa: só repete depois de a reserva vencer (60 s).
+        "retry_delay": 70
+      }
+    ]
+  },
   "upload_source_maps": true,
   "send_metrics": false
 }

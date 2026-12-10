@@ -15,6 +15,8 @@ const TABLES = [
   'terms_acceptances',
   'subscriptions',
   'extra_purchases',
+  'webhook_endpoints',
+  'webhook_deliveries',
 ] as const;
 
 interface Seed {
@@ -62,6 +64,19 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
        VALUES ($1, 'card', 3990, $2, now() + interval '1 hour')`,
       [tenantId, `zapet:extra:${name}:1`],
     );
+    const [endpoint] = await tx.query<{ id: string }>(
+      `INSERT INTO webhook_endpoints
+         (tenant_id, project_id, mode, url, secret_ciphertext, secret_prefix)
+       VALUES ($1, $2, 'test', 'https://exemplo.com/hook', 'v1:iv:cifrado', 'whsec_abcd')
+       RETURNING id`,
+      [tenantId, projectId],
+    );
+    await tx.query(
+      `INSERT INTO webhook_deliveries
+         (tenant_id, endpoint_id, event_id, event_type, event_created_at, payload)
+       VALUES ($1, $2, $3, 'message.received', now(), '{}')`,
+      [tenantId, endpoint?.id, `evt_${name}1`],
+    );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey };
   });
 }
@@ -103,7 +118,7 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
     const { rows } = await pg.pg.query<{ relname: string; relrowsecurity: boolean }>(
       `SELECT c.relname, c.relrowsecurity FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relkind = 'r'
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
           AND (c.relname = 'tenants' OR EXISTS (
             SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id'))
         ORDER BY 1`,

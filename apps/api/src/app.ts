@@ -25,6 +25,7 @@ import {
   type WaitlistRoutesOptions,
   waitlistRoutes,
 } from './waitlist/routes.js';
+import { webhooksRoutes } from './webhooks/routes.js';
 
 export interface AppVariables {
   requestId: string;
@@ -99,6 +100,8 @@ export function createApp(
   app.route('/dashboard/projects', projectsRoutes());
   // API keys do painel (F2-03): criar, listar com prefixo e revogar, pela sessão do painel.
   app.route('/dashboard/keys', keysRoutes());
+  // Webhooks de saída do painel (F2-10): um endpoint por projeto e modo, segredo mostrado uma vez.
+  app.route('/dashboard/webhooks', webhooksRoutes());
 
   // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
   app.route(

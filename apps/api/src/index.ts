@@ -3,13 +3,18 @@
 import * as Sentry from '@sentry/cloudflare';
 import { createApp } from './app.js';
 import type { Env } from './env.js';
+import { consoleLogger } from './log.js';
 import { sentryOptions } from './sentry.js';
+import { handleWebhookQueue } from './webhooks/consumer.js';
+import type { WebhookQueueMessage } from './webhooks/queue.js';
 
 // Durable Objects do wrangler.jsonc: a classe precisa sair do módulo principal.
 export { SandboxInstance } from './sandbox/durable-object.js';
 
 const app = createApp();
 
-export default Sentry.withSentry<Env>((env) => sentryOptions(env), {
+export default Sentry.withSentry<Env, WebhookQueueMessage>((env) => sentryOptions(env), {
   fetch: (request, env, ctx) => app.fetch(request, env, ctx),
-} satisfies ExportedHandler<Env>);
+  // Entrega dos webhooks (F2-10): consumidor da fila `zapet-webhook-deliveries`.
+  queue: (batch, env) => handleWebhookQueue(batch, env, consoleLogger),
+} satisfies ExportedHandler<Env, WebhookQueueMessage>);
