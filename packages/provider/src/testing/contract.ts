@@ -22,6 +22,8 @@ export interface ProviderContractHarness {
 export interface ProviderContractOptions {
   /** Tempo máximo por teste, em ms. O real precisa de mais por causa da leitura do QR. */
   readonly timeout?: number;
+  /** Pula a suíte inteira (ex.: rodada real sem a credencial no ambiente). */
+  readonly skip?: boolean;
 }
 
 const PNG_DATA_URI = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
@@ -47,7 +49,7 @@ export function describeProviderContract(
   setup: () => ProviderContractHarness,
   options: ProviderContractOptions = {},
 ): void {
-  describe(`contrato do Provider: ${name}`, () => {
+  describe.skipIf(options.skip ?? false)(`contrato do Provider: ${name}`, () => {
     const created: { provider: Provider; ref: string }[] = [];
 
     async function newInstance(h: ProviderContractHarness): Promise<string> {
