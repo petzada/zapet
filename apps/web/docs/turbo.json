@@ -1,0 +1,12 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": ["VITE_ZAPET_DOMAIN"],
+      "outputs": ["dist/**"]
+    },
+    "test": {
+      "env": ["VITE_ZAPET_DOMAIN"]
+    }
+  }
+}
