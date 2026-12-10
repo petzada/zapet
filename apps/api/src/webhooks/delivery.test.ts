@@ -286,9 +286,7 @@ describe('Webhooks de saída: sandbox → fila → receptor (F2-10)', () => {
     const endpoint = await getEndpoint(db, ana.tenantId, endpointId);
     expect(endpoint.lastSuccessAt).not.toBeNull();
     // Funil (F2-13): o 1º 2xx marca `first_webhook`, uma vez, no projeto do endpoint.
-    expect(await funnelSteps(ana)).toEqual([
-      { step: 'first_webhook', project_id: ana.projectId },
-    ]);
+    expect(await funnelSteps(ana)).toEqual([{ step: 'first_webhook', project_id: ana.projectId }]);
     expect(await funnelSteps(bia)).toEqual([]);
 
     // Releitura repetida depois de entregue: nada novo.
