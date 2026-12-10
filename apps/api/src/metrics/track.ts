@@ -8,7 +8,7 @@
 //
 // Fora do Worker (testes com `app.request`), não há `waitUntil`: o registro roda antes da
 // resposta, com o mesmo tratamento de erro.
-import { connectionStringFromEnv, createDb, type DbEnv, openSql } from '@zapet/db';
+import { connectionStringFromEnv, createDb, type Db, type DbEnv, openSql } from '@zapet/db';
 import { executionContext } from '../dashboard/session.js';
 import { consoleLogger, type Logger } from '../log.js';
 import { type FunnelEvent, recordFunnelStep } from './funnel.js';
@@ -34,8 +34,7 @@ export async function trackFunnel(
   event: FunnelEvent,
   logger: Logger = consoleLogger,
 ): Promise<void> {
-  const memo = `${event.tenantId}:${event.step}`;
-  if (recorded.has(memo)) return;
+  if (recorded.has(memoKey(event))) return;
   const task = (async () => {
     try {
       const db = createDb({ sql: openSql(connectionStringFromEnv((c.env ?? {}) as DbEnv), 1) });
@@ -44,8 +43,7 @@ export async function trackFunnel(
       } finally {
         await db.end();
       }
-      if (recorded.size >= RECORDED_LIMIT) recorded.clear();
-      recorded.add(memo);
+      remember(event);
     } catch (error) {
       logger({
         level: 'warn',
@@ -61,6 +59,42 @@ export async function trackFunnel(
   const ctx = executionContext(c);
   if (ctx) ctx.waitUntil(task);
   else await task;
+}
+
+/**
+ * Registra o passo com um banco que já está aberto (consumidor da fila, sem requisição): mesma
+ * memória do isolate e o mesmo tratamento de erro do `trackFunnel`. Nunca lança.
+ */
+export async function recordFunnelOnce(
+  db: Db,
+  event: FunnelEvent,
+  logger: Logger = consoleLogger,
+  where: { method: string; route: string } = { method: 'QUEUE', route: 'funnel' },
+): Promise<void> {
+  if (recorded.has(memoKey(event))) return;
+  try {
+    await recordFunnelStep(db, event);
+    remember(event);
+  } catch (error) {
+    logger({
+      level: 'warn',
+      event: 'funnel_record_failed',
+      request_id: 'none',
+      method: where.method,
+      route: where.route,
+      status: 0,
+      error_name: error instanceof Error ? error.name : typeof error,
+    });
+  }
+}
+
+function memoKey(event: FunnelEvent): string {
+  return `${event.tenantId}:${event.step}`;
+}
+
+function remember(event: FunnelEvent): void {
+  if (recorded.size >= RECORDED_LIMIT) recorded.clear();
+  recorded.add(memoKey(event));
 }
 
 /** Só para testes: esquece o que o isolate já gravou. */

@@ -13,6 +13,7 @@
 import { WEBHOOK_SIGNATURE_HEADER, WEBHOOK_TIMEOUT_MS } from '@zapet/contracts';
 import type { Db } from '@zapet/db';
 import type { Logger } from '../log.js';
+import { recordFunnelOnce } from '../metrics/track.js';
 import { decryptSecret, signWebhook } from './crypto.js';
 import { type DeliverMessage, retryDelaySeconds, type WebhookQueue } from './queue.js';
 import { checkWebhookUrl } from './url.js';
@@ -61,10 +62,12 @@ type ClaimRow = {
   url: string;
   secret_ciphertext: string;
   endpoint_status: string;
+  project_id: string;
 };
 
 interface Claimed {
   readonly endpointId: string;
+  readonly projectId: string;
   readonly attempts: number;
   readonly body: string;
   readonly url: string;
@@ -105,7 +108,7 @@ async function claimDelivery(
       `SELECT d.id, d.endpoint_id, d.status, d.attempts, d.claimed_at, d.payload, d.created_at,
               (d.claimed_at IS NOT NULL
                  AND d.claimed_at < now() - make_interval(secs => $4)) AS stale,
-              e.url, e.secret_ciphertext, e.status AS endpoint_status
+              e.url, e.secret_ciphertext, e.status AS endpoint_status, e.project_id
          FROM webhook_deliveries d
          JOIN webhook_endpoints e ON e.tenant_id = d.tenant_id AND e.id = d.endpoint_id
         WHERE d.tenant_id = $1 AND d.id = $2 AND d.event_created_at = $3
@@ -143,6 +146,7 @@ async function claimDelivery(
     );
     return {
       endpointId: String(row.endpoint_id),
+      projectId: String(row.project_id),
       attempts: expected + 1,
       body: typeof row.payload === 'string' ? row.payload : JSON.stringify(row.payload),
       url: row.url,
@@ -272,7 +276,15 @@ async function recordResult(
     return paused ? ('paused' as const) : ('failed' as const);
   });
 
-  if (outcome === 'paused') {
+  if (outcome === 'succeeded') {
+    // Funil (F2-13): 1º webhook entregue (2xx). Fora da transação: falha aqui não desfaz a entrega.
+    await recordFunnelOnce(
+      deps.db,
+      { tenantId: message.tenant_id, projectId: claim.projectId, step: 'first_webhook' },
+      deps.logger,
+      { method: 'QUEUE', route: 'webhooks' },
+    );
+  } else if (outcome === 'paused') {
     deps.logger({
       level: 'warn',
       event: 'webhook_endpoint_paused',

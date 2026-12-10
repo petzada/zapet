@@ -245,7 +245,7 @@ describe('funil instrumentado (F2-13)', () => {
     });
   });
 
-  it('1º webhook e pago: funções prontas para F2-10 e o checkout', async () => {
+  it('1º webhook e pago: registro direto (a entrega da F2-10 e o checkout da F4 usam o mesmo)', async () => {
     expect(
       await recordFunnelStep(db, { tenantId: ana.tenantId, step: 'first_webhook', via: 'api' }),
     ).toBe(true);

@@ -185,6 +185,16 @@ describe('Webhooks de saída: sandbox → fila → receptor (F2-10)', () => {
     );
   }
 
+  async function funnelSteps(tenant: Tenant) {
+    return db.withTenant(tenant.tenantId, (tx) =>
+      tx.query<{ step: string; project_id: string | null }>(
+        `SELECT step, project_id FROM funnel_events
+          WHERE tenant_id = $1 AND step = 'first_webhook'`,
+        [tenant.tenantId],
+      ),
+    );
+  }
+
   /** Simula uma mensagem recebida e pede a releitura do sandbox, como a rota fará. */
   async function inbound(tenant: Tenant, text: string): Promise<string> {
     const result = await sandbox.simulateInbound(tenant.target, {
@@ -275,6 +285,11 @@ describe('Webhooks de saída: sandbox → fila → receptor (F2-10)', () => {
     expect(rows[1]?.last_response_body).toBe('{"received":true}');
     const endpoint = await getEndpoint(db, ana.tenantId, endpointId);
     expect(endpoint.lastSuccessAt).not.toBeNull();
+    // Funil (F2-13): o 1º 2xx marca `first_webhook`, uma vez, no projeto do endpoint.
+    expect(await funnelSteps(ana)).toEqual([
+      { step: 'first_webhook', project_id: ana.projectId },
+    ]);
+    expect(await funnelSteps(bia)).toEqual([]);
 
     // Releitura repetida depois de entregue: nada novo.
     await requestSandboxPump(queue, ana.tenantId, ana.instanceId);
