@@ -1,0 +1,26 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:30:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "120363000000000001@g.us",
+      "participant": "5511900003333@s.whatsapp.net",
+      "fromMe": false,
+      "id": "3EB0EXEMPLOGRUPO00001"
+    },
+    "pushName": "Participante Exemplo",
+    "status": "received",
+    "message": {
+      "extendedTextMessage": {
+        "text": "Bom dia, grupo!",
+        "contextInfo": {
+          "stanzaId": "3EB0EXEMPLO0000000001"
+        }
+      }
+    },
+    "messageType": "extendedTextMessage",
+    "messageTimestamp": 1743348600,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

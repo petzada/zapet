@@ -46,6 +46,12 @@ export interface Env {
   /** Chave que cifra os segredos dos endpoints no banco, 32+ caracteres (secret). */
   readonly WEBHOOK_SECRETS_KEY?: string;
 
+  /**
+   * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de
+   * webhook grandes demais para a fila (`ingress-payloads/`) e apaga depois de consumir.
+   */
+  readonly MEDIA_BUCKET?: R2Bucket;
+
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */
   readonly BETTER_AUTH_SECRET?: string;

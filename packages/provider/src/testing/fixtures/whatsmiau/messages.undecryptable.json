@@ -1,0 +1,17 @@
+{
+  "event": "messages.undecryptable",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T16:00:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "5511900001111@s.whatsapp.net",
+      "id": "3EB0EXEMPLOINDECIF001",
+      "fromMe": false,
+      "addressingMode": "jid"
+    },
+    "pushName": "Contato Exemplo",
+    "messageTimestamp": 1743350000,
+    "isUnavailable": false,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

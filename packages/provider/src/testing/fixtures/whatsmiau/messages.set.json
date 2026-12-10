@@ -1,0 +1,37 @@
+{
+  "event": "messages.set",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-07-04T10:00:00Z",
+  "isLatest": false,
+  "progress": 45,
+  "data": [
+    {
+      "key": {
+        "remoteJid": "5511900001111@s.whatsapp.net",
+        "id": "3EB0EXEMPLO0000000001",
+        "fromMe": false
+      },
+      "pushName": "5511900001111",
+      "message": {
+        "conversation": "Olá! Gostaria de saber o status do meu pedido."
+      },
+      "messageType": "conversation",
+      "messageTimestamp": 1743349920,
+      "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+    },
+    {
+      "key": {
+        "remoteJid": "5511900004444@s.whatsapp.net",
+        "id": "3EB0EXEMPLOHISTORICO1",
+        "fromMe": false
+      },
+      "pushName": "5511900004444",
+      "message": {
+        "conversation": "Mensagem antiga."
+      },
+      "messageType": "conversation",
+      "messageTimestamp": 1719878400,
+      "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+    }
+  ]
+}
