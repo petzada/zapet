@@ -33,6 +33,16 @@
 //   wrangler secret put WEBHOOK_SECRETS_KEY   (obrigatório: 32+ caracteres aleatórios; cifra os
 //                                              segredos dos endpoints no banco. Trocar invalida
 //                                              os segredos já gravados.)
+//
+// Aviso de número desconectado (F3-10), pelo Cron. Sem os três obrigatórios, as quedas ficam
+// pendentes e nenhum e-mail sai:
+//   wrangler secret put MILLIONSEND_API_KEY       (obrigatório: chave sending_access)
+//   wrangler secret put EMAIL_FROM                (obrigatório: remetente verificado)
+//   wrangler secret put EMAIL_APP_URL             (obrigatório: origem https do painel)
+//   wrangler secret put EMAIL_UNSUBSCRIBE_SECRET  (opcional: 32+ caracteres, link "Desligar avisos")
+//   wrangler secret put EMAIL_REPLY_TO            (opcional)
+//   wrangler secret put EMAIL_MASCOT_URL          (opcional)
+//   wrangler secret put MILLIONSEND_API_URL       (opcional)
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -84,6 +94,9 @@
       }
     ]
   },
+  // Cron Triggers (F3-10): health check das instâncias de produção e aviso de número desconectado.
+  // A expressão tem de bater com INSTANCE_HEALTH_CRON (src/cron/index.ts).
+  "triggers": { "crons": ["*/5 * * * *"] },
   "upload_source_maps": true,
   "send_metrics": false
 }
