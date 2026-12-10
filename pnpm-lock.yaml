@@ -334,6 +334,10 @@ importers:
         version: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/billing:
+    dependencies:
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../pricing
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -361,6 +365,12 @@ importers:
 
   packages/db:
     dependencies:
+      '@zapet/billing':
+        specifier: workspace:*
+        version: link:../billing
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../pricing
       postgres:
         specifier: ^4.3.0
         version: 4.3.0

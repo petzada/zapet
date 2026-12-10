@@ -12,6 +12,7 @@ export * from './mandate.js';
 export * from './payer.js';
 export * from './pix.js';
 export * from './pix-webhook.js';
+export * from './plans.js';
 export * from './reconcile.js';
 export * from './refund.js';
 export * from './types.js';
