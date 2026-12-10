@@ -32,4 +32,12 @@ export interface Env {
   /** OAuth do Google (secrets). Sem os dois, o Google fica desligado. */
   readonly GOOGLE_CLIENT_ID?: string;
   readonly GOOGLE_CLIENT_SECRET?: string;
+
+  // Lista de espera do site (F1-03). Usa o `TURNSTILE_SECRET_KEY` e o banco acima.
+  /** Origens do site que chamam `POST /v1/waitlist` do navegador, separadas por vírgula. */
+  readonly SITE_ORIGINS?: string;
+  /** Limite por IP da lista de espera (binding `ratelimits` do wrangler.jsonc, não é secret). */
+  readonly WAITLIST_RATE_LIMITER?: {
+    limit(options: { key: string }): Promise<{ success: boolean }>;
+  };
 }

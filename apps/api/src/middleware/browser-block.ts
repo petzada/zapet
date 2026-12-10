@@ -6,6 +6,8 @@
 // - Roda antes da autenticação: a key nem é lida, e o banco nem é aberto.
 // - Só vale para `/v1/*`. O painel (`/auth/*`, `/dashboard/*`) é chamado do navegador de
 //   propósito, pela sessão, e tem a barreira de origem dele (`dashboard/session.ts`).
+// - Rotas internas sem key, feitas para o navegador (a lista de espera do site, F1-03), ficam
+//   em `except` e têm o CORS delas (`site-cors.ts`).
 import type { MiddlewareHandler } from 'hono';
 import { ApiError } from '../errors.js';
 
@@ -33,8 +35,15 @@ export function isBrowserRequest(headers: Headers): boolean {
   return mode !== undefined && SCRIPT_FETCH_MODES.has(mode);
 }
 
-export function blockBrowserRequests(): MiddlewareHandler {
+export interface BlockBrowserOptions {
+  /** Paths exatos que não passam pelo bloqueio (rotas internas sem key, chamadas pelo site). */
+  readonly except?: readonly string[];
+}
+
+export function blockBrowserRequests(options: BlockBrowserOptions = {}): MiddlewareHandler {
+  const except = new Set(options.except ?? []);
   return async (c, next) => {
+    if (except.has(c.req.path)) return next();
     if (isBrowserRequest(c.req.raw.headers)) {
       throw new ApiError('browser_requests_blocked', {
         detail: BROWSER_BLOCKED_DETAIL,

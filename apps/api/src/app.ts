@@ -14,9 +14,16 @@ import { keysRoutes } from './keys/routes.js';
 import { consoleLogger, type Logger } from './log.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
 import { panelCors } from './middleware/panel-cors.js';
+import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
+import {
+  WAITLIST_ERROR_HEADER,
+  WaitlistError,
+  type WaitlistRoutesOptions,
+  waitlistRoutes,
+} from './waitlist/routes.js';
 
 export interface AppVariables {
   requestId: string;
@@ -33,7 +40,12 @@ export interface AppDeps {
   readonly logger: Logger;
   /** Login do painel (F2-01). Sem provedor de e-mail, o link mágico recusa o envio. */
   readonly auth?: AuthDeps;
+  /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
+  readonly waitlist?: WaitlistRoutesOptions;
 }
+
+/** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
+export const WAITLIST_PATH = '/v1/waitlist';
 
 export const DEBUG_ERROR_MESSAGE = 'Erro forçado para conferir o Sentry (F0-06).';
 
@@ -54,8 +66,10 @@ export function createApp(
     await next();
   });
 
-  // API pública fechada para o navegador (D-79): 403 antes de qualquer rota `/v1`.
-  app.use('/v1/*', blockBrowserRequests());
+  // API pública fechada para o navegador (D-79): 403 antes de qualquer rota `/v1`. A exceção é a
+  // lista de espera, que não usa key e só abre o CORS para as origens do site.
+  app.use('/v1/*', blockBrowserRequests({ except: [WAITLIST_PATH] }));
+  app.use(WAITLIST_PATH, siteCors({ exposeHeaders: [WAITLIST_ERROR_HEADER] }));
   // Única exceção: o painel, de outra origem e com cookie, só nas origens de AUTH_TRUSTED_ORIGINS.
   app.use('/auth/*', panelCors());
   app.use('/dashboard/*', panelCors());
@@ -101,6 +115,8 @@ export function createApp(
         }),
     }),
   );
+
+  app.route(WAITLIST_PATH, waitlistRoutes(deps.waitlist));
 
   app.get('/v1/health', (c) => {
     c.header('Cache-Control', 'no-store');
@@ -150,7 +166,9 @@ export function createApp(
         error_name: error instanceof Error ? error.name : typeof error,
       });
     }
-    return problemResponse(problem);
+    const response = problemResponse(problem);
+    if (error instanceof WaitlistError) response.headers.set(WAITLIST_ERROR_HEADER, error.reason);
+    return response;
   });
 
   return app;

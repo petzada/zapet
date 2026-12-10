@@ -38,6 +38,20 @@ export interface SignupConsentInput {
   ttlSeconds: number;
 }
 
+export interface WaitlistJoinInput {
+  /** E-mail já validado; é gravado em minúsculas. */
+  email: string;
+  /** Versão do texto de aceite (LGPD) que a pessoa marcou. */
+  consentVersion: string;
+}
+
+export interface WaitlistJoinResult {
+  /** `true` se a inscrição nasceu agora; `false` se o e-mail já estava na lista. */
+  created: boolean;
+  /** Quando o e-mail entrou na lista. */
+  joinedAt: Date;
+}
+
 export interface Db {
   /**
    * Abre uma transação curta, faz `SET LOCAL app.tenant_id` e roda `fn` nela (D-56, D-121).
@@ -51,6 +65,8 @@ export interface Db {
   resolveAuthUser(authUserId: string): Promise<ResolvedAuthUser | null>;
   /** Grava o aceite dos termos dado no cadastro, antes de existir conta. Devolve o id. */
   recordSignupConsent(input: SignupConsentInput): Promise<string>;
+  /** Entra na lista de espera, com dedupe pelo e-mail (F1-03). Não há tenant aqui. */
+  joinWaitlist(input: WaitlistJoinInput): Promise<WaitlistJoinResult>;
   /** `SELECT 1` fora de transação: linha de base para medir o custo da transação de tenant. */
   ping(): Promise<void>;
   /** Confere se a role conectada é segura para a RLS valer (D-121). */
@@ -198,6 +214,21 @@ export function createDb(options: DbOptions): Db {
         Math.trunc(input.ttlSeconds),
       ]);
       return String(row?.id);
+    },
+
+    async joinWaitlist(input: WaitlistJoinInput): Promise<WaitlistJoinResult> {
+      // Duas inscrições simultâneas do mesmo e-mail: a que perde o `ON CONFLICT` pode não
+      // enxergar a outra no mesmo comando. A 2ª tentativa já enxerga.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [row] = await sql.unsafe('SELECT joined_at, created FROM app.join_waitlist($1, $2)', [
+          input.email,
+          input.consentVersion,
+        ]);
+        if (row) {
+          return { created: row.created === true, joinedAt: new Date(row.joined_at as string) };
+        }
+      }
+      throw new Error('db: join_waitlist sem resultado');
     },
 
     async ping(): Promise<void> {
