@@ -2,6 +2,7 @@
 // Interface `EmailSender` com dois adapters: MillionSend (produção) e fake (CI, D-109).
 // Molde e quadros: `design/telas/emails.html`; tokens: `@zapet/ui/tokens.css`.
 export * from './config.js';
+export * from './contacts.js';
 export * from './fake.js';
 export * from './format.js';
 export * from './grouping.js';

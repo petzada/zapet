@@ -1,17 +1,92 @@
-// Lista de espera (D-66, fase 1): validação do e-mail e o contrato do envio.
-// O envio de verdade (POST /v1/waitlist, Turnstile, e-mail de confirmação) entra na F1-04.
+// Lista de espera (D-66, fase 1): validação do e-mail e o envio para a API (F1-04).
+// `POST <api>/v1/waitlist` direto do navegador (CORS pelas origens de SITE_ORIGINS na API), com
+// o token do Turnstile invisível. A confirmação por e-mail sai da API, depois de gravar.
+
+import type { TokenSource } from './turnstile.ts';
 
 export type WaitlistResult =
   | { status: 'ok' }
   /** Já estava na lista: não é erro. `since` é a data em que entrou, como "02/12". */
   | { status: 'duplicate'; since: string }
+  /** A API recusou o e-mail (a validação daqui deixou passar). */
+  | { status: 'invalid' }
+  /** Sem aceite, ou o texto do aceite mudou desde que a página abriu. */
+  | { status: 'consent' }
+  /** O antirrobô desconfiou: mostrar o desafio e enviar de novo. */
+  | { status: 'challenge' }
   | { status: 'failed' };
 
 export type WaitlistSubmit = (email: string) => Promise<WaitlistResult>;
 
 /**
- * Envio padrão enquanto a F1-04 não liga o formulário na API: nada é gravado, então a
- * resposta honesta é a de falha ("Não conseguimos salvar agora"). Nunca finge sucesso.
+ * Versão do texto de aceite do formulário. Tem de ser a mesma de `WAITLIST_CONSENT_VERSION` em
+ * `apps/api/src/waitlist/routes.ts` (um teste confere): muda junto com o texto, no mesmo PR.
+ */
+export const WAITLIST_CONSENT_VERSION = '2026-12-10';
+
+/** Header do 422 que diz qual mensagem do quadro S1 mostrar. */
+const ERROR_HEADER = 'Zapet-Waitlist-Error';
+
+export interface WaitlistApiOptions {
+  /** Base da API, ex.: `https://api.zapet.dev`. */
+  readonly apiUrl: string;
+  /** Token novo do Turnstile a cada envio; `null` se não conseguiu. */
+  readonly token: TokenSource;
+  readonly fetch?: typeof fetch;
+}
+
+/** `2026-12-02T13:00:00Z` → `02/12`, no fuso de São Paulo. */
+export function sinceLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  }).format(date);
+}
+
+/** Envio de verdade para a API. Nunca rejeita: o que não deu certo vira `failed`. */
+export function createWaitlistSubmit(options: WaitlistApiOptions): WaitlistSubmit {
+  const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
+  const url = `${options.apiUrl.replace(/\/+$/, '')}/v1/waitlist`;
+  return async (email) => {
+    const token = await options.token().catch(() => null);
+    if (!token) return { status: 'failed' };
+    let response: Response;
+    try {
+      response = await doFetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          email,
+          consent: true,
+          consent_version: WAITLIST_CONSENT_VERSION,
+          turnstile_token: token,
+        }),
+      });
+    } catch {
+      return { status: 'failed' };
+    }
+    if (response.status === 201) return { status: 'ok' };
+    if (response.status === 200) {
+      const body = (await response.json().catch(() => null)) as { joined_at?: unknown } | null;
+      const since = typeof body?.joined_at === 'string' ? sinceLabel(body.joined_at) : '';
+      return since ? { status: 'duplicate', since } : { status: 'ok' };
+    }
+    if (response.status === 422) {
+      const reason = response.headers.get(ERROR_HEADER);
+      if (reason === 'invalid_email') return { status: 'invalid' };
+      if (reason === 'consent_required') return { status: 'consent' };
+      if (reason === 'challenge_required') return { status: 'challenge' };
+    }
+    return { status: 'failed' };
+  };
+}
+
+/**
+ * Envio sem API configurada (ou sem navegador): nada é gravado, então a resposta honesta é a
+ * de falha ("Não conseguimos salvar agora"). Nunca finge sucesso.
  */
 export const submitWaitlist: WaitlistSubmit = async () => ({ status: 'failed' });
 

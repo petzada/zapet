@@ -158,7 +158,10 @@ export function createApp(
     }),
   );
 
-  app.route(WAITLIST_PATH, waitlistRoutes(deps.waitlist));
+  app.route(
+    WAITLIST_PATH,
+    waitlistRoutes({ logger: deps.logger, reporter: deps.reporter, ...deps.waitlist }),
+  );
 
   app.get('/v1/health', (c) => {
     c.header('Cache-Control', 'no-store');

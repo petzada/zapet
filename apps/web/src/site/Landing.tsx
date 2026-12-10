@@ -19,7 +19,7 @@ import { WaitlistForm } from './WaitlistForm.tsx';
 import { WaitlistLink } from './WaitlistLink.tsx';
 
 /**
- * Landing do zapet.com.br na fase lista de espera (D-66): uma página só, na ordem do
+ * Landing do site (domínio em `config.ts`) na fase lista de espera (D-66): uma página só, na ordem do
  * quadro 01 de site.html. O botão "Dúvidas? Pergunte" e o chat vendedor entram na F6-04.
  */
 export function Landing() {

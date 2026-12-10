@@ -1,0 +1,31 @@
+// Site estático (D-58, F1-05): Worker `zapet-web` com os assets do build (`dist/client`).
+// Publicado pelo CI no merge (D-109), via .github/scripts/deploy-workers.sh, depois do
+// `turbo run build`. Sem secrets: tudo o que o site usa é público e vem de src/site/config.ts.
+//
+// - zapet.dev é o domínio do site (custom domain). www.zapet.dev também aponta para cá e o
+//   worker/index.ts responde 301 para zapet.dev (o Worker roda antes dos assets só para isso).
+// - O formulário chama a API em api.zapet.dev (apps/api). A API libera o CORS pelas origens de
+//   SITE_ORIGINS.
+// - Cloudflare Web Analytics: o beacon vai no HTML (root.tsx), com o token público da config.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "zapet-web",
+  "main": "worker/index.ts",
+  // Mantenha <= a data do workerd da versão do wrangler usada no deploy.
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "zapet.dev", "custom_domain": true },
+    { "pattern": "www.zapet.dev", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    // O Worker vê toda requisição (para o redirect do www); o resto ele repassa aos assets.
+    "run_worker_first": true
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "send_metrics": false
+}

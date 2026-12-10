@@ -8,5 +8,5 @@
     "erasableSyntaxOnly": true,
     "rootDirs": [".", "./.react-router/types"]
   },
-  "include": ["src", "tools", ".react-router/types/**/*", "*.config.ts"]
+  "include": ["src", "tools", "worker", ".react-router/types/**/*", "*.config.ts"]
 }

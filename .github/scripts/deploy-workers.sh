@@ -2,8 +2,9 @@
 # Publica em produção todo app de `apps/` que tem configuração do Wrangler (D-55, D-109).
 #
 # - Um app sem wrangler.jsonc/json/toml ainda não é Worker: fica de fora, sem erro.
-# - Usa o wrangler do próprio app quando ele o tem como dependência; senão, o wrangler
-#   fixado em WRANGLER_VERSION via `pnpm dlx`.
+# - Se o package.json do app tem o script `deploy`, roda ele (domínio próprio por `--domain`,
+#   site estático em apps/web). Senão, usa o wrangler do próprio app quando ele o tem como
+#   dependência, ou o wrangler fixado em WRANGLER_VERSION via `pnpm dlx`.
 # - Tenta todos os apps e falha no fim se algum deploy falhou, para um Worker quebrado não
 #   impedir os outros de subir.
 # - Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente (o workflow só chama
@@ -31,7 +32,10 @@ for app in apps/*/; do
   fi
 
   echo "::group::Deploy de $app"
-  if [ -x "$app/node_modules/.bin/wrangler" ]; then
+  if node -e 'process.exit(require(process.argv[1]).scripts?.deploy ? 0 : 1)' "$root/$app/package.json" 2>/dev/null; then
+    # O app diz como publica (ex.: o domínio próprio por `--domain`, ou o build antes).
+    cmd=(pnpm --dir "$app" run deploy)
+  elif [ -x "$app/node_modules/.bin/wrangler" ]; then
     cmd=(pnpm --dir "$app" exec wrangler deploy)
   else
     cmd=(pnpm --dir "$app" dlx "wrangler@${WRANGLER_VERSION}" deploy)

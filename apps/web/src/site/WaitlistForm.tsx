@@ -1,13 +1,15 @@
 import { mascot } from '@zapet/ui';
 import comemorando from '@zapet/ui/mascote/comemorando.webp';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { SITE } from './config.ts';
 import { Icon } from './Icon.tsx';
 import { LINKS } from './links.ts';
+import { turnstileTokenSource } from './turnstile.ts';
 import {
+  createWaitlistSubmit,
   EMAIL_PROBLEM_MESSAGES,
   type EmailProblem,
   emailProblem,
-  submitWaitlist,
   type WaitlistSubmit,
 } from './waitlist.ts';
 
@@ -15,6 +17,8 @@ type Phase =
   | { kind: 'idle' }
   | { kind: 'invalid'; problem: EmailProblem }
   | { kind: 'noconsent' }
+  | { kind: 'stale' }
+  | { kind: 'challenge' }
   | { kind: 'sending' }
   | { kind: 'duplicate'; since: string }
   | { kind: 'failed' }
@@ -23,6 +27,7 @@ type Phase =
 interface WaitlistFormProps {
   /** Id do formulário; o campo de e-mail fica com `<id>-email`. */
   id: string;
+  /** Envio; padrão: a API de `config.ts` com o Turnstile invisível. Nos testes, um falso. */
   submit?: WaitlistSubmit;
 }
 
@@ -31,11 +36,22 @@ interface WaitlistFormProps {
  * Valida ao enviar, não enquanto a pessoa digita. Ao entrar, só o campo vira a mensagem
  * de sucesso, com a mesma altura: nada em volta sai do lugar.
  */
-export function WaitlistForm({ id, submit = submitWaitlist }: WaitlistFormProps) {
+export function WaitlistForm({ id, submit }: WaitlistFormProps) {
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
   const [focused, setFocused] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  // O widget do Turnstile mora aqui; invisível, a não ser que a Cloudflare peça interação.
+  const widget = useRef<HTMLDivElement>(null);
+  const send = useMemo<WaitlistSubmit>(
+    () =>
+      submit ??
+      createWaitlistSubmit({
+        apiUrl: SITE.apiUrl,
+        token: turnstileTokenSource(() => widget.current, SITE.turnstileSiteKey),
+      }),
+    [submit],
+  );
 
   const emailId = `${id}-email`;
   const messageId = `${id}-msg`;
@@ -55,9 +71,12 @@ export function WaitlistForm({ id, submit = submitWaitlist }: WaitlistFormProps)
     const clean = email.trim();
     setPhase({ kind: 'sending' });
     try {
-      const result = await submit(clean);
+      const result = await send(clean);
       if (result.status === 'ok') setPhase({ kind: 'ok', email: clean });
       else if (result.status === 'duplicate') setPhase({ kind: 'duplicate', since: result.since });
+      else if (result.status === 'invalid') setPhase({ kind: 'invalid', problem: 'invalid' });
+      else if (result.status === 'consent') setPhase({ kind: 'stale' });
+      else if (result.status === 'challenge') setPhase({ kind: 'challenge' });
       else setPhase({ kind: 'failed' });
     } catch {
       setPhase({ kind: 'failed' });
@@ -142,6 +161,20 @@ export function WaitlistForm({ id, submit = submitWaitlist }: WaitlistFormProps)
           </span>
         </div>
       ) : null}
+      {phase.kind === 'stale' ? (
+        <div className="msg err" id={messageId} role="alert">
+          <Icon name="alert" />
+          <span>O texto do aceite mudou desde que a página abriu. Recarregue e envie de novo.</span>
+        </div>
+      ) : null}
+      {phase.kind === 'challenge' ? (
+        <div className="chal" id={messageId} role="alert">
+          <span className="box" aria-hidden="true" />
+          <span>Confirme que você não é um robô e envie de novo.</span>
+          <span className="gr">verificação Cloudflare</span>
+        </div>
+      ) : null}
+      <div className="ts" ref={widget} />
       {phase.kind === 'failed' ? (
         <div className="msg err" id={messageId} role="alert">
           <Icon name="alert" />

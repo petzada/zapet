@@ -1,4 +1,4 @@
-/* Zapet — site (zapet.com.br). Requer tokens.css, components.css e shell.css, nesta ordem.
+/* Zapet — site (domínio em config.ts). Requer tokens.css, components.css e shell.css, nesta ordem.
    As peças e os valores vêm do kit (@zapet/ui). Aqui fica só o que falta para os quadros de
    design/telas/site.html virarem uma página de verdade: a página no lugar da prancha, os
    elementos reais (link, botão, campo, <details>) no lugar dos desenhados, e o celular nas
@@ -186,6 +186,34 @@ body {
   text-decoration: underline;
   text-underline-offset: var(--space-1);
   cursor: pointer;
+}
+/* Antirrobô desconfiou (quadro S1): o espaço do desafio do Turnstile, abaixo do campo. */
+.wl .chal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-size: var(--text-small);
+}
+.wl .chal .box {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 2px var(--color-border-hover);
+}
+.wl .chal .gr {
+  margin-left: auto;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+/* O widget invisível não ocupa espaço; se a Cloudflare pedir interação, ele aparece aqui. */
+.wl .ts:empty {
+  display: none;
 }
 /* Sobre a faixa caramelo, mensagem e ícone usam a cor de texto da faixa para dar contraste. */
 .sclose .wl .msg,

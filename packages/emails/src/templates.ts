@@ -733,3 +733,71 @@ export function exportReady(data: ExportReadyData, config: EmailConfig): EmailCo
     ],
   };
 }
+
+// ------------------------------------------------------------------------------------------------
+// Lista de espera do site (F1-04, D-66 fase 1)
+// ------------------------------------------------------------------------------------------------
+
+export interface WaitlistConfirmationData {
+  readonly email: string;
+  /** Origem do site (ex.: `https://zapet.dev`). Sem ela, o e-mail sai sem o link do site. */
+  readonly siteUrl?: string;
+  /**
+   * Página de preferências do contato no MillionSend, com o "sair de tudo" (o aceite promete
+   * "Dá para sair com 1 clique"). É uma credencial do contato: nunca vai para log. Sem ela, o
+   * rodapé diz para responder pedindo para sair.
+   */
+  readonly leaveUrl?: string;
+}
+
+/**
+ * Confirmação de quem entrou na lista. Sem bônus nem cupom (D-98): só confirma, diz como a lista
+ * anda (turmas, por ordem de chegada, o mesmo texto do site) e como sair.
+ */
+export function waitlistConfirmation(
+  data: WaitlistConfirmationData,
+  _config: EmailConfig,
+): EmailContent {
+  const blocks: Block[] = [
+    { type: 'mascot', alt: MASCOT_ALT },
+    { type: 'title', text: 'Você está na lista do Zapet' },
+    {
+      type: 'paragraph',
+      parts: [
+        'Recebemos ',
+        { b: data.email },
+        '. Chamamos a lista em turmas, por ordem de chegada, e avisamos neste e-mail quando for a sua vez de entrar no beta.',
+      ],
+    },
+  ];
+  if (data.siteUrl) {
+    blocks.push({
+      type: 'paragraph',
+      muted: true,
+      parts: [
+        'Enquanto isso, veja como o seu app vai conversar no WhatsApp: ',
+        { a: displayUrl(data.siteUrl), href: data.siteUrl },
+        '.',
+      ],
+    });
+  }
+  blocks.push({
+    type: 'footer',
+    lines: [
+      [`Zapet · você recebe este e-mail porque entrou na lista de espera com ${data.email}.`],
+      data.leaveUrl
+        ? [{ a: 'Sair da lista', href: data.leaveUrl }, ' · ', SUPPORT_LINE]
+        : ['Para sair da lista, responda este e-mail pedindo para sair.'],
+    ],
+  });
+  return {
+    subject: 'Você está na lista do Zapet',
+    preheader: 'Chamamos a lista em turmas, por ordem de chegada.',
+    blocks,
+  };
+}
+
+/** `https://zapet.dev/` → `zapet.dev`. */
+function displayUrl(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+}
