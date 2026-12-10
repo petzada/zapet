@@ -1,0 +1,61 @@
+// Worker de entrada do fornecedor (D-93.8, D-108, D-118), separado do Worker da API: recebe os
+// webhooks do WhatsMiau, confere o segredo do header, grava o evento na fila e só então
+// responde 2xx. Copia a mídia recebida para o R2 e vigia o silêncio anormal por instância.
+// Publicado pelo CI no merge (D-109), via .github/scripts/deploy-workers.sh, sem depender da API.
+//
+// Repositório público (D-110): nada de segredo aqui. Secrets são gravados uma vez, fora do
+// repositório, e sobrevivem aos deploys:
+//   wrangler secret put WHATSMIAU_INGRESS_SECRET  (obrigatório: o mesmo valor do Worker da API)
+//   wrangler secret put SENTRY_DSN                (opcional: sem ele, Sentry desligado)
+// Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
+//
+// Recursos que precisam existir antes do 1º deploy (uma vez, fora do CI):
+//   wrangler queues create zapet-ingress-events
+//   wrangler queues create zapet-ingress-media
+//   wrangler queues create zapet-ingress-media-dlq
+//   wrangler r2 bucket create zapet-media
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "zapet-ingress",
+  "main": "src/index.ts",
+  // Mantenha <= a data do workerd da versão do wrangler do package.json.
+  "compatibility_date": "2026-12-01",
+  // Exigido pelo @sentry/cloudflare (fornecedores/stack.md §8).
+  "compatibility_flags": ["nodejs_compat"],
+  // O fornecedor chama pela URL *.workers.dev até existir domínio próprio (#83). A URL pública
+  // (com /webhooks/whatsmiau) vai no WHATSMIAU_INGRESS_URL do Worker da API.
+  "workers_dev": true,
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // Workers Logs (D-73), só com as linhas que o app escreve (log.ts, sem conteúdo). O log
+  // automático de invocação fica desligado: ele grava headers, e um deles é o segredo.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "queues": {
+    // Eventos recebidos. Quem consome é a API (F3-03); enquanto ela estiver fora, o evento
+    // espera aqui (retenção da fila).
+    "producers": [
+      { "binding": "INGRESS_EVENTS", "queue": "zapet-ingress-events" },
+      { "binding": "INGRESS_MEDIA", "queue": "zapet-ingress-media" }
+    ],
+    // Cópia da mídia para o R2: 1 entrega + 7 novas tentativas com espera crescente (media.ts),
+    // depois a DLQ.
+    "consumers": [
+      {
+        "queue": "zapet-ingress-media",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 7,
+        "dead_letter_queue": "zapet-ingress-media-dlq"
+      }
+    ]
+  },
+  // Mídia recebida (inbound-media/, 30 dias, D-20) e corpos grandes para a fila
+  // (ingress-payloads/). O lifecycle por prefixo é configurado no bucket.
+  "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "zapet-media" }],
+  // Um Durable Object por instância vigia o silêncio anormal (silence.ts).
+  "durable_objects": {
+    "bindings": [{ "name": "INSTANCE_ACTIVITY", "class_name": "InstanceActivity" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["InstanceActivity"] }],
+  "upload_source_maps": true,
+  "send_metrics": false
+}

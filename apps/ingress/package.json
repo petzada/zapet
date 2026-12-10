@@ -5,8 +5,19 @@
   "type": "module",
   "description": "Worker de entrada dos eventos do fornecedor (D-93.8, D-108).",
   "scripts": {
-    "build": "tsc --noEmit",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sentry/cloudflare": "^11.24.0",
+    "@zapet/contracts": "workspace:*",
+    "@zapet/provider": "workspace:*",
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261202.1",
+    "wrangler": "~4.171.1"
   }
 }
