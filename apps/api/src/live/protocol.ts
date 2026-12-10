@@ -1,0 +1,57 @@
+// Inspetor ao vivo (F2-12, D-27): o que viaja no WebSocket do painel e entre o Worker e o
+// Durable Object `LiveInspector`. Um DO por projeto de um tenant (`liveObjectName`); o nome leva
+// os dois, então um projeto de outro tenant nunca cai no mesmo DO (PLANO §1.2 regra 3).
+//
+// Mensagens do servidor para o painel, sempre JSON em texto:
+// - `{ type: 'ready', project_id }`: a conexão foi aceita; os eventos chegam a partir daqui.
+// - `{ type: 'event', event }`: um evento do projeto, no mesmo envelope público do webhook
+//   (D-93.6). É exatamente o que o endpoint do cliente recebe: nada além disso.
+//
+// O painel pode mandar `ping` (texto) e recebe `pong` sem acordar o DO (Hibernation API).
+// Qualquer outra mensagem do painel é ignorada.
+import type { WebhookEvent } from '@zapet/contracts';
+
+export type LiveMessage =
+  | { readonly type: 'ready'; readonly project_id: string }
+  | { readonly type: 'event'; readonly event: WebhookEvent };
+
+/** Origem fictícia das requisições internas ao DO (só o path importa). */
+export const LIVE_ORIGIN = 'https://live.internal';
+
+/** Cabeçalho interno com o id público do projeto, para a mensagem `ready`. */
+export const LIVE_PROJECT_HEADER = 'X-Zapet-Project';
+
+/** Texto que o painel manda para manter a conexão; a resposta é `LIVE_PONG`. */
+export const LIVE_PING = 'ping';
+export const LIVE_PONG = 'pong';
+
+/** Conexões abertas por projeto. Acima disso, a mais antiga é fechada (a aba nova vence). */
+export const MAX_LIVE_SOCKETS = 20;
+/**
+ * Idade máxima de uma conexão. A sessão foi conferida só na abertura: depois disso, o painel
+ * precisa reconectar (e passar de novo pela sessão).
+ */
+export const MAX_LIVE_SOCKET_AGE_MS = 12 * 60 * 60 * 1_000;
+
+/** Códigos de fechamento (faixa 4000–4999, livre para a aplicação). */
+export const LIVE_CLOSE_REPLACED = 4000;
+export const LIVE_CLOSE_EXPIRED = 4001;
+
+/** Nome do DO do inspetor de um projeto (uuid interno) de um tenant. */
+export function liveObjectName(tenantId: string, projectId: string): string {
+  return `live:${tenantId}:${projectId}`;
+}
+
+/** O que o código usa do binding `LIVE_INSPECTOR` (e o fake dos testes). */
+export interface LiveNamespace {
+  idFromName(name: string): unknown;
+  get(id: never): { fetch(request: Request): Promise<Response> };
+}
+
+export function liveStub(
+  namespace: LiveNamespace,
+  tenantId: string,
+  projectId: string,
+): { fetch(request: Request): Promise<Response> } {
+  return namespace.get(namespace.idFromName(liveObjectName(tenantId, projectId)) as never);
+}

@@ -40,6 +40,8 @@ export interface Env {
   readonly IDEMPOTENCY?: DurableObjectNamespace;
   /** Rate limit (F2-09, D-49): Durable Object `RateLimiter`, um por balde. */
   readonly RATE_LIMIT?: DurableObjectNamespace;
+  /** Inspetor ao vivo do painel (F2-12, D-27): Durable Object `LiveInspector`, um por projeto. */
+  readonly LIVE_INSPECTOR?: DurableObjectNamespace;
 
   // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
   // devolve as mensagens.

@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { instancesRoutes } from './instances/routes.js';
 import { keysRoutes } from './keys/routes.js';
+import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
 import { messagesRoutes } from './messages/routes.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
@@ -102,6 +103,8 @@ export function createApp(
   app.route('/dashboard/keys', keysRoutes());
   // Webhooks de saída do painel (F2-10): um endpoint por projeto e modo, segredo mostrado uma vez.
   app.route('/dashboard/webhooks', webhooksRoutes());
+  // Inspetor ao vivo (F2-12): WebSocket com os eventos do projeto em tempo real.
+  app.route('/dashboard/live', liveRoutes());
 
   // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
   app.route(

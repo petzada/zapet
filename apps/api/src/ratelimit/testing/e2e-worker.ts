@@ -21,6 +21,7 @@ import { SandboxClient } from '../../sandbox/client.js';
 import { type RateLimitDecision, READ_POLICY, SEND_POLICY } from '../bucket.js';
 import { RateLimitClient } from '../client.js';
 
+export { LiveInspector } from '../../live/durable-object.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';
 export { RateLimiter } from '../durable-object.js';
