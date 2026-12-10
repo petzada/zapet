@@ -90,8 +90,12 @@ export function outgoingRecorder(db: () => Db) {
 
 /**
  * Confere um envio depois do prazo: ainda sem eco → `failed` + `message.failed`. Idempotente
- * (o evento tem id derivado do envio). Devolve `true` se publicou a falha. Quem agenda a
- * conferência (fila com atraso ou cron) é a F2-07/F2-10.
+ * (o evento tem id derivado do envio). Devolve `true` se publicou a falha.
+ *
+ * Ainda sem agendamento: o envio de produção (`LiveSender`) não está ligado no app (a rota
+ * responde `503 provider_unavailable`), então nada fica `pending_echo` em produção. Quem ligar o
+ * `LiveSender` com `outgoingRecorder` liga junto a conferência (mensagem com `delaySeconds` na
+ * fila ou varredura no Cron), senão o envio sem eco nunca vira `message.failed`.
  */
 export async function failIfNoEcho(
   db: Db,
