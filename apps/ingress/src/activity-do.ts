@@ -30,7 +30,10 @@ export class InstanceActivityBase extends DurableObject<Env> {
     load: () => this.ctx.storage.get<ActivityState>(STATE_KEY),
     save: (state) => this.ctx.storage.put(STATE_KEY, state),
     setAlarm: (at) => this.ctx.storage.setAlarm(at),
-    deleteAlarm: () => this.ctx.storage.deleteAlarm(),
+    clear: async () => {
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+    },
   };
 
   /** RPC: um evento da instância chegou ao ingress. */

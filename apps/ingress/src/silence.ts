@@ -9,6 +9,10 @@
 // (`instance.disconnected`, F3-03). Um alerta por episódio; o primeiro evento depois dele
 // fecha o episódio.
 //
+// Instância excluída não avisa o ingress: o Durable Object dela simplesmente para de receber
+// eventos. Por isso todo estado se apaga sozinho FORGET_AFTER_MS depois do último evento (no
+// máximo um alerta de silêncio sai antes disso, e só se ela estava conectada e madura).
+//
 // Limites e gatilhos são constantes no código (PLANO §1.2 regra 8); mudam por PR.
 
 /** Eventos vistos antes de o alarme valer (sem histórico, não há "normal"). */
@@ -21,6 +25,8 @@ export const MIN_SILENCE_MS = 6 * 60 * 60 * 1000;
 export const MAX_SILENCE_MS = 48 * 60 * 60 * 1000;
 /** Peso do intervalo mais recente na média móvel. */
 export const EWMA_ALPHA = 0.1;
+/** Sem nenhum evento por este tempo, o estado da instância é apagado (instância excluída). */
+export const FORGET_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface ActivitySignal {
   readonly instanceRef: string;
@@ -47,7 +53,8 @@ export interface ActivityStore {
   load(): Promise<ActivityState | undefined>;
   save(state: ActivityState): Promise<void>;
   setAlarm(at: number): Promise<void>;
-  deleteAlarm(): Promise<void>;
+  /** Apaga o estado e o alarme (instância sem eventos há FORGET_AFTER_MS). */
+  clear(): Promise<void>;
 }
 
 export type SilenceNotice =
@@ -109,14 +116,25 @@ export async function recordActivity(
   if (armed(state) && state.typicalGapMs !== null) {
     await store.setAlarm(state.lastEventAt + silenceThresholdMs(state.typicalGapMs));
   } else {
-    await store.deleteAlarm();
+    // Sem vigia de silêncio: o alarme só serve para apagar o estado de instância que sumiu.
+    await store.setAlarm(state.lastEventAt + FORGET_AFTER_MS);
   }
 }
 
-/** Alarme: alerta se a instância segue em silêncio além do limite. */
+/** Alarme: alerta se a instância segue em silêncio além do limite; apaga estado esquecido. */
 export async function checkSilence(store: ActivityStore, now: number, notify: Notify) {
   const state = await store.load();
-  if (!state || !armed(state) || state.typicalGapMs === null || state.alertedAt !== null) return;
+  if (!state) return;
+
+  const forgetAt = state.lastEventAt + FORGET_AFTER_MS;
+  if (now >= forgetAt) {
+    await store.clear();
+    return;
+  }
+  if (!armed(state) || state.typicalGapMs === null || state.alertedAt !== null) {
+    await store.setAlarm(forgetAt);
+    return;
+  }
 
   const threshold = silenceThresholdMs(state.typicalGapMs);
   const silentForMs = now - state.lastEventAt;
@@ -127,6 +145,7 @@ export async function checkSilence(store: ActivityStore, now: number, notify: No
   }
 
   await store.save({ ...state, alertedAt: now });
+  await store.setAlarm(forgetAt);
   await notify({
     kind: 'silent',
     instanceRef: state.instanceRef,

@@ -4,6 +4,7 @@ import {
   type ActivityState,
   type ActivityStore,
   checkSilence,
+  FORGET_AFTER_MS,
   MAX_SILENCE_MS,
   MIN_SILENCE_MS,
   recordActivity,
@@ -27,7 +28,8 @@ function memoryStore() {
     setAlarm: async (at) => {
       alarm = at;
     },
-    deleteAlarm: async () => {
+    clear: async () => {
+      state = undefined;
       alarm = null;
     },
   };
@@ -62,10 +64,10 @@ describe('silenceThresholdMs', () => {
 });
 
 describe('vigia de silêncio por instância', () => {
-  it('sem histórico suficiente, não arma o alarme', async () => {
+  it('sem histórico suficiente, o alarme só serve para esquecer a instância', async () => {
     const { store, alarm } = memoryStore();
-    await feed(store, [], WARMUP_EVENTS - 1, MINUTE);
-    expect(alarm()).toBeNull();
+    const last = await feed(store, [], WARMUP_EVENTS - 1, MINUTE);
+    expect(alarm()).toBe(last + FORGET_AFTER_MS);
   });
 
   it('instância ativa que para de mandar eventos vira um alerta só', async () => {
@@ -83,6 +85,22 @@ describe('vigia de silêncio por instância', () => {
     expect(notices).toEqual([
       { kind: 'silent', instanceRef: REF, silentForMs: 10 * HOUR, typicalGapMs: 30 * MINUTE },
     ]);
+    expect(alarm()).toBe(last + FORGET_AFTER_MS);
+  });
+
+  it('instância excluída: depois do alerta, o estado se apaga sozinho', async () => {
+    const { store, state, alarm } = memoryStore();
+    const notices: SilenceNotice[] = [];
+    const last = await feed(store, notices, WARMUP_EVENTS, 30 * MINUTE);
+    await checkSilence(store, last + 10 * HOUR, (n) => {
+      notices.push(n);
+    });
+    await checkSilence(store, last + FORGET_AFTER_MS, (n) => {
+      notices.push(n);
+    });
+    expect(notices.map((n) => n.kind)).toEqual(['silent']);
+    expect(state()).toBeUndefined();
+    expect(alarm()).toBeNull();
   });
 
   it('o primeiro evento depois do alerta fecha o episódio', async () => {
@@ -114,11 +132,12 @@ describe('vigia de silêncio por instância', () => {
     const notices: SilenceNotice[] = [];
     const last = await feed(store, notices, WARMUP_EVENTS, 30 * MINUTE);
     await feed(store, notices, 1, 0, last + MINUTE, { connection: 'close' });
-    expect(alarm()).toBeNull();
+    expect(alarm()).toBe(last + MINUTE + FORGET_AFTER_MS);
     await checkSilence(store, last + 3 * MAX_SILENCE_MS, (n) => {
       notices.push(n);
     });
     expect(notices).toEqual([]);
+    expect(alarm()).toBe(last + MINUTE + FORGET_AFTER_MS);
 
     await feed(store, notices, 1, 0, last + 2 * MINUTE, { connection: 'open' });
     expect(alarm()).not.toBeNull();
