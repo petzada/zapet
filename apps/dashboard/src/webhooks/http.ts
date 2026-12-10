@@ -8,7 +8,17 @@
 //
 // O segredo (`whsec_...`) passa por aqui só na resposta de criar e de trocar: nunca é guardado
 // nem escrito em log.
-import { DASHBOARD_INICIO_PATH, type WebhookEventType } from '@zapet/contracts';
+import {
+  DASHBOARD_INICIO_PATH,
+  DASHBOARD_LIVE_PATH,
+  DASHBOARD_LIVE_PING,
+  DASHBOARD_WEBHOOKS_PATH,
+  type WebhookBacklogRequest,
+  type WebhookEndpointCreateRequest,
+  type WebhookEndpointUpdateRequest,
+  type WebhookEventType,
+  type WebhookUrlTestRequest,
+} from '@zapet/contracts';
 import type {
   Attempt,
   Backlog,
@@ -25,11 +35,11 @@ import type {
   WebhooksApi,
 } from './api';
 
-const WEBHOOKS_PATH = '/dashboard/webhooks';
-// Protocolo do inspetor ao vivo (`apps/api/src/live/protocol.ts`): `ping` em texto e mensagens
-// JSON `{ type: 'ready' }` e `{ type: 'event', event }`.
-const LIVE_PATH = '/dashboard/live';
-const LIVE_PING = 'ping';
+// Rotas e protocolo do inspetor no contrato (`@zapet/contracts`, `dashboard-webhooks.ts`): `ping`
+// em texto e mensagens JSON `{ type: 'ready' }` e `{ type: 'event', event }` (`DashboardLiveMessage`).
+const WEBHOOKS_PATH = DASHBOARD_WEBHOOKS_PATH;
+const LIVE_PATH = DASHBOARD_LIVE_PATH;
+const LIVE_PING = DASHBOARD_LIVE_PING;
 
 /** De quanto em quanto tempo o `ping` mantém a conexão ao vivo aberta. */
 export const LIVE_PING_MS = 30_000;
@@ -153,13 +163,23 @@ export function createWebhooksApi(options: WebhooksApiOptions): WebhooksApi {
       return first === undefined ? null : endpointOf(first);
     },
     async create(projectId, mode, url) {
-      return withSecret(await call('POST', WEBHOOKS_PATH, { url, mode, project_id: projectId }));
+      return withSecret(
+        await call('POST', WEBHOOKS_PATH, {
+          url,
+          mode,
+          project_id: projectId,
+        } satisfies WebhookEndpointCreateRequest),
+      );
     },
     async updateUrl(endpointId, url) {
-      return endpointOf(await call('PATCH', one(endpointId), { url }));
+      return endpointOf(
+        await call('PATCH', one(endpointId), { url } satisfies WebhookEndpointUpdateRequest),
+      );
     },
     async setStatus(endpointId, status) {
-      return endpointOf(await call('PATCH', one(endpointId), { status }));
+      return endpointOf(
+        await call('PATCH', one(endpointId), { status } satisfies WebhookEndpointUpdateRequest),
+      );
     },
     async rotateSecret(endpointId) {
       return withSecret(await call('POST', one(endpointId, '/rotate-secret')));
@@ -202,7 +222,7 @@ export function createWebhooksApi(options: WebhooksApiOptions): WebhooksApi {
         url,
         mode,
         project_id: projectId,
-      });
+      } satisfies WebhookUrlTestRequest);
       if (!isObject(body) || typeof body.ok !== 'boolean') throw malformed();
       return {
         ok: body.ok,
@@ -220,7 +240,7 @@ export function createWebhooksApi(options: WebhooksApiOptions): WebhooksApi {
       const body = await call('POST', one(endpointId, '/backlog'), {
         action,
         ...(limit !== undefined && { limit }),
-      });
+      } satisfies WebhookBacklogRequest);
       if (!isObject(body)) throw malformed();
       return {
         redelivered: number(body.redelivered) ?? 0,

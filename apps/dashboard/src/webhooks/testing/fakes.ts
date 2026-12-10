@@ -399,10 +399,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions = {}): FakeWebho
       holding = false;
       for (const resolve of held.splice(0)) resolve();
     },
-    async find() {
+    async find(_projectId, mode) {
       if (holding) await new Promise<void>((resolve) => held.push(resolve));
       step('find');
-      return endpoint;
+      // Um endpoint por projeto e modo (D-24): o de produção não aparece no modo teste.
+      return endpoint?.mode === mode ? endpoint : null;
     },
     async create(projectId, mode, url) {
       step('create');

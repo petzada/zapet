@@ -2,12 +2,22 @@
 // projeto e modo, D-24), o log de entregas dos últimos 30 dias, reenviar, evento de teste, o
 // backlog do endpoint pausado e o inspetor ao vivo (D-27). É só o contrato da tela: quem fala
 // com a API é `http.ts`; o servidor em memória dos testes é `testing/fakes.ts`.
-import type { WebhookEventType } from '@zapet/contracts';
+import type {
+  WebhookBacklogAction,
+  WebhookDeliveryError,
+  WebhookDeliveryKind,
+  WebhookDeliveryStatus,
+  WebhookEndpointMode,
+  WebhookEndpointStatus,
+  WebhookEventType,
+  WebhookPauseReason,
+} from '@zapet/contracts';
 
-export type WebhookMode = 'test' | 'live';
-export type EndpointStatus = 'active' | 'paused';
+// Os valores vêm do contrato (`@zapet/contracts`, `dashboard-webhooks.ts`).
+export type WebhookMode = WebhookEndpointMode;
+export type EndpointStatus = WebhookEndpointStatus;
 /** `failing`: o Zapet pausou depois de 24 h só de falhas. `manual`: a pessoa pausou. */
-export type PauseReason = 'failing' | 'manual';
+export type PauseReason = WebhookPauseReason;
 
 export interface Endpoint {
   /** Id público, `wh_...`. */
@@ -35,16 +45,9 @@ export interface EndpointWithSecret {
   readonly secret: string;
 }
 
-export type DeliveryStatus =
-  | 'pending'
-  | 'sending'
-  | 'succeeded'
-  | 'failed'
-  | 'paused'
-  | 'discarded'
-  | 'expired';
-export type DeliveryKind = 'event' | 'test' | 'redelivery';
-export type DeliveryError = 'timeout' | 'network' | 'http_status' | 'redirect' | 'blocked_url';
+export type DeliveryStatus = WebhookDeliveryStatus;
+export type DeliveryKind = WebhookDeliveryKind;
+export type DeliveryError = WebhookDeliveryError;
 
 export interface Delivery {
   /** Id público, `dlv_...`. */
@@ -104,7 +107,7 @@ export interface Backlog {
   readonly expiresAt: string | null;
 }
 
-export type BacklogAction = 'redeliver_all' | 'redeliver_latest' | 'discard';
+export type BacklogAction = WebhookBacklogAction;
 
 export interface BacklogResult {
   readonly redelivered: number;

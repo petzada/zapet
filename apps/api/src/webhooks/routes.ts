@@ -23,6 +23,12 @@
 //
 // Sem `WEBHOOK_SECRETS_KEY` (secret do Worker), as rotas respondem 404, como `/auth/*` sem os
 // secrets do login. Erros em problem+json pelo `onError` do app (D-21).
+import type {
+  WebhookBacklogBody,
+  WebhookDeliveryBody,
+  WebhookDeliveryDetailBody,
+  WebhookEndpointBody,
+} from '@zapet/contracts';
 import { type Context, Hono } from 'hono';
 import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
@@ -216,7 +222,7 @@ export function webhooksRoutes(options: WebhooksRoutesOptions = {}): Hono<Dashbo
  * Corpo de um endpoint: o segredo nunca, só o começo dele (`secret_prefix`). Campos em inglês e
  * snake_case (D-17), datas em ISO 8601 UTC.
  */
-export function endpointBody(endpoint: WebhookEndpoint) {
+export function endpointBody(endpoint: WebhookEndpoint): WebhookEndpointBody {
   return {
     id: toPublicId('wh', endpoint.id),
     project_id: toPublicId('proj', endpoint.projectId),
@@ -234,7 +240,7 @@ export function endpointBody(endpoint: WebhookEndpoint) {
 }
 
 /** Uma entrega no log: sem o envelope nem a resposta (só no detalhe). */
-export function deliveryBody(delivery: DeliverySummary) {
+export function deliveryBody(delivery: DeliverySummary): WebhookDeliveryBody {
   return {
     id: toPublicId('dlv', delivery.id),
     webhook_id: toPublicId('wh', delivery.endpointId),
@@ -256,7 +262,7 @@ export function deliveryBody(delivery: DeliverySummary) {
   };
 }
 
-export function deliveryDetailBody(delivery: DeliveryDetail) {
+export function deliveryDetailBody(delivery: DeliveryDetail): WebhookDeliveryDetailBody {
   return {
     ...deliveryBody(delivery),
     payload: delivery.payload,
@@ -271,7 +277,7 @@ export function deliveryDetailBody(delivery: DeliveryDetail) {
   };
 }
 
-function backlogBody(backlog: BacklogSummary) {
+function backlogBody(backlog: BacklogSummary): WebhookBacklogBody {
   return {
     count: backlog.count,
     oldest_at: backlog.oldestAt?.toISOString() ?? null,
