@@ -7,7 +7,12 @@
 // - Só sucesso (`201`/`202`) fica guardado. Erro libera a vaga: timeout ou `503` se repetem com a
 //   mesma key (D-93.4). Repetição que chega com a primeira em andamento espera por ela.
 //
-// Nada do corpo é guardado nem logado: só o hash SHA-256 dele (PLANO §1.2 regra 5).
+// Nada do corpo é guardado nem logado: só o hash SHA-256 dele (PLANO §1.2 regra 5). A resposta
+// guardada também sai sem dado pessoal: `chat.phone` e `chat.name` ficam de fora, porque o DO
+// não é o banco com RLS, não fica preso ao Brasil (D-62) e não é alcançado pelo apagamento de
+// contato (D-63). Na repetição eles voltam do pedido (o `to` é o mesmo, o hash garante) ou de
+// nova consulta do `chat_id`; contato apagado nesse meio volta com `phone` e `name` nulos.
+import type { Chat } from '@zapet/contracts';
 import { ApiError } from '../errors.js';
 import type { IdempotencyClient } from './idempotency-store.js';
 import type { NormalizedRecipient } from './recipient.js';
@@ -61,8 +66,16 @@ export interface Guard {
 
 const NO_GUARD: Guard = { replay: null, complete: async () => {}, release: async () => {} };
 
+/** O que fica guardado do `chat`: só o id opaco e o tipo, nunca telefone ou nome. */
+export type StoredChat = Pick<Chat, 'chat_id' | 'type'>;
+
 export interface GuardDeps {
   readonly store: IdempotencyClient | null;
+  /**
+   * Repetição com `to` = `chat_id`: consulta o contato de novo (telefone e nome). `null` se ele
+   * não existe mais. Sem ela, a repetição volta com `phone` e `name` nulos.
+   */
+  readonly findChat?: (chatId: string) => Promise<Chat | null>;
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -89,7 +102,11 @@ export async function openGuard(deps: GuardDeps, input: GuardInput): Promise<Gua
           hint: 'Gere uma key nova para cada mensagem diferente e reuse a mesma só ao repetir a mesma requisição.',
         });
       case 'replay': {
-        const body = result.body as SentMessage['body'];
+        const stored = result.body as StoredBody;
+        const body: SentMessage['body'] = {
+          ...stored,
+          chat: await restoreChat(deps, input.to, stored.chat),
+        };
         return {
           replay:
             key !== null
@@ -113,7 +130,7 @@ export async function openGuard(deps: GuardDeps, input: GuardInput): Promise<Gua
                 slot,
                 token,
                 status: sent.httpStatus,
-                body: sent.body,
+                body: storedBody(sent.body),
                 ttlMs: key !== null ? IDEMPOTENCY_TTL_MS : DEDUPE_WINDOW_MS,
                 ttlFrom: key !== null ? 'completion' : 'start',
               })
@@ -125,6 +142,28 @@ export async function openGuard(deps: GuardDeps, input: GuardInput): Promise<Gua
       }
     }
   }
+}
+
+/** Resposta guardada no DO: a de sucesso, sem o telefone e o nome do `chat`. */
+export type StoredBody = Omit<SentMessage['body'], 'chat'> & { readonly chat: StoredChat };
+
+export function storedBody(body: SentMessage['body']): StoredBody {
+  return { ...body, chat: { chat_id: body.chat.chat_id, type: body.chat.type } };
+}
+
+/** Telefone e nome de volta na repetição, sem nunca terem sido guardados. */
+async function restoreChat(
+  deps: GuardDeps,
+  to: NormalizedRecipient,
+  stored: StoredChat,
+): Promise<Chat> {
+  if (to.kind === 'phone') {
+    // O envio por telefone responde sempre com o telefone do `to` e sem nome (`userChat`).
+    return { ...stored, phone: to.phone, name: null };
+  }
+  const found = await (deps.findChat?.(to.chatId) ?? Promise.resolve(null)).catch(() => null);
+  if (found && found.chat_id === stored.chat_id) return found;
+  return { ...stored, phone: null, name: null };
 }
 
 function parseIdempotencyKey(value: string | undefined): string | null {

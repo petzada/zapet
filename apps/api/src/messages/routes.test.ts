@@ -770,6 +770,48 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
       expect(await sentCount(ana, anaInstance)).toBe(before);
     });
 
+    it('o DO não guarda telefone nem nome; a repetição por chat_id devolve o contato igual', async () => {
+      const phoneSend = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: '11 97777-1009', text: 'Oi' },
+          { 'Zapet-Dedupe': 'off' },
+        ),
+        201,
+      );
+      const chatId = phoneSend.chat.chat_id;
+      const key = crypto.randomUUID();
+      const first = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: chatId, text: 'Pelo chat' },
+          { 'Idempotency-Key': key },
+        ),
+        201,
+      );
+      expect(first.chat.phone).toBe('+5511977771009');
+      const replay = await expectMessage(
+        await sendIdem(
+          anaTest,
+          anaInstance,
+          { to: chatId, text: 'Pelo chat' },
+          { 'Idempotency-Key': key },
+        ),
+        201,
+      );
+      expect(replay).toEqual(first);
+
+      // Nada do que ficou nos DOs de idempotência tem o telefone (D-62, D-63).
+      const stored = JSON.stringify(
+        [...idemObjects.values()].flatMap((storage) => [...storage.data.values()]),
+      );
+      expect(stored).toContain(chatId);
+      expect(stored).not.toContain('77771009');
+      expect(stored).not.toContain('"phone"');
+    });
+
     it('mesma key + corpo diferente: 422 idempotency_key_reused, nada enviado', async () => {
       const key = crypto.randomUUID();
       await expectMessage(

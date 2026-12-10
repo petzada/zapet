@@ -183,6 +183,47 @@ describe('openGuard', () => {
     expect(r2.replay?.duplicateOf).toBe('msg_D');
   });
 
+  it('guarda a resposta sem telefone e nome; a repetição os traz do `to` ou do findChat', async () => {
+    const t = setup();
+    const byPhone = input({ idempotencyKey: 'p' });
+    await (await openGuard({ store: t.client }, byPhone)).complete(sent('msg_P'));
+    const stored = JSON.stringify([...t.storage.data.values()]);
+    expect(stored).not.toContain('5511999990000');
+    expect(stored).not.toContain('"phone"');
+    expect((await openGuard({ store: t.client }, byPhone)).replay?.body).toEqual(
+      sent('msg_P').body,
+    );
+
+    const byChat = input({
+      idempotencyKey: 'c',
+      body: { to: 'chat_X', text: 'Olá' },
+      to: { kind: 'chat' as const, chatId: 'chat_X' },
+    });
+    const named = {
+      chat_id: 'chat_X',
+      type: 'user' as const,
+      phone: '+5511999990000',
+      name: 'Ana',
+    };
+    const original = { ...sent('msg_C'), body: { ...sent('msg_C').body, chat: named } };
+    await (await openGuard({ store: t.client }, byChat)).complete(original);
+    const found = await openGuard({ store: t.client, findChat: async () => named }, byChat);
+    expect(found.replay?.body).toEqual(original.body);
+    // Contato apagado (D-63) ou consulta que falha: volta sem telefone e sem nome.
+    const gone = await openGuard({ store: t.client, findChat: async () => null }, byChat);
+    expect(gone.replay?.body.chat).toEqual({
+      chat_id: 'chat_X',
+      type: 'user',
+      phone: null,
+      name: null,
+    });
+    const broken = await openGuard(
+      { store: t.client, findChat: () => Promise.reject(new Error('fora')) },
+      byChat,
+    );
+    expect(broken.replay?.body.chat.phone).toBeNull();
+  });
+
   it('a mesma key em outro tenant é outra vaga (outro DO)', async () => {
     const a = setup();
     const b = setup();

@@ -16,7 +16,7 @@ import { parseSendBody } from './content.js';
 import { DUPLICATE_OF_HEADER, openGuard } from './idempotency.js';
 import { type IdempotencyClient, idempotencyFromEnv } from './idempotency-store.js';
 import { normalizeRecipient } from './recipient.js';
-import { type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
+import { findChat, type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
 import { findInstanceForSend } from './store.js';
 
 export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
@@ -61,8 +61,13 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     const body = await readJson(c.req.raw);
     const parsed = parseSendBody(body);
     const to = normalizeRecipient(parsed.to);
+    const sandbox = options.sandbox ?? sandboxFromEnv(c.env);
+    const live = options.live ?? null;
     const guard = await openGuard(
-      { store: options.idempotency ?? idempotencyFromEnv(c.env) },
+      {
+        store: options.idempotency ?? idempotencyFromEnv(c.env),
+        findChat: (chatId) => findChat({ sandbox, live }, { auth: key, instance, chatId }),
+      },
       {
         tenantId: key.tenantId,
         instanceId: instance.id,
@@ -88,8 +93,8 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     try {
       sent = await sendMessage(
         {
-          sandbox: options.sandbox ?? sandboxFromEnv(c.env),
-          live: options.live ?? null,
+          sandbox,
+          live,
           waitMs: options.waitMs ?? SEND_WAIT_MS,
           waitUntil: (promise) => ctx?.waitUntil(promise),
           onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
