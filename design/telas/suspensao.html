@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Suspensão · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+  .list { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .inst { grid-template-columns: minmax(0,1fr) auto 140px; }
+  .inst .vol { font: 600 12px/1 var(--font-mono); color: var(--color-text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .inst .vol.bad { color: var(--color-danger-text); }
+  .ptag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: 6px; padding: 2px 6px; margin-right: 6px; }
+  .pay { flex: 1; display: flex; flex-direction: column; align-items: center; }
+  .pay > * { width: 100%; max-width: 640px; }
+  .pay h2 { margin: 0; font-size: var(--text-title); font-weight: 800; letter-spacing: var(--tracking-tight); }
+  .pay .lead { margin: 6px 0 0; color: var(--color-text-muted); }
+  .pay .foot { margin-top: auto; display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-5); border-top: 1px solid var(--color-divider); }
+  .pay .foot .grow { flex: 1; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .paycard { flex: 1; display: grid; gap: var(--space-5); align-content: start; }
+  .method { display: flex; align-items: center; gap: var(--space-3); background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); font-size: var(--text-small); }
+  .method b { flex: 1; }
+  .promise { display: grid; gap: var(--space-2); font-size: var(--text-small); margin: 0; padding: 0; list-style: none; }
+  .promise li { display: flex; gap: var(--space-2); align-items: flex-start; }
+  .promise li .ic { width: 16px; height: 16px; margin-top: 2px; flex: none; color: var(--color-success-text); }
+  .inline-err { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-danger-text); margin-top: var(--space-2); }
+  .inline-err .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .note-ok { display: flex; gap: var(--space-3); align-items: center; font-size: var(--text-small); color: var(--color-success-text); background: var(--color-success-bg); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+  .pixbox { display: grid; grid-template-columns: 168px 1fr; gap: var(--space-4); align-items: center; background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-4); }
+  .pixbox .qrbox { width: 168px; height: 168px; } .pixbox .qrbox svg.qr { width: 148px; height: 148px; }
+  .pixbox p { margin: 0 0 var(--space-3); font-size: var(--text-small); color: var(--color-text-muted); }
+  .closed { flex: 1; display: grid; place-items: center; }
+  .mail { max-width: 560px; font-size: var(--text-small); }
+  .mail .mh { font-size: var(--text-caption); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
+  .mail p { margin: 0 0 var(--space-2); }
+  .msgs { display: grid; gap: var(--space-3); max-width: 760px; }
+  .msgs .m { display: grid; grid-template-columns: 64px 1fr; gap: var(--space-3); align-items: start; }
+  .msgs .m > span { font: 700 12px/1 var(--font-mono); color: var(--color-text-muted); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Suspensão · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const st = { ok:'<span class="status s-ok"><span class="dot"></span>Conectada</span>', wait:'<span class="status s-wait"><span class="dot"></span>Aguardando QR</span>', off:'<span class="status s-off"><span class="dot"></span>Desconectada</span>', idle:'<span class="status s-idle"><span class="dot"></span>Desligada</span>' };
+const R = [
+  ['Atendimento Loja Centro','Loja Bella','+55 11 98765-4321','1.204'],
+  ['Bot de Pedidos — Delivery Zona Sul e Região Metropolitana','Loja Bella','+55 11 91234-5678','832'],
+  ['Agendamentos','Clínica Sorriso','+55 11 96543-2100','211'],
+  ['Suporte Pixel','Agência Pixel','+55 21 99876-0012','96'],
+  ['Cobrança','Loja Bella','+55 11 95555-4433','48'],
+  ['Bot de Teste do Agente de IA','Agência Pixel','+44 7700 900123','12'],
+];
+const row = (r, s='ok', vol=r[3]+'/dia', bad=false, extra='') => `<div class="inst"><div style="min-width:0"><div class="nm">${r[0]}</div><div class="sub"><span class="ptag">${r[1]}</span><span class="mono">${r[2]}</span>${extra}</div></div>${st[s]}<span class="vol ${bad?'bad':''}">${vol}</span></div>`;
+const head = (h='Instâncias', p='Cada instância é um número de WhatsApp ligado ao seu app.', a=`<button class="btn pri">${ic('plus')}Nova instância</button>`) => `<div class="head"><div><h2>${h}</h2><p>${p}</p></div><div class="ha">${a}</div></div>`;
+const LIVE = (p='Constructor · 12 instâncias') => side({project:'Todos os projetos', active:'instancias', mode:'live', plan:p});
+const B = [];
+
+// Faixas
+const bD0 = (x=true) => `<div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos cobrar R$ 326,80 no Visa •••• 2207.</b> Tudo continua funcionando; tentamos de novo amanhã. Se não der, a API pausa em 11/12.</span><span class="ba"><button class="btn sec sm">Atualizar cartão</button><button class="btn pri sm">Pagar agora</button>${x?`<button class="x" aria-label="Fechar até amanhã">${ic('x')}</button>`:''}</span></div>`;
+const bD2 = `<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Seus números continuam conectados, mas os envios voltam com erro 402 e os webhooks estão pausados. Se não pagar até 14/12, os números são desligados.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>`;
+
+B.push(board('01','D0 · a cobrança falhou','faixa amarela e fechável; nada parou ainda, e a data em que algo para já aparece', `<div class="app">${LIVE()}<div class="main">${bD0()}${head()}
+  <div class="card list">${R.map(r=>row(r)).join('')}<div class="sub" style="text-align:center;padding-top:8px;font-size:13px;color:var(--color-text-muted)">12 instâncias · todas funcionando</div></div></div></div>`));
+
+B.push(board('02','D2 · API pausada','faixa vermelha e fixa; os números seguem conectados e cada linha mostra quantos envios foram recusados', `<div class="app">${LIVE()}<div class="main">${bD2}${head()}
+  <div class="card list">${R.map((r,i)=>row(r,'ok',[38,21,6,4,2,0][i]+' recusados',i<5)).join('')}<div class="sub" style="text-align:center;padding-top:8px;font-size:13px;color:var(--color-text-muted)">71 envios recusados desde as 9h · voltam a funcionar assim que o pagamento cair</div></div></div></div>`));
+
+// 03 Pagar fatura
+const sum = `<div class="sum"><div class="l"><span>Constructor · 10 instâncias</span><span>R$ 247,00</span></div><div class="l"><span>2 extras × R$ 39,90</span><span>R$ 79,80</span></div><div class="l"><span>Período</span><span>09/12 a 08/01</span></div><div class="l tot"><span>Total</span><span>R$ 326,80</span></div></div>`;
+const method = (err='') => `<div><div class="method"><b>Visa •••• 2207</b><span style="color:var(--color-text-muted)">recusado em 09/12 e 10/12</span><button class="btn sec sm">Trocar</button></div>${err}</div>`;
+const payPage = (body, foot, lead='Fatura de 09/12 em aberto. A API está pausada desde 11/12.') => `<div class="card pay"><div class="paycard"><div><h2>Pagar R$ 326,80</h2><p class="lead">${lead}</p></div>${body}</div><div class="foot">${foot}</div></div>`;
+const promises = `<ul class="promise"><li>${ic('check')}<span><b>A API volta na hora</b> em que o pagamento cair, e os webhooks pausados são reenviados.</span></li><li>${ic('check')}<span>A próxima cobrança continua em 08/01.</span></li></ul>`;
+B.push(board('03','pagar fatura','uma página só: a fatura, o pagamento já preenchido e um botão. Trocar de cartão ou ir de Pix fica ao lado', `<div class="app">${side({project:'Todos os projetos', active:'none', mode:'live', plan:'Constructor · API pausada'})}<div class="main">${bD2}
+  ${head('Conta','Assinatura, faturas, perfil e seus dados.','<button class="btn gho">Voltar</button>')}
+  ${payPage(`${sum}<div class="field" style="width:100%"><label>Pagar com</label>${method()}</div><div style="font-size:13px;color:var(--color-text-muted)">Prefere Pix? <a style="font-weight:700;color:var(--color-text);text-decoration:underline">Pagar com Pix</a></div>${promises}`,
+  `<span class="grow">${ic('lock','width:13px;height:13px;vertical-align:-2px')} Processado pelo AbacatePay</span><button class="btn pri lg">Pagar R$ 326,80</button>`)}</div></div>`));
+
+// 04 pagou depois do D5
+B.push(board('04','pagou depois do D5','o pagamento volta a conta, mas os números foram desligados: a tela diz quantos reconectar e cada linha tem o botão', `<div class="app">${LIVE()}<div class="main">${head('Instâncias','Cada instância é um número de WhatsApp ligado ao seu app.',`<button class="btn sec">${ic('hook')}Mandar links de conexão</button>`)}
+  <div class="card list"><div class="note-ok" style="margin-bottom:12px">${ic('check','width:16px;height:16px;flex:none')}<span style="flex:1"><b>Pagamento confirmado. A API voltou.</b> Os números foram desligados em 14/12: escaneie o QR de cada um para reconectar. Conversas, chaves e webhooks estão como antes.</span><b style="white-space:nowrap">0 de 12 reconectadas</b></div>
+  ${R.map(r=>row(r,'wait','<button class="btn sec sm" style="font-family:var(--font-sans)">Reconectar</button>')).join('').replaceAll('<span class="vol "><button','<span class="vol" style="text-align:right"><button')}<div class="sub" style="text-align:center;padding-top:8px;font-size:13px;color:var(--color-text-muted)">e mais 6 · o celular é de outra pessoa? mande o link de conexão</div></div>
+  <div class="toasts fixed"><div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Pagamento de R$ 326,80 confirmado</b><span>A API voltou agora.</span></div></div></div></div></div>`));
+
+// 05 D30
+B.push(board('05','D30 · conta encerrada','os dados foram apagados; o login continua e "Recomeçar" leva ao sandbox zerado', `<div class="app">${side({active:'none', plan:'Sem plano'})}<div class="main"><div class="card closed"><div class="empty" style="box-shadow:none;max-width:520px"><img src="../mascote/dormindo.png" alt=""><h3>Sua conta foi encerrada</h3><p>Depois de 30 dias sem pagamento, apagamos as instâncias, conversas, chaves e webhooks em 08/01. Seu login continua valendo.</p><div class="acts"><button class="btn pri">Recomeçar no sandbox</button><button class="btn gho">Ver faturas antigas</button></div></div></div></div></div>`));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const W = s => `<div style="max-width:900px">${s}</div>`;
+B.push(`<div><div class="blabel">S1 · Suspensão · faixa em cada etapa <span>— o tom sobe aos poucos; fechável só até o D1</span></div><div class="sheet">
+  ${S('Pausada pela equipe (kill-switch, D-87)','Automático diante de sinais de disparo em massa. Vermelha, fixa, sem acusar; o envio para (403 account_suspended) e o resto continua legível.', W(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>O envio desta conta está pausado pela equipe do Zapet.</b> Notamos um volume fora do comum e pausamos por segurança. Suas instâncias, Inbox e keys estão guardadas.</span><span class="ba"><button class="btn sec sm">Falar com o suporte</button></span></div>`))}
+  ${S('D0 · cobrança falhou','Amarela, fechável (volta no dia seguinte).', W(bD0()))}
+  ${S('D1 · segunda tentativa falhou','Amarela, fechável; a data da pausa vira "amanhã".', W(`<div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>A cobrança falhou de novo.</b> Se não for paga até amanhã (11/12), a API pausa. Seus números continuam conectados.</span><span class="ba"><button class="btn sec sm">Atualizar cartão</button><button class="btn pri sm">Pagar agora</button><button class="x" aria-label="Fechar até amanhã">${ic('x')}</button></span></div>`))}
+  ${S('D2 · API pausada','Vermelha e fixa a partir daqui.', W(bD2))}
+  ${S('D5 · números desligados','Vermelha; para voltar é preciso pagar e escanear de novo.', W(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Seus números foram desligados por falta de pagamento.</b> Mensagens, configurações e chaves estão guardadas até 08/01. Pague e escaneie o QR de novo para voltar.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>`))}
+  ${S('D25 · aviso final','Dá a saída de exportar a Inbox (D-46).', W(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Seus dados serão apagados em 08/01.</b> Depois disso não dá para recuperar conversas, chaves nem webhooks.</span><span class="ba"><button class="btn sec sm">Exportar Inbox</button><button class="btn dan sm">Pagar R$ 326,80</button></span></div>`))}
+  ${S('Fim do trial sem pagamento','D-43: sem carência, vai direto para a pausa. Texto próprio.', W(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Seu trial acabou e não conseguimos cobrar R$ 37 no Pix Automático.</b> A API está pausada. Seu número continua conectado até 19/12.</span><span class="ba"><button class="btn dan sm">Pagar R$ 37,00</button></span></div>`))}
+  ${S('Assinatura cancelada','Informativa até o fim do período pago; depois segue a régua a partir do D2.', W(`<div class="banner info"><span class="bi">${ic('clock')}</span><span class="bt"><b>Sua assinatura termina em 05/01.</b> Até lá tudo funciona. Depois, a API pausa e os números são desligados 3 dias depois.</span><span class="ba"><button class="btn sec sm">Reativar assinatura</button></span></div>`))}
+</div></div>`);
+
+const card = (inner, w=640) => `<div class="card" style="max-width:${w}px;display:grid;gap:16px">${inner}</div>`;
+B.push(`<div><div class="blabel">S2 · Suspensão · pagamento, API e avisos <span>— o que muda dentro da página de pagar e fora do painel</span></div><div class="sheet">
+  ${S('Recusado de novo','Erro embaixo do pagamento, com as duas saídas.', card(method(`<div class="inline-err">${ic('alert')}<span>O banco recusou de novo (saldo ou limite). Tente outro cartão ou <a style="font-weight:700;text-decoration:underline;color:inherit">pague com Pix</a>.</span></div>`)))}
+  ${S('Pix','QR e copia-e-cola; a página muda sozinha quando o pagamento cai.', card(`<div class="pixbox"><div class="qrbox"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div><div><p>Abra o app do banco e pague com Pix. Assim que cair, a API volta sozinha.</p><button class="btn sec sm">${ic('copy','width:14px;height:14px')}Copiar código Pix</button><p style="margin:12px 0 0"><span class="status s-wait"><span class="dot"></span>Esperando o pagamento · vale 30 min</span></p></div></div>`))}
+  ${S('Pagando','O botão segura o tamanho.', `<button class="btn pri lg l" aria-busy="true" style="width:196px">Pagar R$ 326,80<span class="sp"></span></button>`)}
+  ${S('Pagou entre D0 e D2','Tudo volta na hora; só o toast.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Pagamento confirmado. Tudo voltou ao normal.</b><span>A API voltou e os 71 envios recusados podem ser refeitos.</span></div></div>`)}
+  ${S('402 no Playground','A resposta tem o hint para o link de pagamento e um atalho ao lado.', `<div style="max-width:640px;display:grid;gap:8px"><div class="resp"><div class="rh"><span class="http err">402 Payment Required</span>18 ms<span class="copy">Copiar</span></div><pre>{
+  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/payment_required"</span>,
+  <span class="k">"title"</span>: <span class="s">"API pausada por falta de pagamento"</span>,
+  <span class="k">"status"</span>: 402,
+  <span class="k">"code"</span>: <span class="s">"payment_required"</span>,
+  <span class="hl"><span class="k">"hint"</span>: <span class="s">"Pague em https://app.zapet.com.br/conta/pagar"</span></span>
+}</pre></div><div><button class="btn pri sm">Pagar fatura</button></div></div>`)}
+  ${S('Link de conexão (página pública)','O cliente do vibecoder não vê nada sobre pagamento.', card(`<div class="empty" style="box-shadow:none;padding:8px 0"><img class="sm" src="../mascote/esperando.png" alt=""><h3>Este link não está disponível no momento</h3><p>Fale com quem enviou o link para receber um novo.</p></div>`,520))}
+  ${S('E-mail · D2','Mesmo texto da faixa, com o botão de pagar.', card(`<div class="mail"><div class="mh">Zapet · Sua API foi pausada</div><p>Olá, Rafaela. Não conseguimos cobrar R$ 326,80 no Visa •••• 2207 em 09/12 e 10/12.</p><p>Desde hoje, a API está pausada: seus números continuam conectados, mas os envios voltam com erro 402. Se a fatura não for paga até 14/12, os números são desligados.</p><p><button class="btn pri sm">Pagar R$ 326,80</button></p></div>`,560))}
+  ${S('WhatsApp · todas as etapas','Curto, do número do próprio Zapet; o link leva direto à página de pagar.', `<div class="msgs">${[
+    ['D0','Não conseguimos cobrar R$ 326,80 no seu cartão. Tudo segue funcionando. Pague em zapet.com.br/pagar'],
+    ['D2','Sua API do Zapet foi pausada por falta de pagamento. Os números seguem conectados até 14/12. zapet.com.br/pagar'],
+    ['D5','Seus números no Zapet foram desligados. Conversas e chaves ficam guardadas até 08/01. zapet.com.br/pagar'],
+    ['D25','Seus dados no Zapet serão apagados em 08/01. Pague ou exporte a Inbox: zapet.com.br/pagar'],
+  ].map(([d,t])=>`<div class="m"><span>${d}</span><div class="chat" style="min-height:0;padding:0;background:none"><div class="bub in">${t}<div class="meta">9:00</div></div></div></div>`).join('')}</div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Suspensão · estados</h1>
+<p>Régua 2/5/30 (D-42), com a falha em 09/12: D2 = 11/12 (API pausa), D5 = 14/12 (números desligados), D25 = 03/01 (aviso final), D30 = 08/01 (dados apagados). Instâncias · 04 já mostra o D5.</p>
+<p><b>Decisões aplicadas:</b> faixa fechável só no D0–D1 · página pública do link com mensagem neutra · pagar fatura numa página só, com o pagamento preenchido.</p></div>` + B.join('');
+</script>
+</body>
+</html>

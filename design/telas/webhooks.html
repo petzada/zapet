@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Webhooks · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .wh { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.08fr); gap: var(--gap-panels); flex: 1; min-height: 0; }
+  .ep { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: var(--space-2) var(--space-6); align-items: center; }
+  .ep .url { font: 600 15px/22px var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ep .meta { display: flex; gap: var(--space-4); align-items: center; font-size: var(--text-caption); color: var(--color-text-muted); flex-wrap: wrap; }
+  .ep .meta code { font: 12px/1 var(--font-mono); color: var(--color-text); }
+  .ep .meta .blur { filter: blur(3px); }
+  .ep .acts { display: flex; gap: var(--space-2); grid-row: span 2; }
+  .listcard { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .listcard .ev { grid-template-columns: 62px minmax(0,1fr) 58px; } .listcard .ev .r { text-align: right; }
+  .more { text-align: center; font-size: var(--text-caption); color: var(--color-text-muted); padding-top: var(--space-2); }
+  .dt-h { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .dt-h h3 { margin: 0; font-size: var(--text-title-sm); font-family: var(--font-mono); font-weight: 700; }
+  .dt-h p { margin: 4px 0 0; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .dt-h .btn { margin-left: auto; flex: none; }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+  .facts div { background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .facts span { display: block; font-size: 11px; color: var(--color-text-muted); font-weight: 600; }
+  .facts b { font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+  .why { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-small); background: var(--color-danger-bg); color: var(--color-danger-text); border-radius: var(--radius-md); padding: var(--space-3); margin-bottom: var(--space-3); }
+  .why .ic { flex: none; margin-top: 2px; width: 16px; height: 16px; }
+  .resp pre.raw { color: var(--color-code-muted); }
+  .doors2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-panels); }
+  .door2 { display: grid; gap: var(--space-3); align-content: start; }
+  .door2 h3 { margin: 0; font-size: var(--text-title-sm); } .door2 p { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+  .door2 .field { width: 100%; }
+  .newpill { position: sticky; top: 0; align-self: center; z-index: 1; margin-bottom: var(--space-2); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Webhooks · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
+const head = (sub='Webhook do projeto Clínica Sorriso: seu app recebe aqui cada mensagem e mudança de status, em tempo real.', acts=`<button class="btn sec">${ic('send')}Enviar evento de teste</button>`) => `<div class="head"><div><h2>Webhooks</h2><p>${sub}</p></div><div class="ha">${acts}</div></div>`;
+const LIVE = {mode:'live', plan:'Builder · 3 de 3 instâncias', active:'webhooks'};
+
+const endpoint = (status=`<span class="status s-ok"><span class="dot"></span>Ativo</span>`, extra='98,6% entregues nas últimas 24 h') => `<div class="card"><div class="ep">
+  <div style="display:flex;gap:12px;align-items:center;min-width:0">${status}<span class="url">https://xkqzbn.supabase.co/functions/v1/zapet-webhook</span></div>
+  <div class="acts"><button class="btn gho sm">Editar URL</button><button class="btn gho sm icon" aria-label="Mais opções">${ic('more')}</button></div>
+  <div class="meta"><span>${extra}</span><span>Segredo <code class="blur">whsec_9fK2mQ8xLp</code> <a style="font-weight:700;color:var(--color-text)">Mostrar</a></span><span>Todos os eventos</span></div>
+</div></div>`;
+
+const rows = [
+  ['14:32:08','message.received','Maria Fernanda de Albuquerque Santos: "Oi, meu pedido já saiu?"','ok','200'],
+  ['14:31:55','message.status','delivered · msg_9fQ2kL7','ok','200'],
+  ['14:31:40','message.received','Rafael Cunha: "Pode ser às 15h?"','err','500','s','3ª tentativa · próxima em 4 min'],
+  ['14:30:12','message.sent','Loja Centro → +55 11 91234-5678','ok','200'],
+  ['14:29:47','message.received','+44 7700 900123: "Hello, do you ship abroad?"','err','timeout','','8 s sem resposta · próxima em 1 min'],
+  ['14:27:03','message.status','read · msg_Pq81Zt','ok','200'],
+  ['14:25:19','instance.disconnected','Bot de Teste do Agente de IA','ok','200'],
+  ['14:22:51','message.received','Joana: 🎤 áudio de 0:42','ok','200'],
+  ['14:21:30','message.received','Carlos Eduardo: "Obrigado!"','ok','200','','reenvio de dlv_7aQ1 · funcionou'],
+  ['14:18:02','group.participants_changed','Grupo Clientes VIP · 1 entrou','ok','200'],
+  ['14:15:44','message.edited','Maria Fernanda: "…às 16h, não 15h"','ok','200'],
+];
+const evRow = ([t,e,txt,cls,code,sel,sub]) => `<div class="ev ${sel||''}"><span class="t">${t}</span><span class="n"><code>${e}</code>${txt}${sub?`<span class="sub">${sub}</span>`:''}</span><span class="r ${cls}">${code}</span></div>`;
+const list = (rs=rows, extra='') => `<div class="card listcard"><div class="card-h"><h3>Entregas</h3><span class="sw">Só falhas<i></i></span></div>${extra}${rs.map(evRow).join('')}<div class="more">Mostrando as últimas 24 h · role para ver mais (guardamos 30 dias)</div></div>`;
+
+const htmlResp = `<div class="resp"><div class="rh"><span class="http err">500 Internal Server Error</span>do seu app · 2,1 s<span class="copy">Copiar</span></div><pre class="raw">&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;title&gt;500: Internal
+Server Error&lt;/title&gt;…
+TypeError: Cannot read properties of undefined
+  (reading 'text')
+    at handler (zapet-webhook/index.ts:14:31)</pre></div>`;
+const detailFail = (tab='resp') => `<div class="card"><div class="dt-h"><div><h3>message.received</h3><p>dlv_3Hk9pW2 · 14:31:40 · Rafael Cunha</p></div><button class="btn pri sm">${ic('refresh')}Reenviar agora</button></div>
+  <div class="why">${ic('alert')}<span><b>Seu app respondeu 500.</b> O erro aconteceu no seu código (linha 14 do index.ts da Edge Function). Corrija e clique em Reenviar, ou espere a próxima tentativa automática.</span></div>
+  <div class="facts"><div><span>Tentativa</span><b>3 de 8</b></div><div><span>Próxima</span><b>em 4 min</b></div><div><span>Tempo de resposta</span><b>2,1 s</b></div></div>
+  <div class="tabs"><span class="${tab==='payload'?'s':''}">Payload</span><span class="${tab==='resp'?'s':''}">Resposta do seu app</span><span class="${tab==='tries'?'s':''}">Tentativas <span class="n">3</span></span></div>
+  ${tab==='resp'?htmlResp:''}${tab==='payload'?payload:''}${tab==='tries'?tries:''}
+</div>`;
+const payload = `<div class="resp"><div class="rh">POST · Zapet-Signature: t=1765301500,v1=5f2a…<span class="copy">Copiar</span></div><pre>{
+  <span class="k">"event"</span>: <span class="s">"message.received"</span>,
+  <span class="k">"id"</span>: <span class="s">"evt_2bN7xR"</span>,
+  <span class="k">"instance_id"</span>: <span class="s">"inst_Lc4n7R"</span>,
+  <span class="k">"chat"</span>: { <span class="k">"chat_id"</span>: <span class="s">"chat_8Tq1"</span>, <span class="k">"name"</span>: <span class="s">"Rafael Cunha"</span> },
+  <span class="k">"message"</span>: { <span class="k">"id"</span>: <span class="s">"msg_Zr5y"</span>, <span class="k">"text"</span>: <span class="s">"Pode ser às 15h?"</span> }
+}</pre></div>`;
+const tries = `<ol class="tries"><li><div>14:31:40<span>primeira entrega</span></div><span class="r" style="color:var(--color-danger-text)">500</span></li><li><div>14:32:10<span>depois de 30 s</span></div><span class="r" style="color:var(--color-danger-text)">500</span></li><li><div>14:34:10<span>depois de 2 min</span></div><span class="r" style="color:var(--color-danger-text)">500</span></li><li class="next"><div>14:42:10<span>próxima, depois de 8 min · até 8 tentativas em 24 h</span></div><span class="r" style="color:var(--color-warn-text)">agendada</span></li></ol>`;
+
+const B = [];
+B.push(board('01','padrão','produção, endpoint ativo, entregas misturadas, uma falha aberta com a resposta do app', `<div class="app">${side(LIVE)}<div class="main">${head()}${endpoint()}
+  <div class="wh">${list()}${detailFail()}</div></div></div>`));
+
+// 02 primeira vez
+B.push(board('02','primeira vez','sem endpoint: dois caminhos, colar a URL ou testar sem servidor', `<div class="app">${side({project:'Clínica Sorriso', active:'webhooks'})}<div class="main">${testStrip}${head('Webhook é o endereço do seu app que recebe as mensagens. Escolha como começar.','')}
+  <div class="doors2">
+    <div class="card door2"><h3>Já tenho um app</h3><p>Cole a URL que vai receber os eventos. A gente manda um evento de teste na hora para conferir.</p><div class="field"><label>URL do webhook</label><div class="inp mono"><span class="ph">https://&lt;seu-projeto&gt;.supabase.co/functions/v1/zapet-webhook</span></div></div><button class="btn pri" style="justify-self:start">Salvar e testar</button></div>
+    <div class="card door2"><h3>Ainda não tenho servidor</h3><p>Veja os eventos chegando aqui mesmo, em tempo real. Ou leve para o seu computador com o comando:</p>
+      <div class="code"><div class="bar"><span class="tab s">Terminal</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre>npx zapet listen --forward localhost:3000/api/webhook</pre></div>
+      <button class="btn sec" style="justify-self:start">Abrir o inspetor ao vivo</button></div>
+  </div>
+  <div class="card"><div class="empty" style="box-shadow:none;padding:var(--space-6)"><img class="sm" src="../mascote/curioso.png" alt=""><h3>Nenhum evento ainda</h3><p>Quando você escolher um dos caminhos acima, cada mensagem que chegar no WhatsApp aparece aqui.</p></div></div>
+</div></div>`));
+
+// 03 inspetor ao vivo
+const liveRows = rows.slice(0,6).map(r=>[r[0],r[1],r[2],'run','']);
+B.push(board('03','inspetor ao vivo','modo teste, sem servidor: os eventos chegam na tela; nada sai do Zapet', `<div class="app">${side({project:'Clínica Sorriso', active:'webhooks'})}<div class="main">${testStrip}${head('Inspetor ao vivo: os eventos aparecem aqui sem precisar de servidor.',`<button class="btn sec">${ic('send')}Simular mensagem recebida</button><button class="btn gho">Parar</button>`)}
+  <div class="card"><div class="ep"><div style="display:flex;gap:12px;align-items:center"><span class="status s-ok"><span class="dot"></span>Ouvindo</span><span style="font-size:14px">Sem servidor. Quando tiver uma URL, <a style="font-weight:700;color:var(--color-text);text-decoration:underline">cole aqui</a> ou rode <code style="font:12px var(--font-mono)">npx zapet listen</code>.</span></div></div></div>
+  <div class="wh"><div class="card listcard"><div class="card-h"><h3>Eventos</h3><small>6 nesta sessão</small></div>${liveRows.map((r,i)=>evRow(i===0?[...r.slice(0,5),'s']:r)).join('')}<div class="more">O inspetor guarda os eventos só enquanto esta aba estiver aberta.</div></div>
+  <div class="card"><div class="dt-h"><div><h3>message.received</h3><p>evt_2bN7xR · 14:32:08 · simulada</p></div><button class="btn sec sm">${ic('copy','width:14px;height:14px')}Copiar JSON</button></div>${payload.replace('Rafael Cunha','Maria Fernanda de Albuquerque Santos').replace('Pode ser às 15h?','Oi, meu pedido já saiu?')}</div></div>
+</div></div>`));
+
+// 04 desativado
+B.push(board('04','endpoint desativado','falhas contínuas: o Zapet parou de tentar e diz como voltar', `<div class="app">${side(LIVE)}<div class="main">
+  <div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Pausamos seu webhook:</b> ele falhou em todas as entregas das últimas 24 h. 37 eventos ficam guardados por até 72 h: ao reativar, você escolhe reenviar todos, só os mais recentes ou descartar.</span><span class="ba"><button class="btn pri sm">Reativar</button></span></div>
+  ${head()}${endpoint(`<span class="status s-off"><span class="dot"></span>Pausado</span>`,'0% entregues nas últimas 24 h · pausado hoje às 09h14')}
+  <div class="wh">${list(rows.slice(0,8).map(r=>[r[0],r[1],r[2],'err','404']))}<div class="card"><div class="dt-h"><div><h3>message.received</h3><p>dlv_1Ak8 · 14:32:08 · não entregue</p></div><button class="btn sec sm">Testar a URL</button></div><div class="why">${ic('alert')}<span><b>Seu app respondeu 404 (página não encontrada).</b> A URL mudou? Confira se a rota existe, edite a URL e reative.</span></div><div class="facts"><div><span>Tentativa</span><b>8 de 8</b></div><div><span>Próxima</span><b>pausado</b></div><div><span>Tempo de resposta</span><b>0,3 s</b></div></div><div class="tabs"><span>Payload</span><span class="s">Resposta do seu app</span><span>Tentativas <span class="n">8</span></span></div><div class="resp"><div class="rh"><span class="http err">404 Not Found</span>do seu app · 0,3 s</div><pre class="raw">Cannot POST /api/zapet/webhook</pre></div></div></div>
+</div></div>`));
+
+// 05 carregando
+const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
+B.push(board('05','carregando','esqueletos no formato final', `<div class="app">${side(LIVE)}<div class="main">${head()}<div class="card" aria-busy="true">${sk('60%',18,10)}${sk('40%',12,0)}</div>
+  <div class="wh"><div class="card" aria-busy="true">${sk('30%',16,20)}${Array.from({length:8},()=>sk('100%',30,14)).join('')}</div><div class="card" aria-busy="true">${sk('45%',18,16)}${sk('100%',48,16)}${sk('100%',220,0)}</div></div>
+</div></div>`));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=560) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Webhooks · detalhe da entrega <span>— as abas e os casos da resposta</span></div><div class="sheet">
+  ${S('Aba Payload','O que o Zapet mandou, com o cabeçalho de assinatura. Copiar leva o JSON inteiro.', card(payload,620))}
+  ${S('Aba Tentativas','Linha do tempo com o backoff; a próxima aparece agendada.', card(tries,520))}
+  ${S('Resposta sem corpo','O app respondeu, mas sem texto. Não é erro se o status for 2xx.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http ok">200 OK</span>do seu app · 88 ms</div><pre class="raw">(sem corpo)</pre></div>`)}
+  ${S('Sem resposta (timeout)','O app não respondeu em 8 s. Explica o limite e o motivo mais comum.', card(`<div class="why" style="margin:0">${ic('alert')}<span><b>Seu app não respondeu em 8 segundos.</b> Responda 200 logo que receber e processe depois (fila ou background). Funções que "dormem" no plano grátis costumam demorar na primeira chamada.</span></div>`))}
+  ${S('Assinatura recusada','O app devolveu 401: quase sempre o segredo errado ou o corpo alterado antes de verificar.', card(`<div class="why" style="margin:0">${ic('alert')}<span><b>Seu app recusou a assinatura (401).</b> Confira se o segredo é o deste modo (teste e produção têm segredos diferentes) e use <code style="font-family:var(--font-mono)">zapet.webhooks.verify(req)</code> com o corpo bruto.</span></div>`))}
+  ${S('Entregue depois de reenviar','O reenvio cria uma entrega nova, ligada à original.', card(`<div class="ev s" style="margin:0"><span class="t">14:36:02</span><span class="n"><code>message.received</code>Rafael Cunha: "Pode ser às 15h?"<span class="sub">reenvio de dlv_3Hk9pW2 · funcionou</span></span><span class="r ok">200</span></div>`))}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Webhooks · lista <span>— filtros, tempo real e problemas da conta</span></div><div class="sheet">
+  ${S('Só falhas, sem resultado','Filtro ligado e nada falhou: boa notícia, com saída para voltar.', card(`<div class="card-h"><h3>Entregas</h3><span class="sw on">Só falhas<i></i></span></div><div class="empty" style="box-shadow:none;padding:var(--space-6) 0"><h3>Nenhuma falha nas últimas 24 h</h3><p>Todas as entregas chegaram no seu app.</p><div class="acts"><button class="btn sec sm">Mostrar todas</button></div></div>`))}
+  ${S('Endpoint sem entregas','URL salva, mas ainda não houve evento.', card(`<div class="empty" style="box-shadow:none;padding:var(--space-6) 0"><h3>Nenhuma entrega ainda</h3><p>Mande um evento de teste para ver se seu app recebe.</p><div class="acts"><button class="btn pri sm">${ic('send')}Enviar evento de teste</button></div></div>`))}
+  ${S('Chegaram novas (rolado para baixo)','A lista não pula; um aviso leva ao topo.', card(`<button class="btn sec sm newpill" style="display:flex;margin:0 auto 8px">↑ 3 novas entregas</button>${rows.slice(5,8).map(evRow).join('')}`))}
+  ${S('Reenviando','Durante o reenvio a linha mostra o andamento; o botão fica carregando no detalhe.', card(`<div class="ev s" style="margin:0"><span class="t">14:31:40</span><span class="n"><code>message.received</code>Rafael Cunha: "Pode ser às 15h?"<span class="sub">reenviando…</span></span><span class="r run"><span class="sp" style="display:inline-block"></span></span></div>`))}
+  ${S('Conta suspensa (D2)','Problema da conta: faixa no topo. Os eventos ficam guardados e saem quando pagar.', `<div class="banner err" style="max-width:720px"><span class="bt"><b>Webhooks pausados por falta de pagamento.</b> Os eventos estão guardados e serão entregues assim que o pagamento cair.</span><span class="ba"><button class="btn dan sm">Pagar R$ 37</button></span></div>`)}
+</div></div>`);
+
+const modal = (inner) => `<div class="modal" style="width:540px">${inner}</div>`;
+B.push(`<div><div class="blabel">S3 · Webhooks · ações <span>— evento de teste, editar URL, rotacionar segredo</span></div><div class="sheet">
+  ${S('Enviar evento de teste','Escolhe o tipo; o resultado entra no topo da lista e abre no detalhe.', modal(`<h3>Enviar evento de teste</h3><p>Mandamos um evento de exemplo para a sua URL, marcado com "test": true.</p><div class="field"><label>Evento</label><div class="inp sel"><span class="lead"><span>message.received</span></span><span class="chev">${ic('chev')}</span></div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Enviar</button></div>`))}
+  ${S('Editar URL · teste falhou','Antes de salvar, mandamos um evento. Se falhar, mostra o motivo; para URL do lovable.app, o motivo e o prompt certos (D-93).', modal(`<h3>Editar URL do webhook</h3><div class="field"><label>URL</label><div class="inp mono e">https://clinica-sorriso.lovable.app/api/webhook</div><div class="hint err">Endereços lovable.app não recebem eventos: o Lovable publica só as telas. Crie uma Edge Function no Supabase e cole a URL dela. <a style="font-weight:700;text-decoration:underline;color:inherit">Copiar prompt</a></div></div><div class="foot"><button class="btn gho">Salvar mesmo assim</button><button class="btn pri">Testar de novo</button></div>`))}
+  ${S('Editar URL · teste passou','Confirma e salva.', modal(`<h3>Editar URL do webhook</h3><div class="field"><label>URL</label><div class="inp mono">https://xkqzbn.supabase.co/functions/v1/zapet-webhook</div><div class="hint" style="color:var(--color-success-text)">✓ Seu app respondeu 200 em 140 ms.</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Salvar</button></div>`))}
+  ${S('Rotacionar segredo','O antigo vale por mais 24 h, para dar tempo de atualizar o app.', modal(`<h3>Gerar um novo segredo?</h3><p>O segredo atual continua valendo por <b>24 horas</b>. Nesse período mandamos as duas assinaturas, então seu app não perde nada enquanto você troca.</p><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Gerar novo segredo</button></div>`))}
+  ${S('Menu do endpoint','Ações menos usadas, no menu padrão.', `<div class="anchor" style="align-items:flex-start"><button class="btn gho sm icon">${ic('more')}</button><div class="menu"><div class="mi">${ic('key')}Gerar novo segredo</div><div class="mi">${ic('clock')}Pausar entregas</div><div class="mi del">${ic('x')}Remover webhook</div></div></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Tela Webhooks · estados</h1>
+<p>Quadros 01–05 são telas inteiras; S1–S3 são folhas. No topo fica o endpoint (URL, status, segredo); embaixo, a lista de entregas e o detalhe da selecionada, com as abas Payload, Resposta do seu app e Tentativas.</p>
+<p><b>Decisões aplicadas:</b> 1 endpoint por modo (teste e produção) · segredo antigo vale 24 h depois de rotacionar · log de entregas guardado por 30 dias.</p></div>` + B.join('');
+</script>
+</body>
+</html>

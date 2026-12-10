@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Inbox · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  .ibx { flex: 1; min-height: 0; display: grid; grid-template-columns: 310px minmax(0,1fr) 270px; grid-template-rows: minmax(0,1fr); gap: var(--gap-panels); }
+  .col { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .lh { padding: var(--space-4) var(--space-4) var(--space-3); display: grid; gap: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+  .lh .inp { height: 36px; } .lh .inp.sel { width: 100%; }
+  .lh .row { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; }
+  .chats { padding: var(--space-2); display: grid; gap: 2px; align-content: start; overflow: hidden; }
+  .ch { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); align-items: center; }
+  .ch.s { background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .ch.h { background: var(--color-fill-1); }
+  .av { width: 36px; height: 36px; border-radius: 50%; background: var(--color-fill-2); display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--color-text-muted); }
+  .ch .nm { font-weight: 700; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch .pv { font-size: var(--text-caption); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .ch .rt { display: grid; justify-items: end; gap: 4px; font-size: 11px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+  .ch .un { min-width: 18px; height: 18px; border-radius: 9px; background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 5px; }
+  .ch.un-row .nm, .ch.un-row .pv { color: var(--color-text); }
+  .itag { font-size: 10px; font-weight: 700; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: 5px; padding: 1px 5px; margin-right: 4px; }
+  .ch.s .itag { background: var(--color-surface); }
+  .ct { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); display: flex; align-items: center; gap: var(--space-3); }
+  .ct .grow { flex: 1; min-width: 0; }
+  .ct b { display: block; font-size: var(--text-small); }
+  .ct span.m { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ct span.m { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .convo { flex: 1; min-height: 0; padding: var(--space-4); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  .bub.del { font-style: italic; color: var(--color-text-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--color-border); }
+  .bub .exp { width: 220px; height: 90px; border-radius: 10px; background: var(--color-surface); margin: -2px -6px 6px; display: grid; place-items: center; text-align: center; font-size: 12px; color: var(--color-text-muted); padding: 8px; }
+  .bub .aud { display: flex; align-items: center; gap: 8px; min-width: 200px; } .bub .aud i { flex: 1; height: 4px; border-radius: 4px; background: currentColor; opacity: .3; }
+  .bub .doc { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.12); border-radius: 10px; padding: 8px; margin-bottom: 4px; }
+  .bub .ed { font-size: 11px; opacity: .72; }
+  .side2 { padding: var(--space-4); display: grid; gap: var(--space-4); align-content: start; overflow: hidden; }
+  .side2 .who { text-align: center; display: grid; justify-items: center; gap: 4px; }
+  .side2 .who .av { width: 56px; height: 56px; font-size: 18px; }
+  .side2 .who b { font-size: var(--text-body); }
+  .side2 .who span { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .facts2 { display: grid; gap: 0; font-size: var(--text-caption); }
+  .facts2 div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--color-divider); }
+  .facts2 div span { color: var(--color-text-muted); }
+  .facts2 code { font: 600 11px/1 var(--font-mono); }
+  .side2 h4 { margin: 0; font-size: var(--text-caption); text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); }
+  .side2 .acts3 { display: grid; gap: var(--space-2); }
+  .side2 .acts3 .btn { justify-content: flex-start; }
+  .strip { display: flex; align-items: center; gap: 8px; font-size: var(--text-caption); padding: 8px var(--space-4); }
+  .strip.warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
+  .strip.err { background: var(--color-danger-bg); color: var(--color-danger-text); }
+  .strip .grow { flex: 1; }
+  .strip .ic { width: 14px; height: 14px; flex: none; }
+  .note-info { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-caption); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); background: var(--color-fill-1); color: var(--color-text-muted); }
+  .modal .field, .card .field { width: 100%; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Inbox · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const head = (p='O que suas instâncias receberam e enviaram nos últimos 90 dias. Para responder, use sua API ou o Playground.') => `<div class="head"><div><h2>Inbox</h2><p>${p}</p></div></div>`;
+const LIVE = side({project:'Todos os projetos', active:'inbox', mode:'live', plan:'Constructor · 12 instâncias'});
+const ini = n => n.replace(/[^A-Za-zÀ-ú ]/g,'').split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase() || '#';
+const C = [
+  ['Mariana Figueiredo de Albuquerque Santos','Loja Centro','Oi! Meu pedido #4821 ainda não chegou, consegue ver pra mim?','14:22',2,'s'],
+  ['+55 21 98877-1100','Loja Centro','📷 Foto','14:10',1],
+  ['João Pedro','Pedidos','Você: Seu pedido saiu para entrega 🛵','13:58',0],
+  ['Ana Clara · Studio de Unhas Glamour Express','Loja Centro','🎤 Áudio · 0:42','12:31',0],
+  ['Roberto Nascimento','Agendamentos','Você: Confirmado para amanhã às 9h','11:05',0],
+  ['Fernanda Lima','Cobrança','📄 comprovante-pix-dezembro.pdf','ontem',0],
+  ['Carlos Eduardo','Loja Centro','Mensagem apagada','ontem',0],
+  ['Patrícia Gomes','Pedidos','Quero 2 pizzas grandes, uma de calabresa e uma meia muçarela meia portuguesa','seg',0],
+  ['Luiz Fernando Teixeira','Agendamentos','Você: Lembrete: consulta sexta, 15h','seg',0],
+];
+const chat = ([n,i,pv,t,u,c='']) => `<div class="ch ${c} ${u?'un-row':''}"><span class="av">${ini(n)}</span><div style="min-width:0"><div class="nm">${n}</div><div class="pv"><span class="itag">${i}</span>${pv}</div></div><div class="rt"><span>${t}</span>${u?`<span class="un">${u}</span>`:'<span style="height:18px"></span>'}</div></div>`;
+const listCol = (rows=C, extra='', top='') => `<div class="col">${top}<div class="lh"><div class="inp sel"><span class="lead"><span>Todas as instâncias</span></span><span class="chev">${ic('chev')}</span></div><div class="inp"><span class="ph">Buscar conversas e mensagens</span></div><div class="row"><span>2.981 conversas</span><span class="sw on">Só individuais<i></i></span></div></div><div class="chats">${extra}${rows.map(chat).join('')}</div></div>`;
+const ctHead = (n='Mariana Figueiredo de Albuquerque Santos', sub='+55 11 98123-4567 · Atendimento Loja Centro') => `<div class="ct"><span class="av">${ini(n)}</span><div class="grow"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</b><span class="m">${sub}</span></div></div>`;
+const convoMsgs = `<div class="chat">
+  <span class="day">Hoje</span>
+  <div class="bub in">Boa tarde! Comprei ontem um vestido na loja do centro<div class="meta">13:40</div></div>
+  <div class="bub out">Oi, Mariana! Recebemos seu pedido #4821. Ele sai para entrega hoje à tarde. 🛵<div class="meta">13:41 ${ic('dcheck')} lida</div></div>
+  <div class="bub in"><div class="media"></div>Esse aqui, tamanho M<div class="meta">13:52</div></div>
+  <div class="bub out failed">Seu pedido está na rota 3, previsão 16h.<div class="meta">${ic('alert')} falhou · 409 instance_disconnected</div></div>
+  <div class="bub in del">${ic('x','width:12px;height:12px;vertical-align:-1px')} Mensagem apagada pelo contato<div class="meta">14:05</div></div>
+  <div class="bub in">Oi! Meu pedido #4821 ainda não chegou, consegue ver pra mim? <span class="ed">· editada</span><div class="meta">14:22</div></div>
+</div>`;
+const convoCol = (inner=convoMsgs, h=ctHead(), strip='') => `<div class="col">${h}${strip}<div class="convo">${inner}</div></div>`;
+const contactCol = (n='Mariana Figueiredo de Albuquerque Santos', num='+55 11 98123-4567', apiOn=false) => `<div class="col"><div class="side2"><div class="who"><span class="av">${ini(n)}</span><b>${n}</b><span class="mono">${num}</span></div>
+  <div class="facts2"><div><span>chat_id</span><code>chat_5V8kQ2</code></div><div><span>Instância</span><b>Atendimento Loja Centro</b></div><div><span>Mensagens</span><b>47 · 31 recebidas</b></div><div><span>Primeira conversa</span><b>02/10</b></div><div><span>Guardado até</span><b>texto 90 d · mídia 30 d</b></div></div>
+  <button class="btn gho sm" style="justify-self:start">${ic('copy','width:14px;height:14px')}Copiar chat_id</button>
+  <h4>Ver</h4><div class="acts3"><button class="btn ${apiOn?'pri':'sec'} sm">${apiOn?'Voltar para a conversa':'Ver na API'}</button><button class="btn sec sm">${ic('play','width:14px;height:14px')}Abrir no Playground</button></div>
+  <h4>Dados do contato (LGPD)</h4><div class="acts3"><button class="btn sec sm">${ic('file','width:14px;height:14px')}Exportar dados do contato</button><button class="btn gho sm" style="color:var(--color-danger-text)">${ic('x','width:14px;height:14px')}Apagar dados do contato</button></div></div></div>`;
+const B = [];
+B.push(board('01','padrão','todas as instâncias, só individuais; a conversa aberta tem mídia, falha, apagada e editada; contato com chat_id e LGPD', `<div class="app">${LIVE}<div class="main">${head()}<div class="ibx">${listCol()}${convoCol()}${contactCol()}</div></div></div>`));
+
+// 02 Ver na API
+const api = `<div class="resp" style="margin:0 var(--space-4) var(--space-4)"><div class="rh"><span class="http ok">200 OK</span>GET …/chats/chat_5V8kQ2/messages<span class="copy">Copiar</span></div><pre>{
+  <span class="k">"data"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"msg_9Qe2"</span>, <span class="k">"direction"</span>: <span class="s">"inbound"</span>, <span class="k">"type"</span>: <span class="s">"text"</span>,
+      <span class="k">"text"</span>: <span class="s">"Oi! Meu pedido #4821 ainda não chegou…"</span>, <span class="k">"edited"</span>: <span class="k">true</span>,
+      <span class="k">"timestamp"</span>: <span class="s">"2026-12-09T14:22:05-03:00"</span> },
+    { <span class="k">"id"</span>: <span class="s">"msg_8Lp1"</span>, <span class="k">"direction"</span>: <span class="s">"inbound"</span>, <span class="k">"deleted"</span>: <span class="k">true</span> },
+    { <span class="k">"id"</span>: <span class="s">"msg_7Xa0"</span>, <span class="k">"direction"</span>: <span class="s">"outbound"</span>, <span class="k">"status"</span>: <span class="s">"failed"</span>,
+      <span class="k">"error"</span>: { <span class="k">"code"</span>: <span class="s">"instance_disconnected"</span> } }
+  ],
+  <span class="k">"next_cursor"</span>: <span class="s">"cur_3Fh8"</span>
+}</pre></div>`;
+B.push(board('02','ver na API','a conversa vira o JSON que sua API devolve; a mesma rota e os mesmos campos', `<div class="app">${LIVE}<div class="main">${head()}<div class="ibx">${listCol()}<div class="col">${ctHead().replace('<button class="btn sec sm">Ver na API</button>','<button class="btn pri sm">Ver conversa</button>')}<div style="padding:var(--space-4) var(--space-4) var(--space-3);font-size:13px;color:var(--color-text-muted)">É isto que seu app recebe ao listar as mensagens desta conversa.</div>${api}</div>${contactCol(undefined,undefined,true)}</div></div></div>`));
+
+// 03 Inbox desligada
+B.push(board('03','inbox desligada (só relay)','instância com a Inbox desligada (D-63): nada é guardado, e a tela explica o que acontece ao ligar', `<div class="app">${LIVE}<div class="main">${head()}<div class="ibx" style="grid-template-columns:330px minmax(0,1fr)">
+  <div class="col"><div class="lh"><div class="inp sel"><span class="lead"><span>Clínica Sorriso · Agendamentos</span></span><span class="chev">${ic('chev')}</span></div><div class="inp"><span class="ph">Buscar conversas e mensagens</span></div></div><div class="chats"></div></div>
+  <div class="col" style="display:grid;place-items:center"><div class="empty" style="box-shadow:none"><img class="sm" src="../mascote/dormindo.png" alt=""><h3>A Inbox está desligada nesta instância</h3><p>As mensagens passam direto para o seu webhook e nada fica guardado no Zapet. É o modo para saúde, jurídico e dados sensíveis.</p><div class="acts"><button class="btn sec">Ligar a Inbox</button></div></div></div></div></div></div>`));
+
+// 04 nenhuma conversa
+B.push(board('04','nenhuma conversa ainda','instância recém-conectada: diz como a primeira conversa aparece', `<div class="app">${side({active:'inbox', mode:'live', plan:'Solo · trial até 16/12'})}<div class="main">${head()}<div class="ibx" style="grid-template-columns:330px minmax(0,1fr)">
+  <div class="col"><div class="lh"><div class="inp sel"><span class="lead"><span>Meu WhatsApp</span></span><span class="chev">${ic('chev')}</span></div><div class="inp"><span class="ph">Buscar conversas e mensagens</span></div></div><div class="chats"></div></div>
+  <div class="col" style="display:grid;place-items:center"><div class="empty" style="box-shadow:none"><img class="sm" src="../mascote/esperando.png" alt=""><h3>Nenhuma conversa ainda</h3><p>Mande uma mensagem pelo Playground ou peça para alguém escrever para o seu número. Ela aparece aqui na hora.</p><div class="acts"><button class="btn pri">${ic('play')}Abrir o Playground</button></div></div></div></div></div></div>`));
+
+// 05 carregando
+const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
+B.push(board('05','carregando','esqueletos nas três colunas', `<div class="app">${LIVE}<div class="main">${head()}<div class="ibx">
+  <div class="col" style="padding:16px" aria-busy="true">${sk('100%',36,8)}${sk('100%',36,16)}${Array.from({length:8},()=>sk('100%',48,8)).join('')}</div>
+  <div class="col" style="padding:16px;justify-content:flex-end" aria-busy="true">${sk('55%',44,10)}<div style="align-self:flex-end;width:60%">${sk('100%',56,10)}</div>${sk('48%',44,10)}<div style="align-self:flex-end;width:40%">${sk('100%',44,0)}</div></div>
+  <div class="col" style="padding:16px" aria-busy="true">${sk('56px',56,12)}${sk('80%',14,20)}${sk('100%',120,0)}</div></div></div></div>`));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=640) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Inbox · variações <span>— o que muda dentro das colunas</span></div><div class="sheet">
+  ${S('Mídia expirada','Depois de 30 dias a mídia some; o texto fica (D-20).', card(`<div class="chat"><div class="bub in"><div class="exp">${ic('image','width:18px;height:18px')}<br>Mídia expirada · guardamos 30 dias</div>Esse aqui, tamanho M<div class="meta">02/11 13:52</div></div></div>`,420))}
+  ${S('Áudio e documento','Recebidos e enviados.', card(`<div class="chat"><div class="bub in"><div class="aud">${ic('play','width:14px;height:14px')}<i></i><span>0:42</span></div><div class="meta">12:31</div></div><div class="bub out"><div class="doc">${ic('file','width:16px;height:16px')}<span>boleto-dezembro.pdf · 182 KB</span></div><div class="meta">12:33 ${ic('dcheck')} entregue</div></div></div>`,480))}
+  ${S('Começo do histórico','Ao rolar até o fim dos 90 dias.', card(`<div class="chat"><span class="day">Guardamos 90 dias · as conversas mais antigas foram para o seu webhook</span><span class="day">11/09</span><div class="bub in">Oi, vocês fazem entrega em Osasco?<div class="meta">10:02</div></div></div>`,520))}
+  ${S('Nova mensagem enquanto lê','A peça já aprovada: não puxa a rolagem.', card(`<div class="chat"><div class="bub in">…mensagens antigas<div class="meta">13:40</div></div><button class="btn pri sm newmsg">↓ 1 nova mensagem</button></div>`,420))}
+  ${S('Instância desconectada','A conversa segue legível; a faixa diz que nada novo chega.', card(`<div class="strip err" style="border-radius:12px">${ic('alert')}<span class="grow"><b>Atendimento Loja Centro está desconectada.</b> Mensagens novas não chegam até reconectar.</span><button class="btn sec sm">Reconectar</button></div>`))}
+  ${S('Busca sem resultado','Diz o período buscado.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><h3>Nada com "boleto" nos últimos 90 dias</h3><p>A busca olha texto e nome do contato em todas as instâncias filtradas.</p><div class="acts"><button class="btn sec sm">Limpar busca</button></div></div>`))}
+  ${S('Grupos (filtro desligado)','"Só individuais" desligado: os grupos entram na lista.', card(`<div class="chats" style="padding:0">${chat(['Equipe Loja Centro — Vendas e Estoque','Loja Centro','Carla: alguém viu a nota do fornecedor?','14:02',12])}${chat(C[2])}</div>`,380))}
+  ${S('Modo teste','Conversas simuladas e o atalho para simular.', card(`<div class="chat"><div class="bub in sim">Quero remarcar para sexta<div class="meta">14:22</div></div></div><div style="margin-top:12px"><button class="btn sec sm">Simular mensagem recebida</button></div>`,420))}
+</div></div>`);
+
+const modal = inner => `<div class="modal" style="width:520px">${inner}</div>`;
+B.push(`<div><div class="blabel">S2 · Inbox · ações de dados <span>— LGPD (D-63) e Inbox por instância</span></div><div class="sheet">
+  ${S('Exportar dados do contato','JSON ou CSV, download direto.', modal(`<h3>Exportar dados de Mariana Figueiredo</h3><p>Todas as mensagens, mídias ainda guardadas e dados do contato em +55 11 98123-4567, na instância Atendimento Loja Centro.</p><div class="chips"><span class="chip s">JSON</span><span class="chip">CSV</span></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Baixar</button></div>`))}
+  ${S('Apagar dados do contato','Irreversível; pede o número; deixa claro o que não apaga.', modal(`<h3>Apagar os dados deste contato?</h3><ul><li>Apagamos as <b>47 mensagens</b>, as mídias e os dados de +55 11 98123-4567 guardados no Zapet.</li><li>Não dá para desfazer.</li><li>O que o webhook já entregou ao seu app continua com você: apague lá também, se for o caso.</li></ul><div class="field"><label>Digite o número para confirmar</label><div class="inp mono">+55 11 98123-4567</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn dan">Apagar dados</button></div>`))}
+  ${S('Desligar a Inbox da instância','Nas configurações da instância.', modal(`<h3>Desligar a Inbox de "Agendamentos"?</h3><ul><li>Daqui em diante, nada desta instância fica guardado no Zapet. As mensagens seguem para o seu webhook normalmente.</li><li>O histórico que já existe continua até vencer (90 dias), ou você pode apagar agora.</li></ul><div class="opts"><div class="opt s"><div><b>Manter o histórico até vencer</b></div></div><div class="opt"><div><b>Apagar o histórico agora</b></div></div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Desligar Inbox</button></div>`))}
+  ${S('Ligar a Inbox','Avisa que o histórico começa agora.', modal(`<h3>Ligar a Inbox de "Agendamentos"?</h3><p>Começamos a guardar as mensagens a partir de agora. O que passou enquanto estava desligada não volta.</p><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Ligar Inbox</button></div>`))}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Inbox · estados</h1>
+<p>Consulta, não atendimento: conversas à esquerda (filtro de instância, busca, só individuais), conversa no centro, contato à direita (chat_id, números, LGPD).</p>
+<p><b>Decisões aplicadas:</b> não responde pela Inbox (atalho para o Playground) · "Só individuais" ligado por padrão · um lugar só, com filtro de instância e etiqueta em cada conversa.</p></div>` + B.join('');
+</script>
+</body>
+</html>

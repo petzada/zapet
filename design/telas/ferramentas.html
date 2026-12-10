@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Ferramentas de IA (MCP e CLI) · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  .head .tabs { margin: var(--space-3) 0 calc(var(--space-4) * -1); border-bottom: 0; }
+  .tools { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .conn-c { display: grid; gap: var(--space-4); align-content: start; }
+  .conn-c h3 { margin: 0; font-size: var(--text-title-sm); }
+  .conn-c .lead { margin: 4px 0 0; color: var(--color-text-muted); font-size: var(--text-small); }
+  .cando { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .cando ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--text-small); }
+  .cando li { display: flex; gap: var(--space-2); align-items: flex-start; }
+  .cando li .ic { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+  .cando .yes .ic { color: var(--color-success-text); } .cando .no .ic { color: var(--color-text-muted); } .cando .no li { color: var(--color-text-muted); }
+  .cando h4 { margin: 0 0 var(--space-2); font-size: var(--text-caption); text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); }
+  .or2 { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .tl { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-3); margin: 0 calc(-1 * var(--space-3)); border-radius: var(--radius-md); }
+  .tl + .tl { margin-top: 2px; }
+  .tl.h { background: var(--color-fill-1); }
+  .tl .ti { width: 32px; height: 32px; border-radius: 10px; background: var(--color-fill-1); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+  .tl b { display: block; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl span.s2 { display: block; font-size: var(--text-caption); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl .live { color: var(--color-success-text); font-weight: 700; }
+  .ttag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: 1px; }
+  .ttag.live { background: var(--color-primary); color: var(--color-on-primary); } .ttag.test { background: var(--color-warn-bg); color: var(--color-warn-text); }
+  .pair-h { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+  .pair-h .lg { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 18px; background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .pair-h .lg.z { background: var(--color-primary); color: var(--color-on-primary); box-shadow: none; font-size: 15px; }
+  .pair-h .dots { color: var(--color-text-placeholder); letter-spacing: 4px; }
+  .acard .center { text-align: center; }
+  .note-warn, .note-info { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); line-height: var(--leading-caption); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .note-warn { color: var(--color-warn-text); background: var(--color-warn-bg); } .note-info { color: var(--color-text-muted); background: var(--color-fill-1); }
+  .note-warn .ic, .note-info .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .opts .opt { grid-template-columns: 20px minmax(0,1fr); }
+  .bigcode { justify-content: center; } .bigcode .pair span { width: 44px; height: 56px; }
+  .term { background: var(--color-code-bg); color: var(--color-code-text); border-radius: var(--radius-md); padding: var(--space-4); font: var(--text-code)/var(--leading-code) var(--font-mono); white-space: pre-wrap; }
+  .term .c { color: var(--color-code-muted); } .term .s { color: var(--color-code-string); } .term .k { color: var(--color-code-key); }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Ferramentas de IA · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
+const LIVE = {mode:'live', plan:'Builder · 3 de 3 instâncias', active:'keys', project:'Clínica Sorriso'};
+const head = (n=2) => `<div class="head"><div><h2>API keys</h2><p>Keys para o seu código; Ferramentas de IA para o Cursor, o Claude e o terminal, sem colar key.</p><div class="tabs"><span>Keys</span><span class="s">Ferramentas de IA${n?` <span class="n">${n}</span>`:''}</span></div></div></div>`;
+
+const TOOLS = ['Cursor','Claude Code','Claude Desktop','Windsurf','VS Code'];
+const toolChips = sel => `<div class="tools">${TOOLS.map(t=>`<span class="chip ${t===sel?'s':''}">${t}</span>`).join('')}</div>`;
+const codeBox = (tab, body) => `<div class="code"><div class="bar"><span class="tab s">${tab}</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre>${body}</pre></div>`;
+const JSONCFG = `{
+  <span class="k">"mcpServers"</span>: {
+    <span class="k">"zapet"</span>: { <span class="k">"url"</span>: <span class="s">"https://mcp.zapet.com.br"</span> }
+  }
+}`;
+const install = {
+  'Cursor': `<button class="btn pri" style="justify-self:start">${ic('plus','width:14px;height:14px')}Adicionar ao Cursor</button><div class="or2">Ou cole em <code>.cursor/mcp.json</code>:</div>${codeBox('mcp.json', JSONCFG)}`,
+  'Claude Code': `${codeBox('Terminal','claude mcp add --transport http zapet https://mcp.zapet.com.br')}<div class="or2">Na primeira chamada o Claude abre o navegador para você autorizar.</div>`,
+  'Windsurf': `<div class="or2">Cole em <code>~/.codeium/windsurf/mcp_config.json</code>:</div>${codeBox('mcp_config.json', JSONCFG.replace('"url"','"serverUrl"'))}`,
+};
+const cando = `<div class="cando"><div class="yes"><h4>A sua IA pode</h4><ul><li>${ic('check')}Criar instâncias e gerar link de conexão</li><li>${ic('check')}Configurar o webhook e ver as entregas</li><li>${ic('check')}Gerar código para a sua stack</li><li>${ic('check')}Enviar mensagens: livre no teste; em produção, só se você ligar na instância</li></ul></div><div class="no"><h4>Não pode</h4><ul><li>${ic('x')}Ler as suas conversas</li><li>${ic('x')}Criar instância paga além do plano</li><li>${ic('x')}Ver ou criar API keys</li></ul></div></div>`;
+const connectCard = (sel='Cursor', top='') => `<div class="card conn-c">${top}<div><h3>Conectar a sua IA</h3><p class="lead">Sem key: a ferramenta abre o navegador e você autoriza aqui no Zapet.</p></div>${toolChips(sel)}${install[sel]}${cando}</div>`;
+
+const T = [
+  ['Cu','Cursor','MacBook da Rafaela','live','usou há 2 min','Rafaela'],
+  ['$_','zapet CLI','listen · MacBook da Rafaela','test','<span class="live">● ouvindo agora</span>','Rafaela'],
+  ['Cl','Claude Code','ThinkPad do João Pedro (escritório Vila Mariana)','test','usou ontem às 18:40','João Pedro'],
+  ['Wi','Windsurf','iMac da recepção','live','sem uso há 34 dias','João Pedro'],
+];
+const toolRow = ([i,n,dev,mode,used,who], {owner=false, cls=''}={}) => `<div class="tl ${cls}"><div class="ti">${i}</div><div style="min-width:0"><b>${n} <span class="ttag ${mode}">${mode==='live'?'produção':'teste'}</span></b><span class="s2">${dev}${owner?` · ${who}`:''}</span><span class="s2">${used}</span></div><button class="btn gho sm">Desconectar</button></div>`;
+const listCard = (rows=T, opts={}) => `<div class="card"><div class="card-h"><h3>Conectadas a Clínica Sorriso</h3><small>${rows.length}</small></div>${rows.map(r=>toolRow(r,opts)).join('')}<p style="margin:12px 0 0;font-size:12px;color:var(--color-text-muted)">Cada autorização vale para um projeto. Desconectar corta o acesso na hora.</p></div>`;
+
+const B = [];
+B.push(board('01','padrão','aba nova dentro de API keys; a ferramenta das 2 perguntas vem marcada; à direita, o que já está conectado', `<div class="app">${side(LIVE)}<div class="main">${head(4)}<div class="cols">${connectCard()}${listCard(T,{owner:true})}</div></div></div>`));
+
+B.push(board('02','primeira vez · teste','nada conectado ainda; Claude Code escolhido nas perguntas, então o comando vem primeiro', `<div class="app">${side({project:'Meu projeto', active:'keys'})}<div class="main">${testStrip}${head(0)}<div class="cols">${connectCard('Claude Code')}<div class="card"><div class="empty" style="box-shadow:none;padding:var(--space-8) var(--space-4)"><img class="sm" src="${M}esperando.png" alt=""><h3>Nenhuma ferramenta conectada</h3><p>Quando você autorizar, ela aparece aqui com o último uso. Dá para desconectar a qualquer hora.</p></div></div></div></div></div>`));
+
+const authTop = (n='Cursor', i='Cu') => `<div class="pair-h"><div class="lg">${i}</div><span class="dots">•••</span><div class="lg z">zp</div></div>`;
+const authCard = ({mode='test', note='', busy=false}={}) => `<div class="acard w">${authTop()}<div class="center"><h1>O Cursor quer acessar o Zapet</h1><p class="lead">Conectado como rafaela.albuquerque@clinicasorrisointegrada.com.br. <a>Trocar</a></p></div>
+  <div class="field"><label>Projeto</label><div class="inp sel"><span class="lead"><span>Clínica Sorriso Odontologia Integrada</span></span><span class="chev">${ic('chev')}</span></div></div>
+  <div class="field"><label>Modo</label><div class="opts" style="grid-template-columns:1fr 1fr"><div class="opt ${mode==='test'?'s':''}"><div><b>Teste</b><span>Sandbox e instâncias de teste</span></div></div><div class="opt ${mode==='live'?'s':''}"><div><b>Produção</b><span>Instâncias reais</span></div></div></div></div>
+  ${note}${cando}
+  <div class="foot"><span class="grow">Você desconecta quando quiser em API keys › Ferramentas de IA.</span><button class="btn gho">Cancelar</button><button class="btn pri ${busy?'l':''}">Autorizar${busy?'<span class="sp"></span>':''}</button></div></div>`;
+const prodNote = `<div class="note-warn">${ic('alert')}<span><b>Produção mexe em instâncias reais.</b> A IA pode criar instâncias dentro do plano e mudar o webhook. O envio pelo MCP continua desligado em cada instância até você ligar em Instâncias (até 50 por dia, só para quem já falou com o número).</span></div>`;
+const authPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div><div class="r"><span>Autorização de ferramenta</span></div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
+B.push(board('03','autorizar o MCP','página aberta pela própria ferramenta; teste vem marcado; diz o que pode e o que não pode antes do clique', authPage(authCard())));
+B.push(board('04','autorizar o MCP · produção','produção escolhida: aviso de que mexe em instâncias reais e de que o envio segue desligado por instância', authPage(authCard({mode:'live', note:prodNote}))));
+B.push(board('05','autorizado','fecha o ciclo e manda de volta para a ferramenta', authPage(`<img class="mascot" src="${M}comemorando.png" alt=""><div class="acard"><div class="center"><h1>Cursor conectado</h1><p class="lead">Projeto Clínica Sorriso · modo teste. Pode voltar ao Cursor e pedir, por exemplo: "crie uma instância e me dê o link de conexão".</p></div><button class="btn sec lg full">Ir para o painel</button><p class="fine">Pode fechar esta aba.</p></div>`)));
+
+const codeDigits = v => `<div class="pair">${v.split('').map(c=>c==='-'?'<span class="sep">–</span>':`<span>${c}</span>`).join('')}</div>`;
+B.push(board('06','autorizar o CLI','o terminal mostra um código e abre esta página; só autoriza se o código for o mesmo', authPage(`<div class="acard w"><div class="pair-h"><div class="lg">$_</div><span class="dots">•••</span><div class="lg z">zp</div></div><div class="center"><h1>Autorizar o terminal</h1><p class="lead">Confira se o código abaixo é o mesmo que aparece no seu terminal.</p></div><div class="otp bigcode" style="display:flex">${codeDigits('WDJB-MJHT')}</div><div class="note-info">${ic('lock')}<span><b>Não autorize se o código for diferente</b> ou se você não rodou <code>npx zapet login</code> agora. Alguém pode estar tentando entrar na sua conta.</span></div><div class="field"><label>Projeto</label><div class="inp sel"><span class="lead"><span>Clínica Sorriso Odontologia Integrada</span></span><span class="chev">${ic('chev')}</span></div></div><div class="foot"><span class="grow">O CLI recebe acesso ao modo teste deste projeto.</span><button class="btn gho">Cancelar</button><button class="btn pri">É o mesmo, autorizar</button></div></div>`)));
+
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=600) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
+const small = inner => `<div class="acard">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Ferramentas de IA · autorização <span>— MCP e CLI fora do caminho feliz</span></div><div class="sheet">
+  ${S('Terminal · antes','O que a pessoa vê ao rodar o comando.', `<div class="term" style="max-width:600px"><span class="c">$</span> npx zapet login
+Abrindo o navegador para autorizar…
+Seu código: <span class="s">WDJB-MJHT</span>
+<span class="c">Se o navegador não abrir: https://zapet.com.br/cli</span>
+<span class="c">⠋ aguardando autorização (vale 10 min)</span></div>`)}
+  ${S('Terminal · depois','Autorizado: já sugere o próximo comando.', `<div class="term" style="max-width:600px"><span class="k">✓</span> Autorizado como rafaela.albuquerque@clinicasorrisointegrada.com.br
+  Projeto Clínica Sorriso · modo teste
+
+<span class="c">$</span> npx zapet listen --forward localhost:3000/api/webhook
+<span class="k">●</span> Ouvindo eventos de Clínica Sorriso…</div>`)}
+  ${S('Autorizado (CLI)','Página final do navegador.', small(`<div class="center"><h1 style="font-size:20px">Terminal autorizado</h1><p class="lead">Pode voltar ao terminal. Esta aba pode ser fechada.</p></div>`))}
+  ${S('Expirado','Código ou pedido com mais de 10 min.', small(`<div class="center"><h1 style="font-size:20px">Este pedido expirou</h1><p class="lead">Rode <code>npx zapet login</code> de novo no terminal (ou reconecte o MCP na ferramenta) para gerar outro.</p></div>`))}
+  ${S('Já usado','Abriu o link de novo depois de autorizar.', small(`<div class="center"><h1 style="font-size:20px">Já autorizado</h1><p class="lead">Esta ferramenta já está conectada. Pode fechar esta aba.</p></div><button class="btn sec full">Ver ferramentas conectadas</button>`))}
+  ${S('Cancelado','A pessoa clicou em Cancelar: a ferramenta recebe a recusa e nada fica conectado.', small(`<div class="center"><h1 style="font-size:20px">Nada foi conectado</h1><p class="lead">O Cursor não recebeu acesso. Se mudar de ideia, reconecte pelo próprio Cursor.</p></div>`))}
+  ${S('Sem sessão no painel','Passa pela Entrada e volta para esta autorização.', `<div class="banner info" style="max-width:560px"><span class="bi">${ic('lock')}</span><span class="bt"><b>Entre para autorizar o Cursor.</b> Depois voltamos para esta página.</span></div>`)}
+  ${S('Conta suspensa','Autoriza, mas avisa o que está parado.', `<div class="note-warn" style="max-width:560px">${ic('alert')}<span><b>Envio e webhooks estão pausados por falta de pagamento.</b> A IA consegue configurar e consultar, mas nada sai até o pagamento cair.</span></div>`)}
+  ${S('Autorizando','Botão carrega; não autoriza duas vezes.', `<button class="btn pri l" aria-busy="true">Autorizar<span class="sp"></span></button>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Ferramentas de IA · no painel <span>— lista, ao vivo e desconectar</span></div><div class="sheet">
+  ${S('Conectou agora (ao vivo)','Depois de autorizar, o card vira confirmação sem recarregar.', card(`<div class="note-info" style="color:var(--color-success-text);background:var(--color-success-bg)">${ic('check')}<span><b>Cursor conectado</b> · usou há 5 s. Peça para ele criar uma instância.</span></div>`))}
+  ${S('Outras ferramentas','Cada ferramenta mostra o jeito dela de instalar; nenhuma pede key.', card(`<div class="conn-c">${toolChips('Windsurf')}${install['Windsurf']}</div>`))}
+  ${S('Desconectar','Confirma o efeito; depois, toast.', `<div style="display:grid;gap:16px"><div class="modal" style="width:460px"><h3>Desconectar o Windsurf?</h3><p>O Windsurf do iMac da recepção perde acesso a Clínica Sorriso na hora. Para voltar, é só autorizar de novo.</p><div class="foot"><button class="btn sec">Cancelar</button><button class="btn dan">Desconectar</button></div></div><div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Windsurf desconectado</b><span>iMac da recepção · Clínica Sorriso</span></div></div></div>`)}
+  ${S('Membro (não dono)','Vê e desconecta só as próprias ferramentas; o dono vê todas com o nome de quem conectou (quadro 01).', card(T.slice(2,3).map(r=>toolRow(r)).join(''),560))}
+  ${S('Muitas ferramentas','Lista longa rola dentro do card; nomes de aparelho cortam com reticências.', card([...T,...T].map((r,i)=>toolRow(r,{owner:true,cls:i===1?'h':''})).join(''),560))}
+  ${S('Carregando','Esqueleto da lista.', card(`${[1,2,3].map(()=>`<div class="sk" style="height:44px;margin-bottom:10px"></div>`).join('')}`,560))}
+  ${S('Não carregou','Erro no card; o resto da tela segue.', card(`<div class="note-warn">${ic('alert')}<span style="flex:1"><b>Não conseguimos carregar as ferramentas conectadas.</b></span><button class="btn sec sm">Tentar de novo</button></div>`,560))}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Ferramentas de IA (MCP e CLI) · estados</h1>
+<p>Aba nova em <b>API keys</b>: conectar o Cursor, o Claude ou o Windsurf ao MCP e ver o que está conectado. Ninguém cola key: o <b>MCP autoriza por OAuth</b> numa página do Zapet e o <b>CLI por código</b> (<code>npx zapet login</code>, como o <code>stripe login</code>).</p>
+<p><b>Decisões aplicadas:</b> teste vem marcado na autorização; produção avisa que o envio segue desligado por instância (D-77) · cada autorização vale para um projeto · a key continua aceita no MCP para automação, só na doc.</p></div>` + B.join('');
+</script>
+</body>
+</html>

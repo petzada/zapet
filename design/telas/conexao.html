@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Link de conexão · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  /* Página pública: sem barra lateral, uma coluna central. */
+  .pub { width: 1280px; height: 820px; background: var(--color-bg); color: var(--color-text); display: flex; flex-direction: column; border-radius: var(--radius-xl); overflow: hidden; }
+  .pub .top { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-8); }
+  .pub .wm { font-weight: 800; font-size: 20px; letter-spacing: var(--tracking-tight); }
+  .pub .top .valid { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; }
+  .pub .top .valid .ic { width: 14px; height: 14px; }
+  .pub .mid { flex: 1; display: grid; place-items: center; padding: 0 var(--space-8) var(--space-8); }
+  .cx { width: 920px; background: var(--color-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow); padding: var(--space-10); display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: var(--space-10); align-items: center; position: relative; }
+  .cx .peek { position: absolute; left: var(--space-10); top: -46px; width: 84px; }
+  .cx .who { font-size: var(--text-small); color: var(--color-text-muted); font-weight: 600; margin: 0 0 var(--space-2); }
+  .cx h1 { font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: var(--tracking-tight); margin: 0 0 var(--space-6); overflow-wrap: anywhere; }
+  .cx .fine { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--color-divider); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-text-muted); }
+  .cx .qrcard { box-shadow: none; padding: 0; }
+  .cx .qrbox { width: 248px; height: 248px; } .cx .qrbox svg.qr { width: 216px; height: 216px; } .cx .qrbox .shimmer { width: 216px; height: 216px; }
+  .alt { font-size: var(--text-small); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: var(--color-text); }
+  .cx .live { display: flex; justify-content: center; }
+  /* Resultado (conectando, conectado, expirado…): coluna única centrada no mesmo cartão. */
+  .cx.one { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 0; width: 620px; padding: var(--space-10) var(--space-10) var(--space-8); }
+  .cx.one img.m { width: 148px; margin-bottom: var(--space-4); }
+  .cx.one h1 { margin-bottom: var(--space-2); }
+  .cx.one p { margin: 0 0 var(--space-5); color: var(--color-text-muted); max-width: 420px; }
+  .cx.one .num { font: 700 18px/1 var(--font-mono); margin-bottom: var(--space-5); }
+  .cx.one .fine { text-align: center; width: 100%; }
+  /* Celular */
+  .phones { display: flex; gap: var(--space-8); justify-content: center; padding: var(--space-6) 0; background: var(--color-fill-1); border-radius: var(--radius-xl); }
+  .ph { width: 360px; height: 760px; background: var(--color-bg); border-radius: 36px; box-shadow: 0 0 0 8px #1d1d1d, var(--shadow-strong); overflow: hidden; display: flex; flex-direction: column; }
+  .ph .top { display: flex; align-items: center; padding: var(--space-5) var(--space-5) var(--space-3); }
+  .ph .wm { font-weight: 800; font-size: 18px; } .ph .top .valid { margin-left: auto; font-size: 11px; color: var(--color-text-muted); font-weight: 600; display: inline-flex; gap: 4px; align-items: center; } .ph .top .valid .ic { width: 12px; height: 12px; }
+  .ph .body { flex: 1; margin: 0 var(--space-3) var(--space-3); background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-6) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+  .ph .who { font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; margin: 0; }
+  .ph h1 { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: var(--tracking-tight); margin: 0; }
+  .ph p { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+  .ph .field { width: 100%; }
+  .ph .btn.lg { width: 100%; justify-content: center; }
+  .ph .howto li { font-size: var(--text-small); line-height: 20px; }
+  .ph .foot { margin-top: auto; text-align: center; }
+  .ph .center { text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
+  .ph .center img { width: 132px; }
+  .code-box { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-4); background: var(--color-fill-1); border-radius: var(--radius-md); }
+  .code-box .pair span { background: var(--color-surface); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Link de conexão · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const QR = (cls='') => `<div class="qrbox ${cls}"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div>`;
+const topbar = (valid='Link válido por mais 23 h') => `<div class="top"><span class="wm">zapet</span>${valid?`<span class="valid">${ic('lock')}${valid}</span>`:''}</div>`;
+const pub = (inner, valid) => `<div class="pub">${topbar(valid)}<div class="mid">${inner}</div></div>`;
+const WHO = 'Agência Pixel pediu para conectar';
+const BIZ = 'o WhatsApp da Clínica Sorriso Odontologia Integrada';
+const FINE = 'O Zapet conecta seu WhatsApp ao sistema da Agência Pixel, que passa a enviar e receber mensagens por ele. Para desconectar, vá em <b>WhatsApp › Aparelhos conectados</b> e toque em sair.';
+const steps = `<ol class="howto"><li><span>Abra o <b>WhatsApp</b> no celular deste número</span></li><li><span>Toque em <b>⋮ › Aparelhos conectados › Conectar aparelho</b> (no iPhone: <b>Configurações</b>)</span></li><li><span>Aponte a câmera para o código ao lado</span></li></ol>`;
+const phTop = (v='Válido por 23 h') => `<div class="top"><span class="wm">zapet</span>${v?`<span class="valid">${ic('lock')}${v}</span>`:''}</div>`;
+
+const B = [];
+// 01 computador padrão
+B.push(board('01','computador · padrão','quem convidou, 3 passos, QR que renova a cada 20 s, status ao vivo', pub(`<div class="cx">
+  <img class="peek" src="../mascote/espiando.png" alt="">
+  <div><p class="who">${WHO}</p><h1>Conecte ${BIZ}</h1>${steps}<p class="fine">${FINE}</p></div>
+  <div class="qrcard">${QR()}<span class="timer"><i><b></b></i>novo código em 0:14</span><div class="live"><span class="status s-wait"><span class="dot"></span>Aguardando você escanear</span></div><a class="alt">Está no celular? Use um código</a></div>
+</div>`)));
+
+// 02 celular
+const phNum = `<div class="ph">${phTop()}<div class="body"><p class="who">${WHO}</p><h1>Conecte o WhatsApp da Clínica Sorriso</h1><p>Você está no celular, então em vez de QR vamos usar um código. Primeiro, o número que vai ser conectado:</p>
+  <div class="field"><label>Número do WhatsApp</label><div class="inp mono f">+55 11 98765-4321</div><div class="hint">Com DDD. Tem que ser o número deste celular.</div></div>
+  <button class="btn pri lg">Gerar código</button><div class="foot"><a class="alt">Prefiro usar QR em outro aparelho</a></div></div></div>`;
+const phCode = `<div class="ph">${phTop()}<div class="body"><p class="who">${WHO}</p><h1>Digite este código no WhatsApp</h1>
+  <div class="code-box"><div class="pair sm"><span>K</span><span>7</span><span>Q</span><span>M</span><span class="sep">–</span><span>2</span><span>X</span><span>P</span><span>A</span></div><button class="btn sec sm">${ic('copy','width:14px;height:14px')}Copiar código</button><a class="alt">Gerar outro código</a></div>
+  <ol class="howto"><li><span>Abra o <b>WhatsApp</b></span></li><li><span><b>Aparelhos conectados › Conectar aparelho</b></span></li><li><span>Toque em <b>Conectar com número de telefone</b> e digite o código</span></li></ol>
+  <div class="foot" style="display:grid;gap:10px;justify-items:center"><span class="status s-wait"><span class="dot"></span>Aguardando o código</span><a class="alt">Mudar o número</a></div></div></div>`;
+const phDone = `<div class="ph">${phTop('')}<div class="body"><div class="center" style="margin-top:var(--space-10)"><img src="../mascote/comemorando.png" alt=""><h1>Pronto, conectado!</h1><p>O WhatsApp da Clínica Sorriso já está ligado ao sistema da Agência Pixel.</p><div style="font:700 16px/1 var(--font-mono)">+55 11 98765-4321</div><span class="status s-ok"><span class="dot"></span>Conectado</span></div><div class="foot"><p>Pode fechar esta página.</p></div></div></div>`;
+B.push(board('02','celular','abriu no próprio celular: número → código de 8 letras → conectado', `<div class="phones">${phNum}${phCode}${phDone}</div>`));
+
+// 03 conectando
+B.push(board('03','computador · conectando','escaneou; o celular está terminando. O cartão troca de conteúdo, não de lugar', pub(`<div class="cx one"><img class="m" src="../mascote/esperando.png" alt=""><h1>Conectando…</h1><p>Seu celular leu o código. Deixe o WhatsApp aberto por alguns segundos.</p><span class="status s-wait"><span class="dot"></span>Sincronizando</span><p class="fine" style="margin-top:var(--space-8)">${FINE}</p></div>`)));
+
+// 04 conectado
+B.push(board('04','computador · conectado','fim: nenhuma ação, só a confirmação', pub(`<div class="cx one"><img class="m" src="../mascote/comemorando.png" alt=""><h1>Pronto, conectado!</h1><p>O WhatsApp da Clínica Sorriso Odontologia Integrada já está ligado ao sistema da Agência Pixel. Pode fechar esta página.</p><div class="num">+55 11 98765-4321</div><span class="status s-ok"><span class="dot"></span>Conectado às 14h06</span><p class="fine" style="margin-top:var(--space-8)">${FINE}</p></div>`,'')));
+
+// 05 expirado
+B.push(board('05','computador · link expirado','o link (não o QR) passou de 24 h: só quem enviou pode gerar outro', pub(`<div class="cx one"><img class="m" src="../mascote/preocupado.png" alt=""><h1>Este link expirou</h1><p>Por segurança, links de conexão valem 24 horas. Peça um novo para a <b>Agência Pixel</b>, que te enviou este.</p><span class="status s-idle"><span class="dot"></span>Expirou ontem às 14h02</span></div>`,'')));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const mini = (inner, w=420) => `<div class="card" style="max-width:${w}px;display:grid;justify-items:center;text-align:center;gap:12px;padding:var(--space-6)">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Link de conexão · página pública <span>— o que muda dentro do cartão; problema do link troca o cartão inteiro, problema do QR fica no QR</span></div><div class="sheet">
+  ${S('Carregando','Esqueleto do QR e do título no tamanho final.', mini(`<div class="sk" style="width:70%;height:22px"></div><div class="qrbox skel" aria-busy="true"><div class="shimmer"></div></div>`))}
+  ${S('QR renovando','A cada 20 s o QR troca (o Zapet busca o QR novo no fornecedor; sem evento público, D-119). Por meio segundo vira esqueleto do mesmo tamanho; a barra recomeça.', mini(`<div class="qrbox skel" aria-busy="true"><div class="shimmer"></div></div><span class="timer"><i><b style="width:4%"></b></i>novo código…</span>`))}
+  ${S('QR parado (aba em segundo plano)','Depois de 5 renovações sem ninguém escanear, para de gerar e pede um clique.', mini(`<div class="qrbox exp"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg><div class="over"><button class="btn pri sm">Mostrar novo código</button></div></div><div class="d" style="font-size:13px;color:var(--color-text-muted)">Pausamos para economizar. Clique quando estiver com o celular na mão.</div>`))}
+  ${S('Link revogado','Mesma estrutura do expirado, outro texto. Não diz por quê: só quem enviou sabe.', mini(`<img src="../mascote/preocupado.png" alt="" style="width:96px"><b style="font-size:18px">Este link não vale mais</b><span style="color:var(--color-text-muted);font-size:14px">A Agência Pixel cancelou este link. Peça um novo para ela.</span>`))}
+  ${S('Link inválido','Endereço digitado errado ou cortado no WhatsApp.', mini(`<b style="font-size:18px">Não achamos este link</b><span style="color:var(--color-text-muted);font-size:14px">Confira se ele veio inteiro na mensagem. Se continuar, peça um novo para quem te enviou.</span>`))}
+  ${S('Já conectado (link aberto de novo)','Não mostra QR novo, para ninguém conectar por cima.', mini(`<span class="status s-ok"><span class="dot"></span>Conectado</span><b style="font-size:18px">Este WhatsApp já está conectado</b><span style="color:var(--color-text-muted);font-size:14px">+55 11 98765-4321 · desde 9 de dez., 14h06. Não precisa fazer mais nada.</span>`))}
+  ${S('Número já usado em outra instância','O celular escaneou, mas o número já está ligado a outra conexão do Zapet.', mini(`<span class="status s-off"><span class="dot"></span>Não conectou</span><b style="font-size:18px">Este número já está conectado em outro sistema</b><span style="color:var(--color-text-muted);font-size:14px">Avise a Agência Pixel: ela precisa desconectar o outro antes. Seu WhatsApp continua funcionando normal.</span>`))}
+  ${S('Falha ao conectar','Erro genérico depois de escanear. Nunca fala em banimento (D-34).', mini(`<span class="status s-off"><span class="dot"></span>Não conectou</span><b style="font-size:18px">Não conseguimos conectar desta vez</b><span style="color:var(--color-text-muted);font-size:14px">Confira se o celular está com internet e tente de novo.</span><button class="btn pri">Tentar de novo</button>`))}
+  ${S('Sem internet','Faixa no topo da página; o QR fica embaçado até voltar. Volta sozinho.', `<div style="display:grid;gap:12px;max-width:520px"><div class="banner warn"><span class="bi">${ic('wifi')}</span><span class="bt"><b>Sem internet neste computador.</b> Tentando de novo…</span></div>${mini(QR('exp'),280)}</div>`)}
+  ${S('Nome longo','Título quebra em até 3 linhas; o nome de quem convidou trunca.', `<div class="card" style="max-width:520px;padding:var(--space-6)"><p style="margin:0 0 6px;font-size:14px;color:var(--color-text-muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Constructor Soluções Digitais e Marketing para Pequenas Empresas Ltda pediu para conectar</p><h1 style="font-size:30px;line-height:36px;font-weight:800;margin:0">Conecte o WhatsApp do Centro Odontológico e Estético Doutora Maria Fernanda de Albuquerque</h1></div>`)}
+</div></div>`);
+
+// S2 painel
+const modalLink = (status, extra='') => `<div class="modal" style="width:480px"><h3>Link de conexão</h3><p>Mande para quem tem o celular deste número. A pessoa abre, escaneia e pronto, sem criar conta.</p>
+  <div class="field"><label>Link</label><div class="inp mono ro" style="box-shadow:inset 0 0 0 1px var(--color-border)">conectar.zapet.com.br/q8Lm2vT9<span class="end">${ic('copy','width:15px;height:15px')}</span></div><div class="hint">Vale até amanhã, 14h02 · só funciona uma vez</div></div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:16px">${status}</div>${extra}
+  <div class="foot" style="justify-content:space-between"><button class="btn gho sm">Mais opções</button><div style="display:flex;gap:8px"><button class="btn sec">Copiar link</button><button class="btn pri">Enviar por WhatsApp</button></div></div></div>`;
+B.push(`<div><div class="blabel">S2 · Link de conexão · no painel <span>— modal aberto pela instância; o status acompanha o que o cliente faz</span></div><div class="sheet">
+  ${S('Padrão','Status ao vivo do link: aguardando → aberto → conectado.', `<div class="scrim" style="max-width:640px">${modalLink('<span class="status s-idle"><span class="dot"></span>Ainda não foi aberto</span>')}</div>`)}
+  ${S('Cliente abriu','Saber que o cliente abriu evita a mensagem "recebeu o link?".', modalLink('<span class="status s-wait"><span class="dot"></span>Aberto às 14h02 · aguardando escanear</span>'))}
+  ${S('Conectou','O modal vira confirmação; a instância já mostra Conectado atrás.', `<div class="modal" style="width:480px;text-align:center"><img src="../mascote/comemorando.png" alt="" style="width:96px"><h3>Clínica Sorriso conectou!</h3><p>+55 11 98765-4321 está ligado à instância "Atendimento da Clínica Sorriso". O link deixou de valer.</p><div class="foot" style="justify-content:center"><button class="btn pri">Fechar</button></div></div>`)}
+  ${S('Mais opções','Gerar de novo e revogar ficam no menu padrão, longe do botão principal.', `<div class="anchor" style="align-items:flex-start"><button class="btn gho sm">Mais opções</button><div class="menu"><div class="mi">${ic('refresh')}Gerar novo link</div><div class="mi del">${ic('x')}Cancelar este link</div></div></div>`)}
+  ${S('Gerar novo link','O antigo para de funcionar na hora. Confirmação curta.', `<div class="modal"><h3>Gerar um novo link?</h3><p>O link atual para de funcionar agora. Se você já mandou para alguém, mande o novo.</p><div class="foot"><button class="btn sec">Voltar</button><button class="btn pri">Gerar novo link</button></div></div>`)}
+  ${S('Cancelar link','Não dá para desfazer, mas sempre dá para gerar outro.', `<div class="modal"><h3>Cancelar este link?</h3><p>Quem abrir verá "Este link não vale mais". Você pode gerar outro quando quiser.</p><div class="foot"><button class="btn sec">Voltar</button><button class="btn dan">Cancelar link</button></div></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Link de conexão · estados</h1>
+<p>Quadros 01–05 mostram a página pública <code>conectar.zapet.com.br/&lt;token&gt;</code>, aberta pelo cliente final (não técnico). S1 traz as partes que mudam nela; S2, o modal do painel de quem envia o link.</p>
+<p><b>Decisões aplicadas:</b> link vale 24 h e uma conexão · no celular, código de 8 letras no lugar do QR (confirmado na doc do WhatsMiau; sem prazo na tela: renova sozinho a cada 60 s, D-128) · a página mostra a organização de quem convidou · sem logo do WhatsApp e sem "oficial" (D-60).</p></div>` + B.join('');
+</script>
+</body>
+</html>

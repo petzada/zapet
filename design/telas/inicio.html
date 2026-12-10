@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Tela Início · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+
+<div class="boards" id="boards"></div>
+
+<script src="shell.js"></script>
+<script>
+function board(id, title, sub, inner) {
+  return `<div><div class="blabel">${id} · Início · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+}
+const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
+
+const stepDone = (t, when='') => `<div class="step done"><div class="ck done">${chk}</div><div class="tx"><b>${t}</b></div>${when?`<span class="when">${when}</span>`:''}</div>`;
+const stepTodo = (t, sub, act='') => `<div class="step"><div class="ck"></div><div class="tx"><b>${t}</b><span>${sub}</span></div>${act?`<span class="act">${act}</span>`:''}</div>`;
+const progress = n => `<div class="progress">${[0,1,2,3,4].map(i=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>`;
+
+const promptWebhook = `Add a Zapet (WhatsApp API) webhook to this app:
+- Supabase Edge Function "zapet-webhook", verify_jwt = false
+- Check it with zapet.webhooks.verify(req), secret in env
+- On message.received, save chat_id, name and text
+- All UI text in Brazilian Portuguese (pt-BR).
+Docs: docs.zapet.com.br/llms.txt`;
+
+const step3open = (waiting=false) => `<div class="step now open">
+  <div class="ck now"></div><div class="tx"><b>Receber o 1º webhook</b></div>
+  <div class="body">
+    <p>É o endereço do seu app que recebe as mensagens. Cole o prompt no Lovable e ele cria.</p>
+    <div class="code">
+      <div class="bar"><span class="tab s">Prompt p/ Lovable</span><span class="tab">JavaScript</span><span class="tab">curl</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar prompt</span></div>
+      <pre class="prompt">${promptWebhook}</pre>
+    </div>
+    ${waiting ? `<div class="mini-empty" style="background:var(--color-surface);box-shadow:inset 0 0 0 1px var(--color-border)"><span class="sp" style="color:var(--color-text)"></span><span style="flex:1"><b style="color:var(--color-text)">Esperando o primeiro evento em https://xkqzbn.supabase.co/functions/v1/zapet-webhook</b><br>Mande uma mensagem do seu WhatsApp para a instância de teste ou simule uma.</span><button class="btn sec sm">Simular mensagem recebida</button></div>`
+    : `<div class="row-act"><div class="field"><label>URL do webhook no seu app</label><div class="inp mono"><span class="ph">https://&lt;seu-projeto&gt;.supabase.co/functions/v1/zapet-webhook</span></div></div><button class="btn pri">Salvar e testar</button></div>`}
+  </div>
+</div>`;
+
+const instTest = `<div class="card"><div class="card-h"><h3>Instâncias de teste</h3><small>1 de 5</small></div>
+  <div class="inst"><div style="min-width:0"><div class="nm">Atendimento da Clínica Sorriso Odontologia Integrada</div><div class="sub"><span class="mono">+55 11 90000-0001</span> · número simulado</div></div><span class="status s-ok"><span class="dot"></span>Conectada</span><button class="btn gho sm icon" aria-label="Opções">${ic('more')}</button></div>
+</div>`;
+
+const doors = `<div class="card"><div class="card-h"><h3>Outros jeitos de fazer</h3></div><div class="doors">
+  <div class="door"><span class="di">${ic('play')}</span><div><b>Playground</b><span>Envie e receba pela tela, sem código</span></div>${ic('arrow','margin-left:auto;color:var(--color-text-placeholder)')}</div>
+  <div class="door"><span class="di">${ic('plug')}</span><div><b>MCP no Claude ou Cursor</b><span>Peça em português: "manda um oi pro meu WhatsApp"</span></div>${ic('arrow','margin-left:auto;color:var(--color-text-placeholder)')}</div>
+  <div class="door"><span class="di">${ic('book')}</span><div><b>Guia para Lovable</b><span>Passo a passo com prints</span></div>${ic('arrow','margin-left:auto;color:var(--color-text-placeholder)')}</div>
+</div></div>`;
+
+const B = [];
+
+// 01 padrão
+B.push(board('01','padrão','2 de 5 passos, ferramenta Lovable, modo teste, passo atual aberto', `<div class="app">${side({})}<div class="main">${testStrip}
+  <div class="head"><div><h2>Vamos colocar seu WhatsApp no ar</h2><p>Faltam 3 passos para seu app conversar no WhatsApp.</p></div><div class="ha"><button class="btn gho">Pular o guia</button></div></div>
+  <div class="cols"><div class="stack pad-top" style="padding-top:28px"><div class="card">
+    <img class="peek" src="${M}espiando.png" alt="">
+    <div class="card-h"><h3>Primeiros passos</h3><small>2 de 5</small></div>${progress(2)}
+    ${stepDone('Criar instância de teste','há 3 min')}${stepDone('Enviar a 1ª mensagem','há 1 min')}${step3open()}
+    ${stepTodo('Conectar seu número real','Começa o trial de 7 dias. Pede cartão ou PIX.', '<button class="btn sec sm">Conectar</button>')}
+    ${stepTodo('Levar seu app para produção','Troca a key e o id de teste pelos de produção.')}
+  </div></div>
+  <div class="stack">${instTest}${doors}</div></div>
+</div></div>`));
+
+// 02 primeira vez
+B.push(board('02','primeira vez','0 de 5, logo depois das duas perguntas', `<div class="app">${side({})}<div class="main">${testStrip}
+  <div class="head"><div><h2>Oi, Rafaela! Vamos colocar seu WhatsApp no ar</h2><p>São 5 passos. A maioria das pessoas manda a 1ª mensagem em menos de 5 minutos.</p></div><div class="ha"><button class="btn gho">Pular o guia</button></div></div>
+  <div class="cols"><div class="stack" style="padding-top:28px"><div class="card">
+    <img class="peek" src="${M}espiando.png" alt="">
+    <div class="card-h"><h3>Primeiros passos</h3><small>0 de 5</small></div>${progress(0)}
+    <div class="step now open"><div class="ck now"></div><div class="tx"><b>Criar instância de teste</b><span>Uns 10 segundos</span></div>
+      <div class="body"><p>Uma instância é um número de WhatsApp ligado ao seu app. A de teste é simulada: conecta na hora e não precisa de celular.</p>
+      <div class="row-act"><div class="field"><label>Nome da instância</label><div class="inp">Atendimento da Clínica Sorriso</div></div><button class="btn pri">Criar instância</button></div></div></div>
+    ${stepTodo('Enviar a 1ª mensagem','Com o prompt pronto para Lovable')}
+    ${stepTodo('Receber o 1º webhook','Seu app passa a receber as mensagens')}
+    ${stepTodo('Conectar seu número real','Começa o trial de 7 dias. Pede cartão ou PIX.', '<button class="btn sec sm">Conectar</button>')}
+    ${stepTodo('Levar seu app para produção','Troca a key e o id de teste pelos de produção.')}
+  </div></div>
+  <div class="stack"><div class="card"><div class="card-h"><h3>Instâncias de teste</h3><small>0 de 5</small></div><div class="mini-empty">Nenhuma ainda. A primeira aparece aqui assim que você criar.</div></div>${doors}</div></div>
+</div></div>`));
+
+// 03 celebração
+B.push(board('03','1ª mensagem enviada','o único momento caramelo da UI: o cabeçalho vira celebração por alguns segundos e volta ao normal', `<div class="app">${side({})}<div class="main">${testStrip}
+  <div class="head party" role="status"><img src="${M}comemorando.png" alt=""><div><h2>Primeira mensagem enviada em 3 min 12 s!</h2><p>Olhe seu WhatsApp: ela chegou de verdade. Agora vamos fazer seu app ouvir.</p></div></div>
+  <div class="cols"><div class="stack"><div class="card">
+    <div class="card-h"><h3>Primeiros passos</h3><small>2 de 5</small></div>${progress(2)}
+    
+    ${stepDone('Criar instância de teste','há 3 min')}${stepDone('Enviar a 1ª mensagem','agora')}${step3open()}
+    ${stepTodo('Conectar seu número real','Começa o trial de 7 dias. Pede cartão ou PIX.', '<button class="btn sec sm">Conectar</button>')}
+    ${stepTodo('Levar seu app para produção','Troca a key e o id de teste pelos de produção.')}
+  </div></div>
+  <div class="stack">${instTest}${doors}</div></div>
+</div></div>`));
+
+// 04 carregando
+const skRow = w => `<div style="display:flex;gap:12px;align-items:center;padding:12px 0"><div class="sk" style="width:22px;height:22px;border-radius:50%"></div><div class="sk" style="width:${w}%"></div></div>`;
+B.push(board('04','carregando','esqueletos no formato final; a barra lateral e o seletor de modo já aparecem', `<div class="app">${side({})}<div class="main">${testStrip}
+  <div class="head" aria-busy="true"><div style="flex:1"><div class="sk" style="width:46%;height:22px;margin-bottom:10px"></div><div class="sk" style="width:34%"></div></div></div>
+  <div class="cols"><div class="stack"><div class="card" aria-busy="true"><div class="card-h"><div class="sk" style="width:30%;height:14px"></div><div class="sk" style="width:10%"></div></div><div class="sk" style="height:6px;margin-bottom:12px"></div>${skRow(50)}${skRow(44)}${skRow(62)}<div class="sk" style="height:200px;border-radius:12px;margin:8px 0 12px 34px"></div>${skRow(56)}</div></div>
+  <div class="stack"><div class="card" aria-busy="true"><div class="card-h"><div class="sk" style="width:40%;height:14px"></div></div>${skRow(80)}</div><div class="card" aria-busy="true"><div class="card-h"><div class="sk" style="width:46%;height:14px"></div></div>${skRow(70)}${skRow(64)}${skRow(58)}</div></div></div>
+</div></div>`));
+
+// 05 visão do dia
+const insts = [
+  ['Loja Centro','+55 11 98765-4321 · 1.204 hoje','ok','Conectado',''],
+  ['Clínica Sorriso Odontologia Integrada · Unidade Zona Sul','Esperando você escanear o QR','wait','Aguardando QR','<button class="btn sec sm">Mostrar QR</button>'],
+  ['Bot de Teste do Agente de IA','+55 21 99876-0012 · desconectou às 14h30','off','Desconectado','<button class="btn sec sm">Reconectar</button>'],
+  ['Atendimento Delivery','+55 31 98888-1234 · 312 hoje','ok','Conectado',''],
+  ['Cobrança Automática','+55 41 97777-0101 · 88 hoje','ok','Conectado',''],
+];
+const instRow = ([n,s,k,l,a]) => `<div class="inst"><div style="min-width:0"><div class="nm">${n}</div><div class="sub">${s}</div></div><span class="status s-${k}"><span class="dot"></span>${l}</span>${a||`<button class="btn gho sm icon" aria-label="Opções">${ic('more')}</button>`}</div>`;
+const events = `
+  <div class="ev"><span class="t">14:32:08</span><span class="n"><code>message.received</code>Loja Centro · Maria Fernanda de Albuquerque Santos: "Oi, meu pedido já saiu? Comprei ontem à noite"</span><span class="r ok">200</span></div>
+  <div class="ev"><span class="t">14:31:55</span><span class="n"><code>message.sent</code>Loja Centro → +55 11 91234-5678</span><span class="r ok">200</span></div>
+  <div class="ev"><span class="t">14:30:12</span><span class="n"><code>instance.disconnected</code>Bot de Teste do Agente de IA</span><span class="r err">500</span></div>
+  <div class="ev"><span class="t">14:29:40</span><span class="n"><code>message.received</code>Atendimento Delivery · João: "Quero 2 pizzas"</span><span class="r err">500</span></div>
+  <div class="ev"><span class="t">14:29:02</span><span class="n"><code>message.sent</code>Cobrança Automática → +55 41 99654-3210</span><span class="r ok">200</span></div>
+  <div class="ev"><span class="t">14:28:47</span><span class="n"><code>message.received</code>Loja Centro · +55 11 94444-2222: [imagem]</span><span class="r ok">200</span></div>`;
+const dayView = (banner='') => `<div class="app">${side({project:'Todos os projetos', mode:'live', plan:'Constructor · 12 de 10 instâncias', badge:2})}<div class="main">${banner}
+  <div class="head"><div><h2>Boa tarde, Rafaela</h2><p>2 instâncias precisam de você. As outras 10 estão de pé.</p></div><div class="ha"><button class="btn pri">${ic('plus')}Nova instância</button></div></div>
+  <div class="metrics">
+    <div class="metric"><div class="ml">Enviadas hoje</div><div class="mv">1.604</div><div class="md">+18% que ontem</div></div>
+    <div class="metric"><div class="ml">Recebidas hoje</div><div class="mv">2.311</div><div class="md">+6% que ontem</div></div>
+    <div class="metric bad"><div class="ml">Webhooks com falha</div><div class="mv">37</div><div class="md">Atendimento Delivery devolveu 500 · <a style="color:inherit;font-weight:700">Ver log</a></div></div>
+  </div>
+  <div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div class="card"><div class="card-h"><h3>Instâncias</h3><small>12 no total · 2 extras</small></div>${insts.map(instRow).join('')}<div class="more"><button class="btn gho sm">Ver todas (12)</button></div></div>
+    <div class="card"><div class="card-h"><h3>Eventos recentes</h3><small>ao vivo</small></div>${events}<div class="more"><button class="btn gho sm">Abrir o inspetor</button></div></div>
+  </div>
+</div></div>`;
+B.push(board('05','visão do dia','onboarding concluído, produção, 12 instâncias (2 extras), estados mistos e nomes longos', dayView()));
+
+// 06 suspensa
+B.push(board('06','conta suspensa','D2 da régua (D-42): API pausada, instâncias seguem conectadas; a ação é pagar', dayView(`<div class="banner err"><span class="bt"><b>API pausada por falta de pagamento.</b> Seu app recebe 402 e os webhooks estão parados. Os números seguem conectados até 14/12.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>`)
+  .replace('<button class="btn pri">'+ic('plus')+'Nova instância</button>','<button class="btn sec d">'+ic('plus')+'Nova instância</button>')
+  .replace('2 instâncias precisam de você. As outras 10 estão de pé.','Pague para voltar a enviar e receber. Nada foi apagado.')));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+B.push(`<div><div class="blabel">S1 · Início · faixas de aviso <span>— só uma por vez; a mais grave ganha (erro > incidente > atenção > offline > teste)</span></div><div class="sheet">
+  ${S('Incidente geral (D-75)','Ligado pelo fundador no Telegram, para todos. Atenção, não erro da conta: diz que não é o código da pessoa e quando volta a avisar.', `<div class="banner warn"><span class="bt"><b>Instabilidade no fornecedor do WhatsApp desde 14h10.</b> Alguns envios estão falhando com 503. Não é o seu código: já estamos tratando e avisamos aqui quando normalizar.</span></div>`)}
+  ${S('Offline','Os dados ficam na tela. Ações de envio ficam desabilitadas com o motivo.', `<div class="banner info"><span class="bi"><span class="sp"></span></span><span class="bt"><b>Sem conexão desde 14h30.</b> Mostrando os últimos dados. Tentando de novo…</span></div>`)}
+  ${S('Trial termina em breve (D5 e D6)','Atenção, não erro: nada parou ainda.', `<div class="banner warn"><span class="bt"><b>Seu trial termina em 2 dias</b> (11/12). A cobrança de R$ 37 acontece automaticamente no PIX Automático.</span><span class="ba"><button class="btn gho sm">Trocar forma de pagamento</button></span></div>`)}
+  ${S('Cobrança falhou (D0–D2)','Tudo ainda funciona. Diz quando para.', `<div class="banner warn"><span class="bt"><b>Não conseguimos cobrar o cartão final 4242.</b> Tentamos de novo amanhã. Se não der, a API pausa em 11/12.</span><span class="ba"><button class="btn sec sm">Atualizar pagamento</button></span></div>`)}
+  ${S('Instâncias desligadas (D5)','O custo parou no fornecedor. Depois de pagar, é preciso escanear o QR de novo.', `<div class="banner err"><span class="bt"><b>Seus números foram desconectados por falta de pagamento.</b> Inbox, keys e webhooks estão guardados até 08/01. Pague e escaneie o QR de novo.</span><span class="ba"><button class="btn dan sm">Pagar R$ 97</button></span></div>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Início · checklist <span>— partes que mudam sem trocar a tela</span></div><div class="sheet">
+  ${S('Esperando o 1º webhook','Depois de salvar a URL. O spinner diz que estamos ouvindo; "Simular" resolve sem celular (D-26).', `<div class="card" style="max-width:640px">${step3open(true)}</div>`)}
+  ${S('Concluído pelo agente (MCP)','O passo avança sozinho quando o Cursor ou o Claude envia pela API. Um toast conta quem fez.', `<div style="display:flex;gap:16px;align-items:flex-start"><div class="card" style="flex:1">${progress(2)}${stepDone('Criar instância de teste','há 3 min')}${stepDone('Enviar a 1ª mensagem','agora, pelo Cursor (MCP)')}</div><div class="toast" style="width:340px"><span class="tic ok">${chk}</span><div class="tb"><b>Seu agente enviou a 1ª mensagem</b><span>O Cursor usou o MCP do Zapet às 14h31.</span></div></div></div>`)}
+  ${S('Passo 5 aberto · levar para produção (D-81)','Depois do QR. Cria a key de produção ali, entrega o prompt de troca dos secrets e copia o webhook de teste. Só conclui na 1ª chamada com zp_live_.', `<div class="card" style="max-width:640px"><div class="step now open"><div class="ck now"></div><div class="tx"><b>Levar seu app para produção</b></div><div class="body">
+    <p>Seu número está conectado, mas seu app ainda usa a key e a instância de teste. Três trocas e ele passa a falar de verdade.</p>
+    <div class="code"><div class="bar"><span class="tab s">Prompt p/ Lovable</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar prompt</span></div><pre class="prompt">Switch this app's Zapet integration to production:
+- Update the Supabase secret ZAPET_API_KEY to the new zp_live_ key
+- Update ZAPET_INSTANCE_ID to inst_Lc4n7R
+- Do not hardcode either value in the code</pre></div>
+    <div class="row-act"><button class="btn pri">Criar key de produção</button><button class="btn sec">Copiar webhook do teste</button></div>
+    <div class="mini-empty"><span class="sp"></span><span>Esperando a 1ª chamada com a key de produção…</span></div>
+  </div></div></div>`)}
+  ${S('Checklist completo (5 de 5)','Só depois da 1ª chamada com a key de produção (D-81). Aparece uma vez, no lugar do checklist. Fechar leva à visão do dia (quadro 05).', `<div class="card" style="max-width:640px; display:flex; gap:20px; align-items:center"><img src="${M}comemorando.png" alt="" style="width:96px"><div style="flex:1"><h3 style="margin-bottom:4px">Tudo pronto! Seu WhatsApp está no ar</h3><span class="muted" style="color:var(--color-text-muted);font-size:13px">Trial de 7 dias até 16/12. A partir de agora o Início mostra o dia das suas instâncias.</span></div><button class="btn pri">Ir para o painel</button></div>`)}
+  ${S('Pular o guia','O checklist vira um link discreto na barra lateral ("Primeiros passos · 2 de 5") até ser concluído.', `<div class="side" style="width:248px; box-shadow:var(--shadow)"><nav><div class="nav">${ic('spark')}Primeiros passos<span class="badge" style="background:var(--color-fill-2);color:var(--color-text)">2/5</span></div></nav></div>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S3 · Início · painéis <span>— falha isolada e dados que faltam</span></div><div class="sheet">
+  ${S('Painel não carregou','Só o painel que falhou mostra o erro; o resto da tela continua.', `<div class="card" style="max-width:520px; text-align:center; padding:28px"><img src="${M}preocupado.png" alt="" style="width:72px"><h3 style="margin:8px 0 4px">Não conseguimos carregar as instâncias</h3><p style="margin:0 0 14px;color:var(--color-text-muted);font-size:13px">Seus números continuam funcionando normalmente.</p><button class="btn sec sm">Tentar de novo</button></div>`)}
+  ${S('Muitas instâncias','Mostra 5 (as que precisam de ação primeiro) e "Ver todas".', `<div class="card" style="max-width:640px">${insts.slice(0,3).map(instRow).join('')}<div class="more"><button class="btn gho sm">Ver todas (40)</button></div></div>`)}
+  ${S('Métrica sem dados ainda','Primeiro dia em produção: traço em vez de zero alarmante.', `<div class="metrics" style="max-width:720px"><div class="metric"><div class="ml">Enviadas hoje</div><div class="mv">—</div><div class="md">Aparece depois do 1º envio</div></div><div class="metric"><div class="ml">Recebidas hoje</div><div class="mv">0</div><div class="md">nenhuma ainda</div></div><div class="metric"><div class="ml">Webhooks com falha</div><div class="mv">0</div><div class="md">tudo entregue</div></div></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Tela Início · estados</h1>
+<p>Quadros 01–06 são telas inteiras; S1–S3 são folhas com as partes que mudam. Direção C, tokens e componentes do sistema, mascote no máximo uma vez por tela.</p>
+<p><b>Decisões aplicadas:</b> passo 4 liberado (ordem só sugerida) · visão do dia com 3 métricas e eventos recentes · seletor Teste | Produção na barra lateral com faixa no modo teste.</p></div>` + B.join('');
+</script>
+</body>
+</html>

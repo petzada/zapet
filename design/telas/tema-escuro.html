@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Tema escuro · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  iframe.scr { width: 1280px; border: 0; border-radius: 16px; display: block; background: transparent; }
+  .dk { background: var(--color-bg); color: var(--color-text); border-radius: 16px; padding: var(--space-8); display: grid; gap: var(--space-6); }
+  .dk h3 { margin: 0; font-size: var(--text-title-sm); }
+  .dk .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .dk .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); align-items: start; }
+  .dk .lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); margin-bottom: var(--space-2); }
+  .dk .field { width: 280px; }
+  .dk .chat { display: flex; flex-direction: column; gap: var(--space-2); background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-4); }
+  .mx { display: grid; grid-template-columns: 110px repeat(6, auto); gap: var(--space-3) var(--space-3); align-items: center; justify-content: start; }
+  .mx > span { font-size: 12px; color: var(--color-text-muted); font-weight: 600; }
+  .mx .hd { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+// Cada quadro é a tela clara de verdade, aberta com ?theme=dark&board=N: o escuro nunca fica defasado do claro.
+const SCR = [
+  ['01','Início','inicio',1,'checklist, código e instâncias de teste',895],
+  ['02','Instâncias','instancias',1,'lista com a desconectada selecionada',820],
+  ['03','Instâncias · configurações','instancias',8,'switches, ID e a zona de excluir',820],
+  ['04','Playground','playground',1,'balão enviado agora em cinza escuro, sem ofuscar',1186],
+  ['05','Inbox','inbox',1,'lista de conversas e a conversa aberta',820],
+  ['06','Webhooks','webhooks',1,'entregas com sucesso e falha',883],
+  ['07','API keys','keys',1,'keys agrupadas por projeto, com avisos na linha',820],
+  ['08','Ferramentas de IA','ferramentas',1,'conectar a IA e a lista de conectadas',820],
+  ['09','Conta · notificações','conta',8,'switches e os e-mails travados',820],
+  ['10','Suporte com IA','suporte',1,'painel aberto com diagnóstico e ação',820],
+  ['11','Menu do avatar','conta',10,'tema escolhido no próprio menu',820],
+  ['12','Conexão por QR','conexao',1,'o QR fica numa placa branca: o celular precisa ler',820],
+];
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Tema escuro · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const B = SCR.map(([id,t,f,n,sub,h]) => board(id, t, sub, `<iframe class="scr" src="${f}.html?theme=dark&board=${n}" scrolling="no" style="height:${h}px"></iframe>`));
+
+const btns = (cls, label) => ['', 'h', 'p', 'f', 'd', 'l'].map(st => `<button class="btn ${cls} ${st}">${label}${st==='l'?'<span class="sp"></span>':''}</button>`).join('');
+B.push(`<div><div class="blabel">S1 · Tema escuro · peças <span>— matriz de estados, alertas, conversas e sobreposições no escuro</span></div><div class="dk" data-theme="dark">
+  <div><div class="lbl">Botões · normal, hover, pressionado, foco, desligado, carregando</div><div class="mx">
+    <span>Principal</span>${btns('pri','Salvar')}
+    <span>Secundário</span>${btns('sec','Cancelar')}
+    <span>Fantasma</span>${btns('gho','Ver mais')}
+    <span>Perigo</span>${btns('dan','Excluir')}
+  </div></div>
+  <div class="grid2">
+    <div><div class="lbl">Campos</div><div style="display:grid;gap:12px">
+      <div class="field"><label>Normal</label><div class="inp">Atendimento Loja Centro</div></div>
+      <div class="field"><label>Foco</label><div class="inp f">https://app.lovable.app/api/webhook</div></div>
+      <div class="field"><label>Erro</label><div class="inp e">+55 11 9999</div><div class="hint" style="color:var(--color-danger-text)">Número incompleto: faltam 4 dígitos.</div></div>
+      <div class="field"><label>Desligado</label><div class="inp d">rafaela@clinicasorriso.com.br</div></div>
+      <div class="field"><label>Placeholder</label><div class="inp" style="color:var(--color-text-placeholder)">https://seu-app.com/webhook</div></div>
+    </div></div>
+    <div style="display:grid;gap:16px;align-content:start">
+      <div><div class="lbl">Switches, chips e seletor</div><div class="row"><span class="sw on">Ligado<i></i></span><span class="sw">Desligado<i></i></span><span class="sw on f">Foco<i></i></span><span class="sw d">Desligado<i></i></span></div></div>
+      <div class="row"><span class="chip s">Texto</span><span class="chip">Imagem</span><span class="chip h">Documento</span></div>
+      <div style="width:240px"><div class="seg"><span class="s test">Teste</span><span>Produção</span></div></div>
+      <div class="row"><span class="status s-ok"><span class="dot"></span>Conectada</span><span class="status s-wait"><span class="dot"></span>Aguardando QR</span><span class="status s-off"><span class="dot"></span>Desconectada</span><span class="status s-idle"><span class="dot"></span>Desligada</span><span class="status s-test"><span class="dot"></span>Simulada</span></div>
+      <div><div class="lbl">Menu</div><div class="menu"><div class="mi">${ic('refresh')}Reiniciar</div><div class="mi h">${ic('send')}Mandar link de conexão</div><div class="mi f">${ic('x')}Desconectar número</div><div class="mi d">${ic('copy')}Duplicar (em breve)</div><div class="msep"></div><div class="mi del">${ic('x')}Excluir instância</div></div></div>
+    </div>
+  </div>
+  <div><div class="lbl">Faixas · a ordem é a do topo do painel</div><div style="display:grid;gap:10px;max-width:880px">
+    <div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Seus números continuam conectados.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>
+    <div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Instabilidade no WhatsApp.</b> Não é o seu código: envios podem atrasar.</span><span class="ba"><button class="btn sec sm">Ver status</button></span></div>
+    <div class="banner info"><span class="bi">${ic('clock')}</span><span class="bt"><b>Seu teste acaba em 2 dias.</b> Cobramos R$ 37,00 em 12/12.</span></div>
+    <div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>
+  </div></div>
+  <div class="grid2">
+    <div><div class="lbl">Conversa · recebida, enviada, simulada, falhou</div><div class="chat">
+      <div class="bub in">Oi! Queria remarcar a consulta de amanhã.<div class="meta">13:58</div></div>
+      <div class="bub out">Claro! Tenho às 9h ou às 15h. Qual prefere?<div class="meta">13:59 ${ic('dcheck')} lida</div></div>
+      <div class="bub in sim">Às 15h, por favor.<div class="meta">14:00</div></div>
+      <div class="bub out failed">Confirmado para 15h!<div class="meta">${ic('alert')} Não enviada · tentar de novo</div></div>
+    </div></div>
+    <div style="display:grid;gap:16px;align-content:start">
+      <div><div class="lbl">QR · placa branca nos dois temas</div><div class="qrcard" style="width:260px"><div class="qrbox"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div><span class="d">Escaneie com o WhatsApp do número</span></div></div>
+      <div><div class="lbl">Carregando</div><div class="card" style="display:grid;gap:10px;width:360px"><div class="sk" style="height:18px;width:50%"></div><div class="sk" style="height:44px"></div><div class="sk" style="height:44px"></div></div></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div><div class="lbl">Modal · a borda separa do fundo</div><div class="modal" style="width:460px"><h3>Desconectar o número?</h3><p>O WhatsApp +55 11 98765-4321 sai desta instância. A vaga e as conversas continuam.</p><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Desconectar</button></div></div></div>
+    <div style="display:grid;gap:12px;align-content:start"><div class="lbl">Toasts</div>
+      <div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Webhook salvo</b><span>Mandamos um evento de teste.</span></div></div>
+      <div class="toast"><span class="tic err">${ic('x','width:12px;height:12px;stroke-width:3')}</span><div class="tb"><b>Não conseguimos salvar</b><span>Tente de novo em alguns segundos.</span></div><div class="ta"><button class="btn sec sm">Tentar de novo</button></div></div>
+    </div>
+  </div>
+  <div><div class="lbl">Código</div><div class="code" style="max-width:640px"><div class="bar"><span class="tab s">JavaScript</span><span class="tab h">curl</span><span class="tab">Prompt p/ IA</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre>await zapet.messages.send("inst_7Kx2aP9", { to: "+5511999990000", text: "Oi!" });</pre></div></div>
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Tema escuro · comportamento <span>— o que não tem desenho próprio</span></div><div class="sheet">
+  <div class="item"><div class="note"><b>Padrão: Sistema</b><span>Quem chega segue o tema do computador ou do celular até escolher no menu do avatar.</span></div><div class="demo"><div style="width:280px"><div class="seg" style="grid-template-columns:1fr 1fr 1fr"><span>Claro</span><span>Escuro</span><span class="s">Sistema</span></div></div></div></div>
+  <div class="item"><div class="note"><b>Troca na hora</b><span>Clicar em Escuro muda tudo sem recarregar; a escolha fica salva na conta e vale em qualquer aparelho.</span></div><div class="demo"><span style="font-size:13px;color:var(--color-text-muted)">Sem desenho: muda o atributo <code>data-theme</code> do html.</span></div></div>
+  <div class="item"><div class="note"><b>Sem piscar</b><span>O tema é aplicado antes da primeira pintura (cookie lido no servidor), então nunca aparece o claro por um instante.</span></div><div class="demo"><span style="font-size:13px;color:var(--color-text-muted)">Comportamento de implementação.</span></div></div>
+  <div class="item"><div class="note"><b>Sem conta logada</b><span>Entrada, autorização de ferramenta, link de conexão, erros e a página de pagamento seguem o tema do sistema.</span></div><div class="demo"><iframe class="scr" style="width:1280px;height:820px;border-radius:12px;zoom:.5" src="entrada.html?theme=dark&board=1" scrolling="no"></iframe></div></div>
+  <div class="item"><div class="note"><b>Cada pessoa, o seu tema</b><span>Membros da mesma organização escolhem separado.</span></div><div class="demo"><span style="font-size:13px;color:var(--color-text-muted)">Preferência do usuário, não da organização.</span></div></div>
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Tema escuro · estados</h1>
+<p>Cada quadro abaixo é a própria tela clara aberta com <code>?theme=dark</code>: não há cópia escura para manter. As peças que precisavam mudar de papel no escuro viraram tokens (balão enviado, ícone sobre verde/vermelho, hover do botão de perigo, placa do QR).</p>
+<p><b>Decisões aplicadas:</b> padrão "Sistema" · balão enviado em cinza no escuro · telas sem conta seguem o sistema · o QR é sempre escuro sobre branco.</p></div>` + B.join('');
+</script>
+</body>
+</html>

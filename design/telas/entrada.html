@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Entrada · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  /* Moldura da entrada: sem barra lateral; um card centrado. */
+  .or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-3); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .or::before, .or::after { content: ""; height: 1px; background: var(--color-divider); }
+  .gbtn .g { width: 18px; height: 18px; }
+  .last { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; background: var(--color-accent-bg); color: var(--color-accent-strong); border-radius: 6px; padding: 2px 6px; }
+  .addr { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-fill-1); font-weight: 700; min-width: 0; }
+  .addr span { overflow-wrap: anywhere; min-width: 0; }
+  .addr a { margin-left: auto; flex: none; font-size: var(--text-caption); }
+  .row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .row.c { justify-content: center; }
+  .sp-between .timer, .sp-between .lnk { flex: none; white-space: nowrap; }
+  .sp-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: var(--text-small); color: var(--color-text-muted); }
+  .qlabel { font-size: var(--text-small); font-weight: 700; margin-bottom: var(--space-2); }
+  .qlabel span { font-weight: 500; color: var(--color-text-muted); }
+  .opts.g2 { grid-template-columns: 1fr 1fr; }
+  .opts.g3 { grid-template-columns: 1fr 1fr 1fr; }
+  .opts .opt { grid-template-columns: 20px minmax(0,1fr); padding: var(--space-3); }
+  .opts .opt b { font-size: var(--text-small); }
+  .terms { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-text-muted); cursor: pointer; }
+  .terms .cbx { margin-top: 1px; }
+  .terms a { color: var(--color-text); font-weight: 700; text-decoration: underline; }
+  .crumb { display: flex; justify-content: space-between; align-items: center; font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); }
+  .crumb .progress { width: 120px; margin: 0; }
+  .inline-err { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-danger-text); }
+  .inline-err .ic, .note-warn .ic, .note-info .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .note-warn { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-warn-text); background: var(--color-warn-bg); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .note-info { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-text-muted); background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .inp .pre { color: var(--color-text-muted); padding-right: var(--space-3); margin-right: var(--space-3); box-shadow: 1px 0 0 var(--color-border); height: 60%; display: inline-flex; align-items: center; }
+  .otp { display: grid; gap: var(--space-3); justify-items: center; }
+  .otp .pair span { width: 48px; height: 56px; }
+  .invite { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-fill-1); }
+  .invite .avt { width: 36px; height: 36px; border-radius: 50%; background: var(--color-primary); color: var(--color-on-primary); display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+  .invite b { display: block; font-size: var(--text-small); } .invite span { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .wa { display: grid; gap: 6px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-fill-1); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .wa .bub { max-width: none; }
+  .bannerwrap { position: absolute; left: 50%; top: var(--space-6); transform: translateX(-50%); width: 560px; }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+  /* celular */
+  .phones { width: 1280px; background: var(--color-bg); border-radius: 16px; padding: var(--space-8); display: flex; gap: var(--space-8); justify-content: center; }
+  .phone { width: 375px; height: 760px; background: var(--color-bg); border-radius: 28px; box-shadow: inset 0 0 0 1px var(--color-border), var(--shadow); padding: var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); overflow: hidden; }
+  .phone .wm { font-weight: 800; font-size: 18px; letter-spacing: var(--tracking-tight); }
+  .phone .acard { width: 100%; padding: var(--space-5); gap: var(--space-4); }
+  .phone .acard h1 { font-size: var(--text-title-sm); line-height: var(--leading-title-sm); }
+  .phone .otp .pair { gap: 4px; } .phone .otp .pair span { width: 38px; height: 48px; } .phone .otp .pair .sep { width: 8px; }
+  .phone .crumb .progress { width: 72px; }
+  .phone .bot { margin-top: auto; display: flex; justify-content: center; gap: var(--space-4); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .ptag { font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); text-align: center; margin-top: var(--space-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <!-- Marca do Google: ativo de terceiro, cores exigidas pela marca (não são tokens). -->
+  <symbol id="g-google" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></symbol>
+</defs></svg>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Entrada · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const G = `<svg class="g"><use href="#g-google"/></svg>`;
+const auth = (inner, {right='', over=''}={}) => `<div class="auth"><div class="top"><div class="wm">zapet</div><div class="r">${right||`<span>Primeira vez aqui? É o mesmo caminho.</span><a class="btn gho sm">${ic('book','width:14px;height:14px')}Documentação</a>`}</div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div>${over}</div>`;
+const EMAIL = 'rafaela.albuquerque@clinicasorrisointegrada.com.br';
+
+// ── Login ──
+const gbtn = (last=false, cls='') => `<button class="btn sec lg full gbtn ${cls}">${G}Continuar com Google${last?' <span class="last">último acesso</span>':''}</button>`;
+const emailField = (val='', {f=false, err='', hint=''}={}) => `<div class="field"><label>E-mail</label><div class="inp ${f?'f':''} ${err?'e':''}">${val||'<span class="ph">voce@empresa.com.br</span>'}</div>${err?`<div class="inline-err">${ic('alert')}<span>${err}</span></div>`:hint?`<div class="hint">${hint}</div>`:''}</div>`;
+const login = ({title='Entre ou crie sua conta', lead='Mesmo caminho para as duas coisas. Sem senha.', last=false, val='', f=true, err='', top='', btn='', cls=''}={}) => `<div class="acard">${top}
+  <div><h1>${title}</h1><p class="lead">${lead}</p></div>
+  ${gbtn(last, cls)}
+  <div class="or">ou com e-mail</div>
+  <div style="display:grid;gap:var(--space-3)">${emailField(val,{f,err})}${btn||`<button class="btn pri lg full">Enviar link de acesso</button>`}</div>
+  <p class="fine">Mandamos um link que vale 15 minutos. Ao continuar, você aceita os <a>termos de uso</a>.</p>
+</div>`;
+
+// ── Link enviado ──
+const sent = ({timer='0:45', top=''}={}) => `<img class="mascot" src="${M}esperando.png" alt=""><div class="acard">${top}
+  <div><h1>Confira seu e-mail</h1><p class="lead">Mandamos um link de acesso. Ele vale 15 minutos e entra direto, sem senha.</p></div>
+  <div class="addr">${ic('send')}<span>${EMAIL}</span><a class="lnk">Trocar</a></div>
+  <div class="row"><button class="btn sec" style="flex:1">${ic('ext','width:14px;height:14px')}Abrir o Gmail</button><button class="btn sec" style="flex:1">${ic('ext','width:14px;height:14px')}Abrir o Outlook</button></div>
+  <div class="sp-between"><span>Não chegou? Olhe o spam e as Promoções.</span>${timer?`<span class="timer">Reenviar em ${timer}</span>`:`<a class="lnk">Reenviar link</a>`}</div>
+</div>`;
+
+// ── Onboarding passo 1: perguntas ──
+const crumb = n => `<div class="crumb"><span>Passo ${n} de 2 · leva 1 minuto</span><div class="progress">${[1,2].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div></div>`;
+const WHAT = [['CRM ou atendimento humano','Inbox, histórico, vários atendentes'],['Bot de atendimento','Respostas automáticas e menus'],['Notificações','Confirmação, lembrete, cobrança'],['Agente de IA','Um agente que conversa sozinho'],['Outro','Conte em uma linha']];
+const TOOLS = ['Lovable','Cursor','Bolt','Claude Code','n8n','Código próprio'];
+const q1 = (sel='Agente de IA', other='') => `<div><div class="qlabel">O que você está construindo?</div><div class="opts g2">${WHAT.map(([t,d])=>`<div class="opt ${t===sel?'s':''}"><div><b>${t}</b><span>${d}</span></div></div>`).join('')}</div>${other}</div>`;
+const q2 = (sel='Lovable') => `<div><div class="qlabel">Com qual ferramenta? <span>· muda os exemplos e o prompt que a gente te dá</span></div><div class="opts g3">${TOOLS.map(t=>`<div class="opt ${t===sel?'s':''}"><div><b>${t}</b></div></div>`).join('')}</div></div>`;
+const terms = (on=true, f=false) => `<label class="terms"><span class="cbx ${on?'on':''} ${f?'f':''}">${chk}</span><span>Li e aceito os <a>termos de uso</a> e a <a>política de privacidade</a>. Sei que a conexão é pelo WhatsApp Web (não oficial) e que o WhatsApp pode desconectar um número.</span></label>`;
+const ask = ({sel1, sel2, other='', on=true, btnOn=true, hint=''}={}) => `<div class="acard w">${crumb(1)}
+  <div><h1>Oi, Rafaela. Duas perguntas rápidas.</h1><p class="lead">Com isso o Início já abre com o passo a passo certo para você.</p></div>
+  ${q1(sel1, other)}${q2(sel2)}${terms(on)}
+  <div class="foot"><span class="grow">${hint||'Dá para mudar depois em Conta.'}</span><button class="btn pri ${btnOn?'':'d'}">Continuar</button></div>
+</div>`;
+
+// ── Onboarding passo 2: WhatsApp ──
+const waLead = `<p class="lead">O sandbox entrega as mensagens de teste de verdade só para este número. Mandamos um código pelo WhatsApp para confirmar que é seu.</p>`;
+const phoneStep = ({val='(11) 98765-4321', err='', btn='', note=''}={}) => `<div class="acard w">${crumb(2)}
+  <div><h1>Qual é o seu WhatsApp?</h1>${waLead}</div>
+  <div class="field"><label>Seu número</label><div class="inp f ${err?'e':''}"><span class="pre">+55</span>${val}</div>${err?`<div class="inline-err">${ic('alert')}<span>${err}</span></div>`:`<div class="hint">Use o celular que fica com você. Não precisa ser o número que vai virar instância.</div>`}</div>
+  ${note}
+  <div class="foot"><button class="btn gho">Voltar</button><span class="grow"></span>${btn||`<button class="btn pri">${ic('send','width:14px;height:14px')}Mandar código pelo WhatsApp</button>`}</div>
+</div>`;
+const digits = (v, {f=-1, e=false, d=false}={}) => `<div class="pair in ${e?'e':''} ${d?'d':''}">${[0,1,2,3,4,5].map(i=>`${i===3?'<span class="sep">–</span>':''}<span class="${i===f?'f':''}">${v[i]||''}</span>`).join('')}</div>`;
+const codeStep = ({v='4829', f=4, e=false, d=false, msg='', right=`<span class="timer">Reenviar em 0:52</span>`, btnOn=false}={}) => `<div class="acard w">${crumb(2)}
+  <div><h1>Digite o código</h1><p class="lead">Mandamos 6 números para <b style="color:var(--color-text)">+55 11 98765-4321</b> pelo WhatsApp da Zapet. <a>Trocar número</a></p></div>
+  <div class="otp">${digits(v,{f,e,d})}${msg}</div>
+  <div class="wa"><span>Como chega no seu WhatsApp:</span><div class="bub in" style="background:var(--color-surface)">Zapet: seu código é <b>482 913</b>. Vale 10 minutos. Não passe para ninguém.</div></div>
+  <div class="foot"><span class="grow">Não chegou? Confira se o número está certo.</span>${right}<button class="btn pri ${btnOn?'':'d'}">Confirmar</button></div>
+</div>`;
+
+const B = [];
+B.push(board('01','entrar · primeira vez','um card só: Google em destaque, e-mail com link mágico; entrar e criar conta são o mesmo caminho', auth(`<img class="mascot" src="${M}curioso.png" alt="">${login({val:'rafaela.albuquerque@clinicasorrisointegrada.com.br'})}`)));
+B.push(board('02','entrar · quem volta','o navegador lembra o último jeito de entrar; o Google ganha a etiqueta e o e-mail vem preenchido', auth(`<img class="mascot" src="${M}curioso.png" alt="">${login({title:'Que bom te ver de novo', lead:'Entre do mesmo jeito da última vez.', last:true, val:EMAIL, f:false})}`, {right:`<a class="btn gho sm">${ic('book','width:14px;height:14px')}Documentação</a>`})));
+B.push(board('03','link enviado','mostra o endereço inteiro, atalhos para o Gmail e o Outlook, e o reenvio com contagem', auth(sent())));
+B.push(board('04','1º acesso · as duas perguntas','só na primeira vez; o aceite dos termos fica aqui, antes de criar o sandbox (vale também para quem entrou pelo Google)', auth(ask({}), {right:`<span>rafaela.albuquerque@clinicasorrisointegrada.com.br</span><a class="btn gho sm">Sair</a>`})));
+B.push(board('05','1º acesso · seu WhatsApp','o número recebe as mensagens reais do sandbox; o código chega pelo WhatsApp da Zapet', auth(phoneStep(), {right:`<span>rafaela.albuquerque@clinicasorrisointegrada.com.br</span><a class="btn gho sm">Sair</a>`})));
+B.push(board('06','1º acesso · digitar o código','6 casas; colar distribui sozinho; Confirmar só liga com as 6; ao acertar, cai no Início com o checklist', auth(codeStep(), {right:`<span>rafaela.albuquerque@clinicasorrisointegrada.com.br</span><a class="btn gho sm">Sair</a>`})));
+B.push(board('07','convite para uma organização','o link do convite chega aqui; quem entra por convite pula as duas perguntas e o WhatsApp vira opcional', auth(login({title:'Entre para aceitar o convite', lead:'Use o e-mail que recebeu o convite.', val:'joao.pedro@clinicasorrisointegrada.com.br', top:`<div class="invite"><div class="avt">RM</div><div><b>Rafael Mendes te convidou para Clínica Sorriso Odontologia Integrada</b><span>Papel: desenvolvedor · convite vale até 17/12</span></div></div>`}))));
+B.push(board('08','link expirado ou já usado','página inteira porque não há sessão; o e-mail vem preenchido e o botão manda outro link', auth(`<img class="mascot" src="${M}preocupado.png" alt=""><div class="acard"><div><h1>Este link não vale mais</h1><p class="lead">Ele expirou (vale 15 minutos) ou já foi usado. Cada link entra uma vez só.</p></div>${emailField(EMAIL)}<button class="btn pri lg full">Mandar outro link</button><p class="fine">Ou <a>continue com Google</a>.</p></div>`)));
+
+const phone = (inner, tag) => `<div><div class="phone"><div class="wm">zapet</div>${inner}<div class="bot"><span>Termos</span><span>Privacidade</span><span>Status</span></div></div><div class="ptag">${tag}</div></div>`;
+B.push(board('09','celular · 375 px','mesmo componente; o card ocupa a largura e o teclado numérico abre no código', `<div class="phones">
+  ${phone(`<img class="mascot sm" src="${M}curioso.png" alt="" style="align-self:center">${login({val:'', f:true})}`, 'Entrar')}
+  ${phone(`<div class="acard">${crumb(2)}<div><h1>Digite o código</h1><p class="lead">Enviado para +55 11 98765-4321 pelo WhatsApp. <a>Trocar</a></p></div><div class="otp">${digits('48291',{f:5})}<span class="timer">Reenviar em 0:52</span></div><button class="btn pri lg full d">Confirmar</button></div>`, 'Código do WhatsApp')}
+</div>`));
+
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=440) => `<div class="acard" style="width:${w}px">${inner}</div>`;
+const sk = (w,h=12) => `<div class="sk" style="width:${w};height:${h}px"></div>`;
+const bannerErr = t => `<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt">${t}</span></div>`;
+
+B.push(`<div><div class="blabel">S1 · Entrada · entrar e link <span>— o que muda dentro do card</span></div><div class="sheet">
+  ${S('Google cancelado ou falhou','A pessoa fechou a janela do Google ou a volta deu erro. Fica na mesma tela, com o aviso no topo do card.', card(`${bannerErr('<b>Não deu para entrar com o Google.</b> A janela foi fechada antes do fim. Tente de novo ou use o e-mail.')}${gbtn()}`))}
+  ${S('E-mail inválido','Erro no campo ao sair dele ou ao enviar; o botão continua ligado para mostrar o erro.', card(emailField('rafaela.albuquerque@clinicasorriso',{err:'Falta o final do endereço, por exemplo .com.br.'})))}
+  ${S('E-mail descartável','Domínio temporário: recusa no campo (sinal antiabuso).', card(emailField('teste123@mailinator.com',{err:'Esse endereço é temporário. Use um e-mail que você vai continuar lendo: é por ele que avisamos sobre cobrança e número caído.'})))}
+  ${S('Enviando o link','O botão segura o tamanho e não deixa pedir duas vezes.', card(`<button class="btn pri lg full l" aria-busy="true">Enviar link de acesso<span class="sp"></span></button>`))}
+  ${S('Muitos pedidos de link (429)','Diz quanto esperar, em linguagem humana; o link já enviado continua valendo.', card(`<div class="note-warn">${ic('clock')}<span><b>Você pediu 5 links em poucos minutos.</b> Espere 4 minutos para pedir outro. O último link enviado continua valendo.</span></div><button class="btn pri lg full d">Enviar link de acesso</button>`))}
+  ${S('Reenvio liberado','Quando a contagem acaba, vira link; ao reenviar, o link anterior deixa de valer.', card(`<div class="sp-between"><span>Não chegou? Olhe o spam e as Promoções.</span><a class="lnk">Reenviar link</a></div>`))}
+  ${S('Link aberto em outro aparelho','Pediu no computador e abriu no celular: entra no celular e avisa; o computador mostra como entrar ali também.', card(`<div class="note-info">${ic('phone')}<span><b>Você entrou pelo celular.</b> Para entrar também neste computador, peça outro link aqui ou continue com Google.</span></div><button class="btn sec full">Mandar outro link para este computador</button>`))}
+  ${S('Sessão expirada','Volta para o login com o motivo e, depois de entrar, retoma a página em que estava.', `<div class="banner info" style="max-width:560px"><span class="bi">${ic('clock')}</span><span class="bt"><b>Sua sessão expirou.</b> Entre de novo e voltamos para Webhooks.</span></div>`)}
+  ${S('Já está logado em outra conta','O link mágico de outra pessoa foi aberto num navegador com sessão.', card(`<div><h1 style="font-size:20px">Trocar de conta?</h1><p class="lead">Você está como <b style="color:var(--color-text)">rafael.mendes@clinicasorrisointegrada.com.br</b>. Este link é de <b style="color:var(--color-text)">joao.pedro@clinicasorrisointegrada.com.br</b>.</p></div><div class="row"><button class="btn gho" style="flex:1">Continuar como Rafael</button><button class="btn pri" style="flex:1">Sair e entrar como João</button></div>`))}
+  ${S('Conta encerrada','Entrou numa conta encerrada (30 dias depois da suspensão). Mesmo botão da tela de Suspensão.', card(`<div><h1 style="font-size:20px">Esta conta foi encerrada em 02/12</h1><p class="lead">As instâncias e o histórico foram apagados, como avisado. Você pode recomeçar com o mesmo e-mail; o trial grátis não volta.</p></div><div class="row"><button class="btn pri" style="flex:1">Recomeçar</button><button class="btn gho">Falar com o suporte</button></div>`))}
+  ${S('Volta do Google carregando','Esqueleto do card no tamanho final enquanto a conta é criada ou aberta.', `<div class="acard" aria-busy="true">${sk('60%',22)}${sk('90%')}${sk('100%',48)}${sk('100%',48)}</div>`)}
+  ${S('Sem internet ou servidor fora','Problema de todo o app: faixa no topo da tela, nunca no campo. O incidente (D-75) usa a mesma faixa com link para o status.', `<div style="display:grid;gap:12px;max-width:640px"><div class="banner err"><span class="bi">${ic('wifi')}</span><span class="bt"><b>Sem conexão.</b> Seu link continua valendo; tentamos de novo quando a internet voltar.</span><span class="ba"><button class="btn sec sm">Tentar agora</button></span></div><div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Os e-mails estão demorando até 10 minutos.</b> Entrar com o Google funciona normal.</span><span class="ba"><button class="btn sec sm">Ver status</button></span></div></div>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Entrada · perguntas e WhatsApp <span>— o que muda dentro do card</span></div><div class="sheet">
+  ${S('"Outro" escolhido','Abre um campo de uma linha logo abaixo das opções.', card(`<div class="opts"><div class="opt s"><div><b>Outro</b><span>Conte em uma linha</span></div></div></div><div class="field" style="margin-top:12px"><div class="inp f">Integração com o sistema de agendamento da clínica</div><div class="count">52/80</div></div>`, 560))}
+  ${S('Continuar desligado','Sem as duas respostas ou sem o aceite. O rodapé diz o que falta, em vez de só travar.', card(`${terms(false,true)}<div class="foot" style="display:flex;align-items:center;gap:8px;padding-top:16px;border-top:1px solid var(--color-divider)"><span class="grow" style="flex:1;font-size:12px;color:var(--color-warn-text);font-weight:700">Falta aceitar os termos.</span><button class="btn pri d">Continuar</button></div>`, 560))}
+  ${S('Mandando o código','Botão carregando; o número fica travado até responder.', card(`<button class="btn pri l" aria-busy="true">${ic('send','width:14px;height:14px')}Mandar código pelo WhatsApp<span class="sp"></span></button>`, 560))}
+  ${S('Número sem WhatsApp','Checamos antes de mandar. Erro no campo.', card(`<div class="field"><label>Seu número</label><div class="inp e"><span class="pre">+55</span>(11) 3456-7890</div><div class="inline-err">${ic('alert')}<span>Este número não tem WhatsApp. Parece um fixo: use o celular.</span></div></div>`, 560))}
+  ${S('Número já usado em outra conta','Sinal antiabuso: bloqueia e diz o caminho, sem dizer de quem é a outra conta.', card(`<div class="note-warn">${ic('alert')}<span><b>Este número já confirmou outra conta Zapet.</b> Cada WhatsApp confirma uma conta só. Se a outra conta é sua, entre nela; se não reconhece, fale com o suporte.</span></div><div class="row"><button class="btn sec">Usar outro número</button><button class="btn gho">Falar com o suporte</button></div>`, 560))}
+  ${S('Código colado ou completo','Colar distribui as 6 casas; Confirmar liga e o Enter envia.', card(`<div class="otp">${digits('482913')}</div><button class="btn pri full">Confirmar</button>`, 560))}
+  ${S('Código errado','Casas em vermelho, foco volta para a 1ª e diz quantas tentativas restam.', card(`<div class="otp">${digits('482931',{e:true})}<div class="inline-err">${ic('alert')}<span>Código errado. Restam 3 tentativas.</span></div></div>`, 560))}
+  ${S('Código expirado','Passou de 10 minutos: pede outro no mesmo lugar.', card(`<div class="otp">${digits('482913',{d:true})}<div class="inline-err">${ic('clock')}<span>Este código expirou.</span></div><button class="btn sec">Mandar outro código</button></div>`, 560))}
+  ${S('Tentativas esgotadas','5 erros seguidos: trava por 15 minutos e conta o tempo.', card(`<div class="note-warn">${ic('lock')}<span><b>Muitas tentativas erradas.</b> Por segurança, espere 15 minutos para pedir outro código. Seu cadastro fica salvo.</span></div><div class="otp">${digits('',{d:true})}<span class="timer">Liberado em 14:32</span></div>`, 560))}
+  ${S('Não chegou: reenviar','Depois de 60 s o reenvio libera; o código anterior deixa de valer.', card(`<div class="sp-between"><span>Não chegou? Confira se o número está certo.</span><a class="lnk">Mandar de novo</a></div>`, 560))}
+  ${S('Confirmado','Marca verde por um instante e entra no Início, com o checklist já personalizado.', card(`<div class="otp">${digits('482913')}<span class="status s-ok"><span class="dot"></span>WhatsApp confirmado</span></div>`, 560))}
+  ${S('Foco e teclado','Os estados de hover, foco e desligado vêm da matriz do sistema; aqui só a casa em foco do código.', card(`<div class="otp">${digits('48',{f:2})}</div>`, 560))}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Entrada · estados</h1>
+<p>Uma tela só para entrar e criar conta: <b>Google</b> ou <b>link mágico por e-mail</b>, sem senha (D-30). Só no 1º acesso vêm dois passos: <b>as duas perguntas + o aceite dos termos</b> (D-32, D-93.16) e <b>o WhatsApp confirmado por código</b> (D-82). Depois cai no Início, já no sandbox.</p>
+<p><b>Decisões aplicadas:</b> o nome da organização nasce do nome da pessoa e se edita em Conta · o aceite fica no passo das perguntas, então quem entra pelo Google também aceita antes de criar o sandbox · quem chega por convite pula as perguntas.</p></div>` + B.join('');
+</script>
+</body>
+</html>

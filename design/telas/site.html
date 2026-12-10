@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Site · landing e lista de espera · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .phs { width: 1280px; background: var(--color-bg); border-radius: 16px; padding: var(--space-8); display: flex; gap: var(--space-6); justify-content: center; align-items: flex-start; }
+  .phs .sph { height: 780px; }
+  .ptag { font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); text-align: center; margin-top: var(--space-2); }
+  .crop { height: 820px; overflow: hidden; }
+  .demo .wl, .demo .wlok { margin: 0; }
+  .demo .sup.mini { width: 420px; height: auto; position: static; box-shadow: var(--shadow); }
+  .demo .sup.mini .msgs { justify-content: flex-start; -webkit-mask-image: none; }
+  .phase { display: grid; gap: var(--space-3); }
+  .phase .snav { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); height: 60px; padding: 0 var(--space-5); }
+  .chal { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-border); font-size: var(--text-small); }
+  .chal .box { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--color-border-hover); }
+  .chal .gr { margin-left: auto; font-size: 11px; color: var(--color-text-muted); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Site · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+
+// ── peças ──
+const nav = (cta = `<button class="btn pri">Entrar na lista</button>`, sel = '') => `<div class="snav"><span class="wm">zapet</span><div class="lk"><span class="${sel==='como'?'s':''}">Como funciona</span><span class="${sel==='precos'?'s':''}">Preços</span><span>Documentação</span></div><div class="r">${cta}</div></div>`;
+const CHIPS1 = ['Atendimento','Agendamentos','Cobrança e lembretes','Agente de IA','Outra coisa'];
+const CHIPS2 = ['Lovable','Bolt','Cursor','Claude Code','n8n','Outra'];
+const chips = (list, sel=[]) => `<div class="chips">${list.map(c=>`<span class="chip ${sel.includes(c)?'s':''}">${c}</span>`).join('')}</div>`;
+const cons = (on=false, e=false) => `<label class="cons ${e?'e':''}"><span class="cbx ${on?'on':''}">${chk}</span><span>Aceito receber e-mails do Zapet sobre o beta. Dá para sair com 1 clique. <a>Privacidade</a></span></label>`;
+// state: empty | typing | invalid | sending | dup | fail | noconsent
+function wl({st='empty', q=false, sel1=[], sel2=[], on=false} = {}) {
+  const val = {empty:'<span class="ph">seu@email.com</span>', typing:'rafaela@clinicasorriso.com.br<span class="car"></span>', invalid:'rafaela@clinicasorriso', sending:'rafaela@clinicasorriso.com.br', dup:'rafaela@clinicasorriso.com.br', fail:'rafaela@clinicasorriso.com.br', noconsent:'rafaela@clinicasorriso.com.br'}[st];
+  const rowc = st==='typing' ? 'f' : st==='invalid' ? 'e' : '';
+  const btn = st==='sending' ? `<button class="btn pri lg l">Entrar na lista<span class="sp"></span></button>` : `<button class="btn pri lg">Entrar na lista</button>`;
+  const msg = {
+    invalid: `<div class="msg err">${ic('alert')}<span>Falta o final do e-mail, como <b>.com.br</b>.</span></div>`,
+    dup: `<div class="msg mut">${ic('clock')}<span>Você já está na lista desde 02/12. Avisamos neste e-mail quando abrir o beta.</span></div>`,
+    fail: `<div class="msg err">${ic('alert')}<span>Não conseguimos salvar agora. Seu e-mail continua aí: <b style="text-decoration:underline;text-underline-offset:3px">tentar de novo</b>.</span></div>`,
+    noconsent: `<div class="msg err">${ic('alert')}<span>Marque o aceite abaixo para a gente poder te avisar.</span></div>`,
+  }[st] || '';
+  const ok = on || st==='sending' || st==='fail' || st==='dup';
+  if (st==='ok') return `<div class="wl"><div class="row ok"><img src="${M}comemorando.png" alt=""><span class="okt"><b>Pronto, você está na lista!</b><span>Confirmação enviada para rafaela@clinicasorriso.com.br</span></span></div><div class="msg mut">${ic('spark')}<span>Chamamos a lista em turmas, por ordem de chegada.</span></div></div>`;
+  return `<div class="wl"><div class="row ${rowc}"><span class="in">${val}</span>${btn}</div>${msg}${q?`<div class="q"><span>O que você vai construir? <em>opcional</em></span>${chips(CHIPS1, sel1)}</div><div class="q"><span>Com qual ferramenta? <em>opcional</em></span>${chips(CHIPS2, sel2)}</div>`:''}${cons(ok, st==='noconsent')}</div>`;
+}
+const askb = () => `<span class="askb"><span class="av"><img src="${M}curioso.png" alt=""></span>Dúvidas? Pergunte</span>`;
+
+const CODE = `<div class="code"><div class="bar"><span class="tab s">Prompt p/ Lovable</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre style="white-space:pre-wrap">Quando um paciente marcar consulta, mande
+uma confirmação pelo WhatsApp com a Zapet.
+Use zapet.messages.send e a key do .env.
+Docs: docs.zapet.com.br/llms.txt</pre></div>`;
+const H1 = `Seu app <span class="pill2"><img src="${M}comemorando.png" alt="">conversando</span> no WhatsApp em 5 minutos`;
+const hero = (form = wl()) => `<div class="shero"><span class="eb2"><i></i>Beta fechado em breve</span><h1>${H1}</h1><div class="srow">${form}<p>Uma API simples para mandar e receber mensagens. Cole um prompt no Lovable e a sua IA escreve o código.</p></div></div>`;
+const bento = () => `<div class="bento" id="como">
+  <div class="bk ink w2 h2"><div><span class="eb3">Como funciona</span><b style="font-size:32px;line-height:38px;margin-top:8px">Cole isto na sua IA.<br>Pronto.</b><div class="steps" style="margin-top:12px"><span><i>1</i>Crie a instância</span><span><i>2</i>Conecte pelo QR</span><span><i>3</i>Cole o prompt</span></div></div>${CODE}</div>
+  <div class="bk car w2"><b>Link de conexão</b><p>Seu cliente conecta o número dele<br>pelo celular, sem você estar junto.</p><img class="peek" src="${M}espiando.png" alt=""></div>
+  <div class="bk soft"><b>MCP</b><p>"Manda um oi pro meu WhatsApp", direto do Claude ou do Cursor.</p></div>
+  <div class="bk"><b>Webhook</b><p>Cada resposta chega no seu app. Se falhar, tentamos de novo.</p></div>
+  <div class="bk w2"><span class="big">R$ 37<small> /mês por número</small></span><p>7 dias de teste com 1 número. Pix ou cartão, cancela em 1 clique. <a style="font-weight:700;text-decoration:underline;text-underline-offset:3px">Ver planos ↓</a></p></div>
+  <div class="bk soft w2"><b>Tudo em todos os planos</b><p>API, webhook, MCP, Inbox e Playground. Sem versão "lite": o plano muda só quantos números você conecta.</p></div>
+</div>`;
+const WHO = {
+  Vibecoder: ['Seu app no Lovable ou no Bolt avisa os clientes no WhatsApp. Um prompt e pronto.', 'Solo · 1 número · R$ 37/mês'],
+  Freelancer: ['Entregue sistemas para clínicas e conecte o WhatsApp de cada uma por link, sem pedir o celular emprestado.', 'Builder · 3 números · R$ 97/mês'],
+  'Agência': ['Um projeto por cliente, keys separadas e uma fatura só, do 1º ao 10º número.', 'Constructor · 10 números · R$ 247/mês'],
+};
+const who = (sel='Freelancer') => `<div class="swho"><div><span class="eb3">Para quem é</span><h2>Feito para quem constrói com IA</h2><div class="seg3">${Object.keys(WHO).map(k=>`<span class="${k===sel?'s':''}">${k}</span>`).join('')}</div></div><p class="use">${WHO[sel][0]}<small>${WHO[sel][1]}</small></p></div>`;
+const FAQ = [
+  ['Preciso saber programar?', 'Não. O Zapet entrega o prompt pronto para o Lovable, Bolt, Cursor ou Claude Code. Quem escreve o código é a sua IA.', true],
+  ['Posso usar o meu número de WhatsApp?', 'Pode. Você conecta um número que já usa, escaneando um QR, como no WhatsApp Web.'],
+  ['Serve para mandar mensagem em massa?', 'Não. O Zapet é para conversas do seu app com quem já fala com você: confirmações, lembretes, atendimento.'],
+  ['Quando abre o beta?', 'Em breve. Chamamos a lista em turmas, por ordem de chegada, e avisamos por e-mail.'],
+];
+const faq = (items=FAQ) => `<div class="faq">${items.map(([q,a,o])=>`<div class="qa ${o?'o':''}"><div class="qh">${q}${ic('chev','width:18px;height:18px')}</div>${o?`<p>${a}</p>`:''}</div>`).join('')}</div>`;
+const sfaq = () => `<div class="sfaq"><div><span class="eb3">Perguntas frequentes</span><h2>Antes de entrar na lista</h2></div>${faq()}</div>`;
+const closing = () => `<div class="sclose"><h2>Quer ser dos primeiros a usar?</h2><p>Chamamos a lista em turmas. Depois, 7 dias de teste e a partir de R$ 37/mês por número.</p>${wl()}<img class="peek" src="${M}espiando.png" alt=""></div>`;
+const foot = () => `<div class="sfoot"><span class="wm">zapet</span><span>© 2026 Zapet · Dados hospedados no Brasil</span><div class="r"><span>Termos de uso</span><span>Privacidade</span><span>Contato</span></div></div>`;
+const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',').replace(',00', '');
+
+// ── recomendador (D-10): extra a R$ 39,90 empurra para o plano de cima ──
+function recommend(n) {
+  if (n >= 50) return { plan:'Agência', text:`Com <b>${n}+ números</b>, o plano é o <b>Agência</b>, com preço combinado por volume. Fale com a gente pelo chat.`, cta:'<button class="btn pri lg">Falar com a gente</button>' };
+  const opts = [['Solo',37,1],['Builder',97,3],['Constructor',247,10]].map(([p,price,inc]) => { const ex = Math.max(0, n-inc); return {p, inc, ex, total: price + ex*39.9}; });
+  opts.sort((a,b) => a.total - b.total);
+  const best = opts[0];
+  const per = brl(best.total/n);
+  const exTxt = best.ex ? ` + ${best.ex} número${best.ex>1?'s':''} extra${best.ex>1?'s':''}` : '';
+  let tail = '';
+  if (best.p==='Builder' && best.ex) { const c = opts.find(o=>o.p==='Constructor'); tail = ` Sai ${brl(c.total-best.total)} mais barato que o Constructor.`; }
+  if (best.p==='Constructor' && n<10) { const b = opts.find(o=>o.p==='Builder'); tail = ` O Builder com extras daria ${brl(b.total)}; aqui sobram ${10-n} vagas.`; }
+  if (best.p==='Constructor' && n>10) tail = ` Acima de 10, vale conversar sobre o Agência.`;
+  if (best.p==='Solo' && best.ex) tail = ` O Builder custa R$ 97 e já vem com 3.`;
+  if (best.p==='Builder' && !best.ex && n<3) tail = ` Sobra${3-n>1?'m':''} ${3-n} vaga${3-n>1?'s':''} para crescer.`;
+  return { plan: best.p, ex: best.ex, text:`<b>${best.p}${exTxt}: ${brl(best.total)}/mês</b>, ${per} por número.${tail}` };
+}
+const reco = n => { const r = recommend(n); return `<div class="reco"><span class="lb">Quantos números você vai conectar?</span><span class="stepper"><button class="btn gho sm icon ${n<=1?'d':''}" aria-label="Menos">−</button><span class="v">${n>=50?'50+':n}</span><button class="btn gho sm icon ${n>=50?'d':''}" aria-label="Mais">${ic('plus','width:15px;height:15px')}</button></span><span class="out">${r.text}</span>${r.cta||''}</div>`; };
+
+const F_ALL = ['Toda a API, webhook, MCP e Playground','Inbox com 90 dias de conversas','Keys separadas por projeto','Link de conexão com a marca Zapet'];
+const li = t => `<li>${ic('check')}<span>${t}</span></li>`;
+const soon = t => `<li class="soon">${ic('clock')}<span>${t}<em>em breve</em></span></li>`;
+const PLANS = [
+  { k:'Solo', fr:'1 número', pr:'R$ 37', per:'R$ 37 por número', f:F_ALL.map(li).join('') },
+  { k:'Builder', fr:'3 números', pr:'R$ 97', per:'R$ 32,33 por número', f:F_ALL.map(li).join('') },
+  { k:'Constructor', fr:'10 números', pr:'R$ 247', per:'R$ 24,70 por número', f:li('Tudo do Builder') + soon('Link de conexão com a sua marca') + soon('Membros de time') },
+  { k:'Agência', fr:'quantos números precisar', pr:'Sob medida', unit:' ', per:'preço combinado por volume', f:li('Tudo do Constructor') + soon('Painel do cliente com a sua marca') + li('Conversa direta com o fundador') },
+];
+function plans(rec='Builder', ex=0) {
+  return `<div class="plans">${PLANS.map(p => { const r = p.k===rec; const badge = r ? `<span class="badge2">${ex?`Recomendado + ${ex} extra${ex>1?'s':''}`:'Recomendado para você'}</span>` : '';
+    const price = `<div class="pr">${p.pr}<small> ${p.unit||'/mês'}</small></div>`;
+    const btn = p.k==='Agência' ? `<button class="btn sec lg">Falar com a gente</button>` : `<button class="btn ${r?'pri':'sec'} lg">Entrar na lista</button>`;
+    return `<div class="plan ${r?'rec':''}">${badge}<h3>${p.k}</h3><div class="fr">${p.fr}</div>${price}<div class="per">${p.per}</div><ul>${p.f}</ul>${btn}</div>`; }).join('')}</div>`;
+}
+const allin = () => `<div class="allin">${ic('plus','width:16px;height:16px')}<span><b>Passou do plano?</b> Cada número extra custa R$ 39,90/mês, proporcional aos dias. Sem fidelidade e sem plano anual por enquanto.</span></div>`;
+
+const Y = `<span class="ok">${ic('check')}</span>`, N = `<span class="no">—</span>`, SN = `<span class="sn">em breve</span>`;
+const cmp = () => `<table class="cmp"><thead><tr><th></th><th>Solo</th><th>Builder</th><th>Constructor</th><th>Agência</th></tr></thead><tbody>
+  <tr><td>Números incluídos</td><td>1</td><td>3</td><td>10</td><td>sob medida</td></tr>
+  <tr><td>Preço por número</td><td>R$ 37</td><td>R$ 32,33</td><td>R$ 24,70</td><td>combinado</td></tr>
+  <tr><td>Número extra</td><td>R$ 39,90</td><td>R$ 39,90</td><td>R$ 39,90</td><td>combinado</td></tr>
+  <tr><td>API, webhook, MCP, Playground e Inbox</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Keys separadas por projeto</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Link de conexão com a marca Zapet</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Link de conexão com a sua marca</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td></tr>
+  <tr><td>Membros de time</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td></tr>
+  <tr><td>Painel do cliente final com a sua marca</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${SN}</td></tr>
+</tbody></table>`;
+
+const FAQP = [
+  ['Como funciona o teste de 7 dias?', 'Você cadastra Pix ou cartão e usa 1 número completo por 7 dias. Avisamos por e-mail e WhatsApp dois dias antes de cobrar. Cancelou antes, não paga nada.', true],
+  ['Aceitam Pix?', 'Sim, Pix ou cartão de crédito. A cobrança é mensal.'],
+  ['Posso cancelar quando quiser?', 'Pode, com 1 clique no painel. Sem multa e sem fidelidade.'],
+  ['E se eu me arrepender?', 'Devolvemos a primeira cobrança inteira se você pedir em até 7 dias.'],
+  ['O que acontece se eu passar do plano?', 'Você pode somar números extras por R$ 39,90 cada ou trocar de plano. O painel mostra o que sai mais barato.'],
+];
+const faqp = (items=FAQP) => `<div class="sfaq" style="padding-top:0"><div><span class="eb3">Cobrança</span><h2>Perguntas sobre pagamento</h2></div><div class="faq">${items.map(([q,a,o])=>`<div class="qa ${o?'o':''}"><div class="qh">${q}${ic('chev','width:18px;height:18px')}</div>${o?`<p>${a}</p>`:''}</div>`).join('')}</div></div>`;
+
+const PL = (k, fr, pr, items, o=false) => `<div class="pl"><div class="qh">${k} · ${pr}${ic('chev','width:18px;height:18px')}</div>${o?`<ul>${items}</ul>`:`<div style="font-size:var(--text-caption);color:var(--color-text-muted)">${fr}</div>`}</div>`;
+const pricing = (n=3, rec='Builder', ex=0) => `<div class="sprice" id="precos"><span class="eb3">Preços</span><h2>Preço por número, sem surpresa</h2><p class="lede2">Toda a API em todos os planos. O que muda é quantos números de WhatsApp você conecta. Teste 7 dias com 1 número.</p>${reco(n)}${plans(rec, ex)}${allin()}<h3 class="cmph">Compare os planos</h3>${cmp()}</div>`;
+const landing = (heroForm, extra='') => `<div class="site">${nav()}${hero(heroForm)}${bento()}${who()}${sfaq()}${pricing()}${faqp()}${closing()}${foot()}${extra}</div>`;
+
+// ── chat vendedor ──
+const AV = `<div class="av"><img src="${M}curioso.png" alt=""></div>`;
+const ai = inner => `<div class="ai">${AV}<div class="bd">${inner}</div></div>`;
+const me = t => `<div class="bub out">${t}</div>`;
+const vsh = (sub='IA · tira dúvidas sobre o Zapet') => `<div class="sh"><div class="tt"><b>Dúvidas sobre o Zapet</b><span>${sub}</span></div><button class="btn gho sm icon" aria-label="Fechar">${ic('x','width:15px;height:15px')}</button></div>`;
+const vcomp = (val='', dis=false) => `<div class="comp"><div class="box"><span class="tx">${val||'<span class="ph">Pergunte sobre preços, planos, como funciona…</span>'}</span><button class="btn ${val?'pri':'d'} sm icon" aria-label="Enviar">${ic('send','width:15px;height:15px')}</button></div><div class="fine">IA treinada na doc do Zapet. Não vê nenhuma conta.</div></div>`;
+const vsup = (msgs, cls='float', compose=vcomp(), head=vsh()) => `<aside class="sup ${cls}">${head}<div class="msgs">${msgs}</div>${compose}</aside>`;
+const SUGS = `<div class="sugs"><span class="sug">${ic('spark')}Qual plano é para mim?</span><span class="sug">${ic('phone')}Posso usar meu número atual?</span><span class="sug">${ic('monitor')}Funciona com o Lovable?</span><span class="sug">${ic('list')}Sou agência, como funciona?</span></div>`;
+const vOpen = () => ai(`<p>Oi! Sou a IA do Zapet. Posso explicar como funciona, ajudar a escolher um plano ou tirar dúvidas da sua ferramenta.</p>${SUGS}`);
+const recc = (name='Builder', price='R$ 97', items=['3 números de WhatsApp','R$ 32,33 por número','Teste de 7 dias com 1 número']) => `<div class="recc"><div class="rh"><b>${name}</b><span>${price}<small style="font-weight:600;color:var(--color-text-muted);font-size:12px">/mês</small></span></div><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul><button class="btn pri sm">Entrar na lista</button></div>`;
+const vRec = () => me('Sou freelancer, tenho 3 clientes de clínica e cada um tem um WhatsApp')
+  + ai(`<p>Para 3 clientes com 1 número cada, o <b>Builder</b> encaixa certinho. Você cria um projeto por clínica, com keys separadas, e paga uma fatura só.</p>${recc()}<p>Se entrar um 4º cliente, dá para somar um número por R$ 39,90. A partir do 7º, o Constructor sai mais barato.</p>`);
+
+const vLead = () => me('Somos uma agência com uns 60 clientes')
+  + ai(`<p>Com esse volume, o plano é o <b>Agência</b>, com preço combinado com o fundador. Me passa um contato que ele responde em até 1 dia útil.</p>
+    <div class="actc"><div class="ah"><span class="ai2">${ic('user')}</span><div><b>Falar com o fundador</b><span>Plano Agência · ~60 números</span></div></div>
+      <div style="display:grid;gap:8px"><div class="inp">contato@agenciapixel.com.br</div><div class="inp">+55 11 98888-7766 <span class="ph" style="margin-left:auto;font-size:12px">opcional</span></div></div>
+      <div class="af"><span class="grow">Usamos só para responder este pedido.</span><button class="btn pri sm">Enviar contato</button></div></div>`);
+const vLeadDone = () => me('Somos uma agência com uns 60 clientes')
+  + ai(`<div class="actc done"><div class="ah"><span class="ai2">${chk}</span><div><b>Contato enviado</b><span>O fundador responde em contato@agenciapixel.com.br até amanhã, 11/12.</span></div></div></div><p>Enquanto isso, quer que eu explique como funcionam os projetos por cliente?</p>`);
+
+// fundo da landing recortado no topo
+const landTop = extra => `<div class="crop"><div class="site" style="height:820px">${nav()}${hero()}${bento()}${extra}</div></div>`;
+
+const B = [];
+B.push(board('01','Landing · padrão','direção C: só o e-mail no hero, bento colorido, faixa preta de público, FAQ, fechamento caramelo', landing(wl(), askb().replace('class="askb"','class="askb" style="top:420px;bottom:auto"'))));
+B.push(board('02','Lista · entrou','só o campo vira a mensagem de sucesso, do mesmo tamanho; nada no hero sai do lugar', landTop('').replace(/<div class="wl">[\s\S]*?<\/label><\/div>/, wl({st:'ok'}))));
+B.push(board('03','Chat vendedor · plano recomendado','mesmo painel do suporte, sem ferramentas de conta: explica, recomenda e leva para a lista', landTop(vsup(vRec()))));
+B.push(board('04','Chat vendedor · lead de agência','coleta o contato e manda para o fundador; só o e-mail é obrigatório', landTop(vsup(vLead()))));
+
+// celular
+const mnav = () => nav(`<button class="btn pri sm">Entrar</button>`).replace('<div class="lk">','<div class="lk" style="display:none">');
+B.push(board('05','Landing · celular','375 px: título menor com o mascote na pílula, bento vira uma coluna, o formulário continua no topo', `<div class="phs">
+  <div><div class="sph site">${mnav()}${hero()}</div><div class="ptag">Topo</div></div>
+  <div><div class="sph site" style="padding-top:var(--space-4)">${bento()}${askb()}</div><div class="ptag">Bento em uma coluna, com o botão de dúvidas</div></div>
+  <div><div class="sph site">${who()}<div class="sclose" style="padding:var(--space-8) var(--space-5)"><h2 style="font-size:36px;line-height:38px">Quer ser dos primeiros a usar?</h2>${wl()}</div></div><div class="ptag">Público e fechamento</div></div>
+</div>`));
+
+// preços dentro da landing
+const priceCrop = (n, rec, ex) => `<div class="crop" style="height:1080px"><div class="site">${pricing(n, rec, ex)}</div></div>`;
+B.push(board('06','Preços · 4 números','seção de preços da landing: Builder + 1 extra sai mais barato que o Constructor; destaque e selo mudam, nada pula (D-10)', priceCrop(4,'Builder',1)));
+B.push(board('07','Preços · celular','375 px: recomendador, planos empilhados e a tabela vira uma lista por plano', `<div class="phs">
+  <div><div class="sph site"><div class="sprice" style="padding:var(--space-8) var(--space-5)"><span class="eb3">Preços</span><h2 style="font-size:32px;line-height:36px">Preço por número, sem surpresa</h2><p class="lede2" style="font-size:16px;line-height:24px">Toda a API em todos os planos. Teste 7 dias com 1 número.</p>${reco(3)}</div></div><div class="ptag">Recomendador</div></div>
+  <div><div class="sph site"><div class="sprice" style="padding:var(--space-5)">${plans('Builder').replace('<div class="plans">','<div class="plans" style="margin-top:var(--space-3)">')}</div></div><div class="ptag">Planos empilhados</div></div>
+  <div><div class="sph site"><div class="sprice" style="padding:var(--space-6) var(--space-5)"><h3 class="cmph" style="margin-top:0">Compare os planos</h3><div class="plist">
+    ${PL('Solo','1 número · R$ 37 por número','R$ 37','')}
+    ${PL('Builder','3 números','R$ 97', li('3 números · R$ 32,33 cada')+li('Número extra R$ 39,90')+F_ALL.map(li).join(''), true)}
+    ${PL('Constructor','10 números · R$ 24,70 por número','R$ 247','')}
+    ${PL('Agência','preço combinado por volume','sob medida','')}
+  </div></div>${askb()}</div><div class="ptag">Tabela vira lista</div></div>
+</div>`));
+// S1 · formulário
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+B.push(`<div><div class="blabel">S1 · Site · formulário da lista <span>— só o e-mail; as perguntas de segmentação ficam para depois de entrar</span></div><div class="sheet">
+  ${S('Vazio','O que aparece ao abrir. Validamos ao enviar, não enquanto a pessoa digita.', wl())}
+  ${S('Digitando','Foco no campo.', wl({st:'typing'}))}
+  ${S('E-mail inválido','Diz o que falta, não só "inválido". O texto digitado fica.', wl({st:'invalid', on:true}))}
+  ${S('Sem aceite','O aceite é obrigatório (LGPD) e começa desmarcado.', wl({st:'noconsent'}))}
+  ${S('Enviando','O botão mantém o tamanho e mostra o carregando.', wl({st:'sending'}))}
+  ${S('Já está na lista','Não é erro: confirma a data e não cria uma segunda inscrição.', wl({st:'dup'}))}
+  ${S('Não salvou','Falha dita como falha. O e-mail continua no campo.', wl({st:'fail'}))}
+  ${S('Antirrobô desconfiou','Só aparece quando a verificação invisível desconfia.', `<div class="wl"><div class="row"><span class="in">rafaela@clinicasorriso.com.br</span><button class="btn pri lg d">Entrar na lista</button></div><div class="chal"><span class="box"></span>Confirme que você não é um robô<span class="gr">verificação Cloudflare</span></div></div>`)}
+  ${S('Entrou','O campo vira a mensagem, com a mesma altura. A linha do aceite vira o aviso de que chamamos em turmas. Nada mais muda na página.', wl({st:'ok'}))}
+</div></div>`);
+
+// S2 · chat vendedor
+B.push(`<div><div class="blabel">S2 · Site · chat vendedor <span>— o mesmo painel do suporte; sem conta, só explica, recomenda e leva para a lista</span></div><div class="sheet">
+  ${S('Fechado','Botão no canto, em todas as páginas do site. Some no celular enquanto o teclado está aberto.', `<div style="position:relative;height:72px;width:260px">${askb().replace('class="askb"','class="askb" style="right:0;bottom:12px"')}</div>`)}
+  ${S('Aberto','Sugestões no lugar da conversa vazia.', vsup(vOpen(), 'mini'))}
+  ${S('Respondendo','Mostra o que está fazendo (procurando na doc) no lugar da resposta; o campo continua livre.', vsup(me('Funciona com o Bolt?') + ai(`<span class="tool"><span class="sk" style="width:36px;height:8px;border-radius:4px"></span>Procurando na doc…</span>`), 'mini'))}
+  ${S('"É a API oficial?"','Pergunta direta, resposta honesta: o site não fala disso, mas o chat não mente. Aponta para os termos.', vsup(me('Isso é a API oficial do WhatsApp?') + ai(`<p>Não. O Zapet conecta o seu número como um aparelho, do mesmo jeito que o WhatsApp Web. Por isso é simples e barato, mas o WhatsApp não garante esse tipo de conexão.</p><p>Na prática: use para conversas com quem já fala com você e evite mandar muito para quem não te conhece. Os detalhes estão nos <a>Termos de uso</a>.</p>`), 'mini'))}
+  ${S('Lead de agência enviado','Confirma para onde a resposta vai e até quando.', vsup(vLeadDone(), 'mini'))}
+  ${S('Pede algo da conta','O vendedor não vê conta. Leva para o lugar certo.', vsup(me('Minha instância caiu, pode ver?') + ai(`<p>Daqui eu não vejo nenhuma conta. Se você já usa o Zapet, abra o <b>Suporte</b> dentro do painel: lá eu vejo a sua instância e resolvo junto com você.</p>`), 'mini'))}
+  ${S('IA fora do ar','Cai num formulário de e-mail. Nada de chat que gira para sempre.', vsup(ai(`<p>Estou fora do ar agora. Deixe a pergunta e o seu e-mail que o fundador responde.</p><div class="actc"><div style="display:grid;gap:8px"><div class="inp">rafaela@clinicasorriso.com.br</div><div class="inp" style="height:72px;align-items:flex-start;padding-top:10px">Vocês aceitam boleto?</div></div><div class="af"><button class="btn pri sm">Enviar</button></div></div>`), 'mini', `<div class="comp"><div class="fine">Respostas por e-mail em até 1 dia útil.</div></div>`, vsh('Fora do ar · respondemos por e-mail')))}
+</div></div>`);
+
+// S3 · fases
+const heroMini = (cta, sub) => `<div style="display:flex;align-items:center;gap:var(--space-4);font-size:var(--text-small);color:var(--color-text-muted);padding:0 var(--space-2)">${cta}<span>${sub}</span></div>`;
+B.push(`<div><div class="blabel">S3 · Site · CTA por fase <span>— a mesma página serve as três fases do lançamento (D-66)</span></div><div class="sheet">
+  ${S('Lista de espera','Agora. Um botão só, que leva ao formulário.', `<div class="phase">${nav()}${heroMini('<button class="btn pri lg">Entrar na lista</button>','Formulário de e-mail no topo')}</div>`)}
+  ${S('Beta fechado','Quem foi convidado entra; os outros pedem convite (cai na mesma lista).', `<div class="phase">${nav(`<button class="btn gho">Entrar</button><button class="btn pri">Pedir convite</button>`)}${heroMini('<button class="btn pri lg">Pedir convite</button>','O e-mail do convite leva direto ao cadastro')}</div>`)}
+  ${S('Lançamento aberto','Teste grátis vira a ação principal; o formulário some.', `<div class="phase">${nav(`<button class="btn gho">Entrar</button><button class="btn pri">Começar teste grátis</button>`)}${heroMini('<button class="btn pri lg">Começar teste grátis</button>','7 dias com 1 número · Pix ou cartão')}</div>`)}
+  ${S('Tema escuro','O site segue o sistema, como as telas sem conta.', `<iframe src="site.html?theme=dark&board=1" scrolling="no" style="width:1280px;height:820px;border:0;border-radius:12px;zoom:.62;display:block"></iframe>`)}
+</div></div>`);
+
+// S4 · recomendador
+B.push(`<div><div class="blabel">S4 · Site · recomendador de plano <span>— a conta é sempre o total do mês; o destaque vai para o plano que sai mais barato</span></div><div class="sheet">
+  ${S('1 número','O mínimo. O botão de menos fica desligado.', reco(1))}
+  ${S('2 números','Solo + 1 extra ainda sai mais barato que o Builder. A partir de 3, o Builder vence.', reco(2))}
+  ${S('4 números','Builder + 1 extra. Mostra quanto economiza frente ao Constructor.', reco(4))}
+  ${S('7 números','A virada: o Constructor passa a sair mais barato que o Builder com extras.', reco(7))}
+  ${S('12 números','Constructor + extras, e o convite para conversar sobre o Agência.', reco(12))}
+  ${S('50+ números','Agência. O botão abre o chat vendedor no modo lead (como no quadro 04).', reco(50))}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Site · landing, lista de espera e preços</h1>
+<p>Fase 1 do lançamento (D-66): o site existe para encher a lista de espera. Sem logo do WhatsApp e sem promessa de disparo em massa (D-64). O chat vendedor é o painel do suporte sem ferramentas de conta (D-41).</p>
+<p><b>Direção C, bento editorial (2026-12-10):</b> fundo branco, título gigante com o mascote dentro, blocos de cor no lugar das grades de cards, faixa preta para o público e faixa caramelo no fechamento. A paleta (<code>--site-*</code>) vale só para o site.</p><p><b>Uma página só:</b> hero, bento, para quem é, perguntas, preços com comparativo, perguntas de cobrança, fechamento e rodapé. "Preços" no menu rola até a seção.</p><p><b>Decisões aplicadas:</b> só o e-mail no hero; ao enviar, o campo vira a mensagem de sucesso sem mover nada · tabela de planos da D-09, extra da D-10, extras de agência "em breve" (D-68) · o chat responde com honestidade se perguntarem se é a API oficial · aceite de e-mail obrigatório e desmarcado.</p></div>` + B.join('');
+</script>
+</body>
+</html>

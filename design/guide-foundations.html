@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapet · Fundamentos</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans);
+         font-size: var(--text-body); line-height: var(--leading-body); }
+  .page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-24); display: grid; gap: var(--gap-panels); }
+  .panel { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-8); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); }
+  .wordmark { font-weight: var(--weight-heavy); font-size: 22px; letter-spacing: var(--tracking-tight); }
+  .muted { color: var(--color-text-muted); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-heavy); letter-spacing: var(--tracking-tight); margin: var(--space-8) 0 var(--space-3); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-heavy); letter-spacing: var(--tracking-tight); margin: 0 0 var(--space-2); }
+  h3 { font-size: var(--text-title-sm); line-height: var(--leading-title-sm); font-weight: var(--weight-bold); margin: 0 0 var(--space-3); }
+  .lead { font-size: var(--text-body-lg); line-height: var(--leading-body-lg); color: var(--color-text-muted); max-width: 680px; margin: 0; }
+  .legend { color: var(--color-text-muted); max-width: 760px; margin: 0 0 var(--space-6); }
+  code.i { font-family: var(--font-mono); font-size: 12px; background: var(--color-fill-2); padding: 1px 6px; border-radius: var(--radius-sm); color: var(--color-text); }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-panels); }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-6); }
+
+  /* tema lado a lado */
+  .theme { background: var(--color-bg); color: var(--color-text); border-radius: var(--radius-xl); padding: var(--space-4); }
+  .theme > .inner { background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: var(--shadow); }
+  .tlabel { font-size: var(--text-small); font-weight: var(--weight-bold); color: var(--color-text-muted); margin: 0 0 var(--space-4); }
+  .sws { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+  .sw .c { height: 52px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .sw .n { font-size: var(--text-small); font-weight: var(--weight-bold); margin-top: var(--space-2); }
+  .sw .r { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
+  .gt { font-size: var(--text-caption); font-weight: var(--weight-bold); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .06em; margin: var(--space-5) 0 var(--space-2); }
+  .gt:first-of-type { margin-top: 0; }
+  .status { display: inline-flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); font-size: var(--text-small); font-weight: var(--weight-semibold); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .s-ok { background: var(--color-success-bg); color: var(--color-success-text); } .s-ok .dot { background: var(--color-success); }
+  .s-wait { background: var(--color-warn-bg); color: var(--color-warn-text); } .s-wait .dot { background: var(--color-warn); }
+  .s-off { background: var(--color-danger-bg); color: var(--color-danger-text); } .s-off .dot { background: var(--color-danger); }
+  .row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+
+  /* tipografia */
+  .tr { display: grid; grid-template-columns: 190px 1fr; gap: var(--space-6); align-items: baseline; padding: var(--space-4) 0; border-top: 1px solid var(--color-divider); }
+  .tm { font-family: var(--font-mono); font-size: 11.5px; color: var(--color-text-muted); }
+
+  /* escalas */
+  .scale { display: flex; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; }
+  .sb { background: var(--color-text); border-radius: 2px; }
+  .lbl { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); margin-top: var(--space-2); text-align: center; }
+  .rb { width: 84px; height: 60px; background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border-hover); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  th, td { text-align: left; padding: var(--space-3) var(--space-2); border-top: 1px solid var(--color-divider); vertical-align: top; }
+  th { color: var(--color-text-muted); font-weight: var(--weight-bold); border-top: 0; }
+  td.m { font-family: var(--font-mono); font-size: 11.5px; }
+
+  /* peças ao vivo */
+  .btn { font-family: inherit; height: var(--control-md); padding: 0 var(--space-4); border-radius: var(--radius-full); border: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+         font-size: var(--text-small); font-weight: var(--weight-bold); cursor: pointer; position: relative; transition: background var(--motion-quick) var(--ease), box-shadow var(--motion-quick) var(--ease); }
+  .pri { background: var(--color-primary); color: var(--color-on-primary); }
+  .pri.h { background: var(--color-primary-hover); } .pri.p { background: var(--color-primary-pressed); }
+  .sec { background: var(--color-fill-1); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .sec.h { box-shadow: inset 0 0 0 1px var(--color-border-hover); } .sec.p { box-shadow: inset 0 0 0 1px var(--color-border-hover); background: var(--color-fill-2); }
+  .gho { background: transparent; color: var(--color-text); }
+  .gho.h { background: var(--color-tint-hover); } .gho.p { background: var(--color-tint-pressed); }
+  .btn.f { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .btn.d { background: var(--color-fill-1); color: var(--color-text-disabled); box-shadow: none; cursor: not-allowed; }
+  .gho.d { background: transparent; }
+  .btn.l { color: transparent; pointer-events: none; }
+  .btn.l .sp { position: absolute; left: 50%; top: 50%; margin: -7px 0 0 -7px; }
+  .pri.l .sp { color: var(--color-on-primary); } .sec.l .sp { color: var(--color-text); }
+  .sp { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .nav { display: flex; align-items: center; gap: var(--space-3); height: var(--control-md); padding: 0 var(--space-4); border-radius: var(--radius-full); font-weight: var(--weight-semibold); color: var(--color-text-muted); margin-bottom: var(--space-1); }
+  .nav.h { background: var(--color-tint-hover); color: var(--color-text); }
+  .nav.s { background: var(--color-primary); color: var(--color-on-primary); }
+  .ni { width: 16px; height: 16px; border-radius: 5px; border: 1.75px solid currentColor; }
+  .fld { height: var(--control-md); border-radius: var(--radius-md); background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border); padding: 0 var(--space-3);
+         display: flex; align-items: center; color: var(--color-text-placeholder); margin-bottom: var(--space-2); }
+  .fld.h { box-shadow: inset 0 0 0 1px var(--color-border-hover); }
+  .fld.f { background: var(--color-surface); box-shadow: inset 0 0 0 1.5px var(--color-focus); color: var(--color-text); }
+  .fld.e { box-shadow: inset 0 0 0 1.5px var(--color-danger); color: var(--color-text); }
+  .err { font-size: var(--text-small); color: var(--color-danger-text); }
+  pre.code { margin: 0; font: var(--text-code)/var(--leading-code) var(--font-mono); background: var(--color-code-bg); color: var(--color-code-text); border-radius: var(--radius-md); padding: var(--space-4); overflow: auto; }
+  pre .s { color: var(--color-code-string); } pre .k { color: var(--color-code-key); } pre .c { color: var(--color-code-muted); }
+  .poses { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+  .poses figure { margin: 0; background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-3); text-align: center; }
+  .poses img { height: 92px; max-width: 100%; object-fit: contain; display: block; margin: 0 auto var(--space-2); }
+  .poses figcaption { font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-text-muted); }
+  .mascot-slot { border-radius: var(--radius-lg); background: var(--color-fill-1); border: 1.5px dashed var(--color-border-hover);
+                 display: grid; place-items: center; text-align: center; padding: var(--space-6); color: var(--color-text-muted); font-size: var(--text-small); min-height: 160px; }
+  .celebrate { background: var(--color-accent-bg); border-radius: var(--radius-lg); padding: var(--space-5); display: flex; gap: var(--space-4); align-items: center; }
+  .celebrate b { display: block; } .celebrate a { color: var(--color-accent-strong); font-weight: var(--weight-bold); }
+  ul.rules { margin: 0; padding-left: var(--space-5); } ul.rules li { margin-bottom: var(--space-2); }
+  .do { color: var(--color-success-text); font-weight: var(--weight-bold); } .dont { color: var(--color-danger-text); font-weight: var(--weight-bold); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <section class="panel">
+    <div class="top">
+      <div><div class="wordmark">zapet</div><div class="muted" style="font-size:var(--text-small)">Design system · Fundamentos · direção C "Companheiro"</div></div>
+      <button class="btn pri">Proposta para aprovação</button>
+    </div>
+    <h1>Fundamentos</h1>
+    <p class="lead">Painéis brancos flutuando sobre um canvas cinza neutro, preto forte e botões pílula. A interface é sóbria. O calor vem do <b>mascote</b> (sticker 3D) e das palavras, e o caramelo é assinatura rara, não tinta. Fonte da verdade: <code class="i">design/tokens.css</code>.</p>
+  </section>
+
+  <!-- CORES -->
+  <section class="panel">
+    <h2>Cores</h2>
+    <p class="legend">Neutros sem bege: o canvas é cinza, os painéis são brancos. O preto é o primário. O <b>caramelo não é cor de interface</b>: é do mascote e aparece só no momento de celebração (1ª mensagem enviada). Verde, âmbar e vermelho só para status, sempre com texto. Todos os pares de texto passam no WCAG AA nos dois temas.</p>
+    <div class="cols2">
+      <div class="theme" data-theme="light"><div class="inner">
+        <div class="tlabel">Claro</div>
+        <div class="gt">Base</div>
+        <div class="sws">
+          <div class="sw"><div class="c" style="background:var(--color-bg)"></div><div class="n">Canvas</div><div class="r">bg</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-surface)"></div><div class="n">Painel</div><div class="r">surface</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-fill-1)"></div><div class="n">Fill</div><div class="r">fill-1 · 2</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-primary)"></div><div class="n">Preto</div><div class="r">text · primary</div></div>
+        </div>
+        <div class="gt">Texto</div>
+        <div class="sws">
+          <div class="sw"><div class="c" style="background:var(--color-text)"></div><div class="n">Texto</div><div class="r">text</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-text-muted)"></div><div class="n">Suave</div><div class="r">text-muted</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-text-placeholder)"></div><div class="n">Placeholder</div><div class="r">placeholder</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-accent)"></div><div class="n">Caramelo</div><div class="r">só mascote</div></div>
+        </div>
+        <div class="gt">Status</div>
+        <div class="row"><span class="status s-ok"><span class="dot"></span>Conectado</span><span class="status s-wait"><span class="dot"></span>Aguardando QR</span><span class="status s-off"><span class="dot"></span>Desconectado</span></div>
+      </div></div>
+      <div class="theme" data-theme="dark"><div class="inner">
+        <div class="tlabel">Escuro</div>
+        <div class="gt">Base</div>
+        <div class="sws">
+          <div class="sw"><div class="c" style="background:var(--color-bg)"></div><div class="n">Canvas</div><div class="r">bg</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-surface)"></div><div class="n">Painel</div><div class="r">surface</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-fill-1)"></div><div class="n">Fill</div><div class="r">fill-1 · 2</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-primary)"></div><div class="n">Off-white</div><div class="r">text · primary</div></div>
+        </div>
+        <div class="gt">Texto</div>
+        <div class="sws">
+          <div class="sw"><div class="c" style="background:var(--color-text)"></div><div class="n">Texto</div><div class="r">text</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-text-muted)"></div><div class="n">Suave</div><div class="r">text-muted</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-text-placeholder)"></div><div class="n">Placeholder</div><div class="r">placeholder</div></div>
+          <div class="sw"><div class="c" style="background:var(--color-accent)"></div><div class="n">Caramelo</div><div class="r">só mascote</div></div>
+        </div>
+        <div class="gt">Status</div>
+        <div class="row"><span class="status s-ok"><span class="dot"></span>Conectado</span><span class="status s-wait"><span class="dot"></span>Aguardando QR</span><span class="status s-off"><span class="dot"></span>Desconectado</span></div>
+      </div></div>
+    </div>
+  </section>
+
+  <div class="cols2">
+    <section class="panel">
+      <h3>Onde o caramelo aparece (e só aí)</h3>
+      <div class="celebrate">
+        <img src="mascote/comemorando.png" alt="" style="width:76px;flex:none">
+        <div><b>Primeira mensagem enviada!</b><span class="muted">Agora conecte seu número real para começar o trial.</span><br><a>Conectar número →</a></div>
+      </div>
+      <p class="legend" style="margin:var(--space-4) 0 0">O momento de celebração usa <code class="i">accent-bg</code> e <code class="i">accent-strong</code>. O resto da interface é preto, branco e cinza.</p>
+    </section>
+    <section class="panel">
+      <h3>Código: sempre escuro</h3>
+<pre class="code"><span class="c">// npm i zapet</span>
+await zapet.messages.send(<span class="s">"inst_7Kx2aP9"</span>, {
+  <span class="k">to</span>: <span class="s">"11 98765-4321"</span>,
+  <span class="k">text</span>: <span class="s">"Oi! Seu pedido saiu"</span>,
+});</pre>
+    </section>
+  </div>
+
+  <!-- TIPOGRAFIA -->
+  <section class="panel">
+    <h2>Tipografia</h2>
+    <p class="legend"><b>Figtree</b> para tudo: geométrica, amigável e firme nos pesos 700–800, que é onde a marca fala. <b>JetBrains Mono</b> para código, IDs e keys. Os dois são gratuitos. Títulos usam peso 800 e espaçamento negativo. O corpo do painel tem 14 px.</p>
+    <div class="tr"><div class="tm">hero · 72/74 · 800</div><div style="font-size:var(--text-hero);line-height:var(--leading-hero);font-weight:800;letter-spacing:-.035em">WhatsApp no seu app.</div></div>
+    <div class="tr"><div class="tm">display · 48/52 · 800</div><div style="font-size:var(--text-display);line-height:var(--leading-display);font-weight:800;letter-spacing:var(--tracking-tight)">Vamos mandar sua 1ª mensagem?</div></div>
+    <div class="tr"><div class="tm">title-lg · 32/38 · 800</div><div style="font-size:var(--text-title-lg);line-height:var(--leading-title-lg);font-weight:800;letter-spacing:var(--tracking-tight)">Receitas prontas</div></div>
+    <div class="tr"><div class="tm">title · 24/30 · 800</div><div style="font-size:var(--text-title);line-height:var(--leading-title);font-weight:800;letter-spacing:var(--tracking-tight)">Vamos colocar seu WhatsApp no ar</div></div>
+    <div class="tr"><div class="tm">title-sm · 15/20 · 700</div><div style="font-size:var(--text-title-sm);line-height:var(--leading-title-sm);font-weight:700">Primeiros passos</div></div>
+    <div class="tr"><div class="tm">body-lg · 16/24 · 400</div><div style="font-size:var(--text-body-lg);line-height:var(--leading-body-lg)">Webhook é o endereço do seu app que recebe as mensagens. A gente avisa ele toda vez que alguém te escrever.</div></div>
+    <div class="tr"><div class="tm">body · 14/20 · 400/600</div><div>Pronto! Seu WhatsApp está conectado. <b style="font-weight:600">Agora é só mandar a primeira mensagem.</b></div></div>
+    <div class="tr"><div class="tm">small · 13/18 · 500</div><div class="muted" style="font-size:var(--text-small);font-weight:500">CRM da Clínica · modo teste · trial termina em 5 dias</div></div>
+    <div class="tr"><div class="tm">caption · 12/16 · 600</div><div class="muted" style="font-size:var(--text-caption);font-weight:600">09/12/2026 · 14h30</div></div>
+    <div class="tr"><div class="tm">code · 12.5/20 · mono</div><div style="font-family:var(--font-mono);font-size:var(--text-code)">POST /v1/instances/inst_7Kx2aP9/messages</div></div>
+  </section>
+
+  <!-- ESCALAS -->
+  <section class="panel">
+    <h2>Espaço, raios, sombras e layout</h2>
+    <p class="legend">Base de 4 px, com 12 px entre painéis e da borda do canvas. Painéis de 18 px de raio, campos e blocos de código de 12 px, botões e navegação em pílula. Os painéis flutuam com uma sombra quase imperceptível. Só modais e toasts usam a sombra forte.</p>
+    <div class="cols3">
+      <div>
+        <div class="gt">Espaços</div>
+        <div class="scale">
+          <div><div class="sb" style="width:4px;height:4px"></div><div class="lbl">4</div></div><div><div class="sb" style="width:8px;height:8px"></div><div class="lbl">8</div></div>
+          <div><div class="sb" style="width:12px;height:12px"></div><div class="lbl">12</div></div><div><div class="sb" style="width:16px;height:16px"></div><div class="lbl">16</div></div>
+          <div><div class="sb" style="width:24px;height:24px"></div><div class="lbl">24</div></div><div><div class="sb" style="width:32px;height:32px"></div><div class="lbl">32</div></div>
+          <div><div class="sb" style="width:48px;height:48px"></div><div class="lbl">48</div></div><div><div class="sb" style="width:64px;height:64px"></div><div class="lbl">64</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="gt">Raios</div>
+        <div class="scale">
+          <div><div class="rb" style="border-radius:var(--radius-sm);width:56px"></div><div class="lbl">8</div></div>
+          <div><div class="rb" style="border-radius:var(--radius-md);width:56px"></div><div class="lbl">12</div></div>
+          <div><div class="rb" style="border-radius:var(--radius-lg);width:56px"></div><div class="lbl">18</div></div>
+          <div><div class="rb" style="border-radius:var(--radius-xl);width:56px"></div><div class="lbl">24</div></div>
+          <div><div class="rb" style="border-radius:var(--radius-full);width:64px;height:38px"></div><div class="lbl">pílula</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="gt">Sombras</div>
+        <div class="scale" style="gap:var(--space-4)">
+          <div style="width:110px;height:72px;border-radius:var(--radius-lg);background:var(--color-surface);box-shadow:var(--shadow);outline:1px solid var(--color-divider)"></div>
+          <div style="width:110px;height:72px;border-radius:var(--radius-lg);background:var(--color-surface);box-shadow:var(--shadow-strong)"></div>
+        </div>
+        <div class="lbl" style="text-align:left">shadow · painéis, menus — shadow-strong · modais, toasts</div>
+      </div>
+    </div>
+    <table style="margin-top:var(--space-8)">
+      <tr><th>Layout</th><th>Valor</th><th>Movimento</th><th>Valor</th></tr>
+      <tr><td class="m">layout-sidebar</td><td>248</td><td class="m">motion-quick</td><td>120 ms · hover, pressed</td></tr>
+      <tr><td class="m">layout-content</td><td>1120</td><td class="m">motion-fast</td><td>180 ms · fechar, tooltip</td></tr>
+      <tr><td class="m">layout-panel</td><td>420</td><td class="m">motion-medium</td><td>260 ms · abrir menu, modal</td></tr>
+      <tr><td class="m">layout-prose</td><td>720</td><td class="m">mascot-pop</td><td>420 ms · o sticker entra com leve overshoot</td></tr>
+      <tr><td class="m">control-sm/md/lg</td><td>32 / 38 / 48</td><td class="m">mascot-float</td><td>3 s · flutuação lenta em estados vazios</td></tr>
+    </table>
+  </section>
+
+  <!-- INTERAÇÃO -->
+  <section class="panel">
+    <h2>Regras de interação</h2>
+    <p class="legend">Escritas uma vez, seguidas por todo componente.</p>
+    <table>
+      <tr><th style="width:120px">Estado</th><th>Com borda (campo, botão secundário, card clicável)</th><th>Sem borda (nav, linha, fantasma)</th><th>Primária (pílula preta)</th></tr>
+      <tr><td><b>Hover</b></td><td>Só a borda escurece (<code class="i">border-hover</code>).</td><td><code class="i">tint-hover</code>. O texto suave vira texto.</td><td><code class="i">primary-hover</code>.</td></tr>
+      <tr><td><b>Pressed</b></td><td>Borda de hover + <code class="i">fill-2</code>.</td><td><code class="i">tint-pressed</code>.</td><td><code class="i">primary-pressed</code>, sem escala.</td></tr>
+      <tr><td><b>Foco</b></td><td colspan="3">Só pelo teclado (<code class="i">:focus-visible</code>): anel de 2 px em <code class="i">focus</code> (preto, off-white no escuro) a 2 px de distância. Campos: anel interno de 1,5 px e o fundo vira <code class="i">surface</code>.</td></tr>
+      <tr><td><b>Desabilitado</b></td><td colspan="3"><code class="i">fill-1</code> + <code class="i">text-disabled</code>, sem borda. O motivo aparece num texto de ajuda ("Conecte um número para enviar").</td></tr>
+      <tr><td><b>Carregando</b></td><td colspan="3">Mesmo tamanho: o spinner aparece no lugar do texto (invisível, segurando a largura). O gerúndio vai para leitor de tela (<code class="i">aria-busy</code>).</td></tr>
+      <tr><td><b>Selecionado</b></td><td>Anel de 1,5 px em <code class="i">text</code>.</td><td>Nav: <b>pílula preta</b> (<code class="i">primary</code>). Listas: <code class="i">tint-selected</code>. O peso da fonte nunca muda.</td><td>Não se aplica.</td></tr>
+      <tr><td><b>Erro</b></td><td>Anel <code class="i">danger</code> + texto abaixo dizendo o que fazer.</td><td>Não se aplica.</td><td>Não se aplica.</td></tr>
+    </table>
+  </section>
+
+  <div style="display:grid; gap:var(--gap-panels)">
+    <div class="theme" data-theme="light"><div class="inner">
+      <div class="tlabel">Ao vivo · claro</div>
+      <table>
+        <tr><th></th><th>Normal</th><th>Hover</th><th>Pressed</th><th>Foco</th><th>Desab.</th><th>Carreg.</th></tr>
+        <tr><td>Primária</td><td><button class="btn pri">Enviar</button></td><td><button class="btn pri h">Enviar</button></td><td><button class="btn pri p">Enviar</button></td><td><button class="btn pri f">Enviar</button></td><td><button class="btn pri d">Enviar</button></td><td><button class="btn pri l" aria-busy="true">Enviar<span class="sp"></span><span class="sr">Enviando…</span></button></td></tr>
+        <tr><td>Secundária</td><td><button class="btn sec">Copiar</button></td><td><button class="btn sec h">Copiar</button></td><td><button class="btn sec p">Copiar</button></td><td><button class="btn sec f">Copiar</button></td><td><button class="btn sec d">Copiar</button></td><td><button class="btn sec l" aria-busy="true">Copiar<span class="sp"></span><span class="sr">Copiando…</span></button></td></tr>
+        <tr><td>Fantasma</td><td><button class="btn gho">Voltar</button></td><td><button class="btn gho h">Voltar</button></td><td><button class="btn gho p">Voltar</button></td><td><button class="btn gho f">Voltar</button></td><td><button class="btn gho d">Voltar</button></td><td class="muted">não se aplica</td></tr>
+      </table>
+      <div class="cols2" style="margin-top:var(--space-5); gap:var(--space-5)">
+        <div><div class="nav"><span class="ni"></span>Webhooks</div><div class="nav h"><span class="ni"></span>Inbox</div><div class="nav s"><span class="ni"></span>Início</div></div>
+        <div><div class="fld">https://seu-app.com/webhook</div><div class="fld f">https://meu-crm.com/api/zap|</div><div class="fld e">meu-crm.com</div><div class="err">Use um endereço completo, começando com https://</div></div>
+      </div>
+    </div></div>
+    <div class="theme" data-theme="dark"><div class="inner">
+      <div class="tlabel">Ao vivo · escuro</div>
+      <table>
+        <tr><th></th><th>Normal</th><th>Hover</th><th>Pressed</th><th>Foco</th><th>Desab.</th><th>Carreg.</th></tr>
+        <tr><td>Primária</td><td><button class="btn pri">Enviar</button></td><td><button class="btn pri h">Enviar</button></td><td><button class="btn pri p">Enviar</button></td><td><button class="btn pri f">Enviar</button></td><td><button class="btn pri d">Enviar</button></td><td><button class="btn pri l" aria-busy="true">Enviar<span class="sp"></span><span class="sr">Enviando…</span></button></td></tr>
+        <tr><td>Secundária</td><td><button class="btn sec">Copiar</button></td><td><button class="btn sec h">Copiar</button></td><td><button class="btn sec p">Copiar</button></td><td><button class="btn sec f">Copiar</button></td><td><button class="btn sec d">Copiar</button></td><td><button class="btn sec l" aria-busy="true">Copiar<span class="sp"></span><span class="sr">Copiando…</span></button></td></tr>
+        <tr><td>Fantasma</td><td><button class="btn gho">Voltar</button></td><td><button class="btn gho h">Voltar</button></td><td><button class="btn gho p">Voltar</button></td><td><button class="btn gho f">Voltar</button></td><td><button class="btn gho d">Voltar</button></td><td class="muted">não se aplica</td></tr>
+      </table>
+      <div class="cols2" style="margin-top:var(--space-5); gap:var(--space-5)">
+        <div><div class="nav"><span class="ni"></span>Webhooks</div><div class="nav h"><span class="ni"></span>Inbox</div><div class="nav s"><span class="ni"></span>Início</div></div>
+        <div><div class="fld">https://seu-app.com/webhook</div><div class="fld f">https://meu-crm.com/api/zap|</div><div class="fld e">meu-crm.com</div><div class="err">Use um endereço completo, começando com https://</div></div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="cols2">
+    <section class="panel">
+      <h3>Mascote: sticker 3D</h3>
+      <div class="poses">
+        <figure><img src="mascote/espiando.png" alt=""><figcaption>Espiando · cabeçalhos, borda de painel</figcaption></figure>
+        <figure><img src="mascote/comemorando.png" alt=""><figcaption>Comemorando · 1ª mensagem, sucesso</figcaption></figure>
+        <figure><img src="mascote/curioso.png" alt=""><figcaption>Curioso · ajuda, suporte, dicas</figcaption></figure>
+        <figure><img src="mascote/esperando.png" alt=""><figcaption>Esperando · aguardando QR, processando</figcaption></figure>
+        <figure><img src="mascote/preocupado.png" alt=""><figcaption>Preocupado · erro, desconexão, cobrança</figcaption></figure>
+        <figure><img src="mascote/dormindo.png" alt=""><figcaption>Dormindo · estado vazio</figcaption></figure>
+      </div>
+      <ul class="rules" style="margin-top:var(--space-4)">
+        <li>É imagem (PNG/WebP transparente em <code class="i">design/mascote/</code>), nunca desenhado em CSS. Tamanhos: 32–48 px em linhas, 72–96 px em avisos, 120–160 px em estados vazios e onboarding.</li>
+        <li>Aparece em onboarding, estados vazios, sucesso, erros amigáveis e avisos de cobrança, espiando as bordas dos painéis.</li>
+        <li><b>Não</b> indica status de instância: o status é sempre ponto + texto.</li>
+        <li>Uma pose por momento, nunca dois mascotes na mesma tela.</li>
+      </ul>
+    </section>
+    <section class="panel">
+      <h3>Regras gerais e como escrevemos</h3>
+      <ul class="rules">
+        <li>No máximo <b>uma ação primária</b> (pílula preta) por tela.</li>
+        <li>Itens de nav e listas com 4 px de espaço entre si, nunca encostados.</li>
+        <li>Ícones: Lucide, traço de 1,75 px, 16/20 px. <b>Nunca o logo do WhatsApp</b> (D-60).</li>
+        <li><span class="do">Faça:</span> "você", frases curtas, verbo de ação no botão, termo técnico explicado na 1ª vez, erro = o que houve + o que fazer.</li>
+        <li><span class="dont">Evite:</span> trocadilho de pet e emoji na interface, sigla sem explicação, culpa.</li>
+        <li>Formatos: 09/12/2026 · 14h30 · R$ 39,90 · +55 11 99999-9999.</li>
+      </ul>
+    </section>
+  </div>
+
+</div>
+</body>
+</html>

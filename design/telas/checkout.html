@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Checkout do trial · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  /* Wizard: um card só, centrado na área principal. */
+  .wz-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .wz-wrap > .wz { flex: 1; display: flex; flex-direction: column; }
+  .wz-wrap > .wz { align-items: center; }
+  .wz-wrap > .wz > * { width: 100%; max-width: 640px; }
+  .wz .trail { margin-bottom: var(--space-2); }
+  .wz-wrap > .wz .foot { margin-top: auto; }
+  .wz { width: auto; background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-6); display: grid; gap: var(--space-5); }
+  .wz .crumb { font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; display: flex; justify-content: space-between; }
+  .wz .progress { margin: 0; }
+  .wz h2 { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 800; letter-spacing: var(--tracking-tight); }
+  .wz .lead { margin: 6px 0 0; color: var(--color-text-muted); }
+  .wz .field, .card .field { width: 100%; }
+  .wz .form { display: grid; gap: var(--space-4); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .wz .foot { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-5); border-top: 1px solid var(--color-divider); }
+  .wz .foot .grow { flex: 1; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .wz .fine { font-size: var(--text-caption); color: var(--color-text-muted); margin: 0; }
+  .wz .terms { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-caption); color: var(--color-text-muted); cursor: pointer; } .wz .terms .cbx { margin-top: 1px; }
+  .promise { display: grid; gap: var(--space-2); font-size: var(--text-small); margin: 0; padding: 0; list-style: none; }
+  .promise li { display: flex; gap: var(--space-2); align-items: flex-start; }
+  .promise li .ic { width: 16px; height: 16px; margin-top: 2px; flex: none; color: var(--color-success-text); }
+  .review { background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-4); }
+  .review .l a { font-weight: 700; color: var(--color-text); text-decoration: underline; font-size: var(--text-caption); margin-left: 8px; }
+  .pixbox { display: grid; grid-template-columns: 168px 1fr; gap: var(--space-4); align-items: center; background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-4); }
+  .pixbox .qrbox { width: 168px; height: 168px; } .pixbox .qrbox svg.qr { width: 148px; height: 148px; }
+  .pixbox p { margin: 0 0 var(--space-3); font-size: var(--text-small); color: var(--color-text-muted); }
+  .inline-err { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-danger-text); }
+  .note-warn { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-warn-text); background: var(--color-warn-bg); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .note-warn .ic, .inline-err .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  /* Instâncias depois do checkout */
+  .conn { display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--space-8); align-items: center; padding: var(--space-2) 0; }
+  .conn .qrcard { box-shadow: none; padding: 0; }
+  .conn .alt { margin: var(--space-4) 0 0; font-size: var(--text-small); color: var(--color-text-muted); }
+  .conn .alt a { font-weight: 700; color: var(--color-text); text-decoration: underline; }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+  .app { position: relative; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Checkout do trial · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const SIDE = side({active:'instancias'});
+const progress = n => `<div class="progress">${[0,1,2,3].map(i=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>`;
+const STEPS = ['Plano','Seus dados','Pagamento','Revisar'];
+const CHOSEN = ['Solo <em>· R$ 37</em>','Rafaela <em>· cartão</em>','Visa <em>· 2207</em>'];
+const trail = n => `<div class="trail" aria-label="Passo ${n} de 4">${STEPS.map((t,i)=>{
+  const st = i<n-1?'done':i===n-1?'now':'next';
+  const inner = st==='done' ? `<span class="no">${chk}</span>${CHOSEN[i]}` : `<span class="no">${i+1}</span>${t}`;
+  return (i?'<span class="sep"></span>':'')+`<span class="tp ${st}">${inner}</span>`;}).join('')}</div>`;
+const wz = (n, title, lead, body, foot) => `<div class="wz">${trail(n)}<div><h2>${title}</h2>${lead?`<p class="lead">${lead}</p>`:''}</div>${body}<div class="foot">${foot}</div></div>`;
+const head = `<div class="head"><div><h2>Conectar seu WhatsApp de verdade</h2><p>7 dias grátis com 1 número real. Hoje você não paga nada.</p></div><div class="ha"><button class="btn gho">Voltar ao sandbox</button></div></div>`;
+const page = (inner, s=SIDE) => `<div class="app">${s}<div class="main">${head}<div class="wz-wrap">${inner}</div></div></div>`;
+const back = `<button class="btn gho">Voltar</button>`;
+const cancel = `<button class="btn gho">Cancelar</button>`;
+
+const plans = (sel='Solo') => `<div class="opts">${[
+  ['Solo','1 instância','R$ 37','por mês'],
+  ['Builder','3 instâncias','R$ 97','R$ 32,33 cada'],
+  ['Constructor','10 instâncias','R$ 247','R$ 24,70 cada'],
+].map(([n,d,p,u])=>`<div class="opt ${n===sel?'s':''}"><div><b>${n}</b><span>${d}</span></div><div class="price">${p}<small>${u}</small></div></div>`).join('')}
+  <div class="opt d"><div><b>Agência</b><span>Mais de 10 instâncias, preço sob medida</span></div><div class="price" style="font-size:13px"><a style="text-decoration:underline">Falar com vendas</a></div></div></div>`;
+const step1 = (sel='Solo', extra='') => wz(1,'Escolha o plano','Todos os planos têm API, webhook, MCP e playground completos. Muda só o número de instâncias.',
+  plans(sel)+extra, `${cancel}<span class="grow">Hoje você não paga nada.</span><button class="btn pri">Continuar</button>`);
+
+const method = (sel='card', note='') => `<div class="field"><label>Forma de pagamento</label><div class="opts">
+  <div class="opt ${sel==='card'?'s':''}"><div><b>Cartão de crédito</b><span>Validamos com R$ 1,00, estornado na hora.</span></div><div class="price" style="font-weight:700;font-size:12px;color:var(--color-text-muted)">Visa ou Mastercard</div></div>
+  <div class="opt ${sel==='pix'?'s':''}"><div><b>Pix Automático</b><span>Você autoriza a cobrança mensal no app do banco.</span></div><div class="price" style="font-weight:700;font-size:12px;color:var(--color-text-muted)">sem cartão</div></div></div>${note}</div>`;
+const who = (doc='123.456.789-09', hint='Usado na cobrança.') => `<div class="field"><label>Nome completo ou razão social</label><div class="inp">Rafaela Cristina Albuquerque</div></div><div class="field"><label>CPF ou CNPJ</label><div class="inp mono">${doc}</div><div class="hint">${hint}</div></div>`;
+const step2 = (sel='card') => wz(2,'Seus dados','Quem paga e como.', `<div class="form">${method(sel)}${who()}</div>`, `${back}<span class="grow"></span><button class="btn pri">Continuar</button>`);
+
+const cardFields = (err='') => `<div class="field"><label>Número do cartão</label><div class="inp mono ${err?'e':''}">4984 1290 5531 2207<span class="end" style="font:700 11px var(--font-sans)">VISA</span></div>${err?`<div class="inline-err">${ic('alert')}<span>${err}</span></div>`:''}</div>
+  <div class="row2"><div class="field"><label>Validade</label><div class="inp mono">08/29</div></div><div class="field"><label>CVV</label><div class="inp mono">${err?'<span class="ph">3 dígitos</span>':'•••'}</div></div></div>
+  <div class="field"><label>Nome impresso no cartão</label><div class="inp">RAFAELA C ALBUQUERQUE</div></div>`;
+const step3card = (err='') => wz(3,'Dados do cartão','Hoje só validamos o cartão com R$ 1,00, estornado na hora. Na próxima etapa você revisa tudo antes de confirmar.', `<div class="form">${cardFields(err)}</div>`, `${back}<span class="grow">${ic('lock','width:13px;height:13px;vertical-align:-2px')} Processado pelo AbacatePay</span><button class="btn pri">Revisar</button>`);
+
+const summary = (plan='Solo', price='R$ 37', extra='') => `<div class="sum"><div class="l"><span>Plano ${plan}, a partir de 16/12</span><span>${price}/mês</span></div>${extra}<div class="l tot"><span>Total hoje</span><span>R$ 0,00</span></div></div>`;
+const reviewBox = (pay='Visa •••• 2207') => `<div class="review sum"><div class="l"><span>Plano</span><span>Solo · 1 instância<a>alterar</a></span></div><div class="l"><span>Pagamento</span><span>${pay}<a>alterar</a></span></div><div class="l"><span>Em nome de</span><span>Rafaela Cristina Albuquerque · 123.456.789-09<a>alterar</a></span></div></div>`;
+const promises = `<ul class="promise"><li>${ic('check')}<span><b>Hoje: R$ 0.</b> O trial vai até 16/12. A 1ª cobrança, de R$ 37, é nesse dia.</span></li><li>${ic('check')}<span>Avisamos por e-mail no 5º e no 6º dia.</span></li><li>${ic('check')}<span>Cancela em 1 clique em Conta, sem falar com ninguém.</span></li></ul>`;
+const step4 = (opts={}) => wz(4, opts.title||'Revise e confirme', '', `${reviewBox(opts.pay)}${opts.sum||summary()}${opts.prom??promises}<label class="terms"><span class="cbx">${chk}</span><span>Li e aceito os <a style="text-decoration:underline">termos de uso</a>. Sei que a conexão é pelo WhatsApp Web (não oficial) e que o WhatsApp pode desconectar o número. A cobrança renova todo mês até eu cancelar.</span></label>`,
+  `${back}<span class="grow"></span><button class="btn pri lg ${opts.busy?'l':''}" ${opts.busy?'aria-busy="true"':''}>${opts.btn||'Começar 7 dias grátis'}${opts.busy?'<span class="sp"></span>':''}</button>`);
+
+const B = [];
+B.push(board('01','passo 1 · plano','cabeçalho da página e, abaixo, um card só com o wizard; o Solo vem marcado', page(step1())));
+B.push(board('02','passo 2 · seus dados','forma de pagamento, nome e CPF/CNPJ', page(step2())));
+B.push(board('03','passo 3 · cartão','só os dados do cartão; o nome impresso vem preenchido', page(step3card())));
+B.push(board('04','passo 4 · revisar','tudo numa caixa com "alterar" em cada linha; o dinheiro fica escrito antes do botão', page(step4())));
+// 05 depois: destino desenhado na tela de Instâncias
+B.push(board('05','depois · Instâncias','o checkout fecha e cai em Instâncias · 02 (primeira vez): a instância nova com o QR ocupando o painel e o toast do trial', `<div class="card" style="max-width:720px;display:flex;align-items:center;gap:16px"><div style="flex:1"><b>Destino desenhado em <a href="instancias.html" style="color:inherit">instancias.html</a>, quadro 02.</b><p style="margin:4px 0 0;font-size:14px;color:var(--color-text-muted)">Fica num lugar só para os dois fluxos não divergirem.</p></div><a class="btn sec" href="instancias.html">Abrir Instâncias</a></div>`));
+
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=560) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
+const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
+B.push(`<div><div class="blabel">S1 · Checkout do trial · variações dos passos <span>— o que muda dentro do mesmo card</span></div><div class="sheet">
+  ${S('Passo 1 · plano maior','Builder escolhido: no trial funciona 1 instância; as outras liberam na 1ª cobrança.', card(`<div class="opts"><div class="opt s"><div><b>Builder</b><span>3 instâncias</span></div><div class="price">R$ 97<small>R$ 32,33 cada</small></div></div></div><div class="note-warn" style="margin-top:12px">${ic('alert')}<span>No trial você usa <b>1 instância</b>. As outras 2 liberam em 16/12, com a 1ª cobrança.</span></div>`))}
+  ${S('Passo 1 · trial já usado','CPF, cartão ou WhatsApp que já fez trial: avisa logo no começo, antes de pedir dados.', card(`<div class="note-warn">${ic('alert')}<span><b>O trial grátis é um por pessoa e este WhatsApp já usou em outubro.</b> Você pode assinar direto, com reembolso integral em até 7 dias. O sandbox continua grátis.</span></div>`))}
+  ${S('Passo 3 · Pix Automático','Pix no lugar do cartão: autoriza no banco e o card avança para Revisar sozinho.', `<div class="wz" style="width:600px;padding:var(--space-6)"><div><h2 style="font-size:22px">Autorize no seu banco</h2><p class="lead">Nada é cobrado agora; você autoriza a cobrança mensal de até R$ 37 a partir de 16/12.</p></div><div class="pixbox"><div class="qrbox"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div><div><p>No app do banco: <b>Pix › Pix Automático</b> e escaneie.</p><button class="btn sec sm">${ic('copy','width:14px;height:14px')}Copiar código Pix</button><div style="margin-top:12px"><span class="status s-wait"><span class="dot"></span>Aguardando o banco</span></div></div></div></div>`)}
+  ${S('Passo 3 · Pix expirado','O código vale 30 min; gera outro no mesmo lugar.', card(`<div class="pixbox" style="background:none;padding:0"><div class="qrbox exp"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg><div class="over"><button class="btn pri sm">Gerar outro</button></div></div><div><p><b>Este código expirou.</b> Gere outro e autorize no app do banco.</p></div></div>`))}
+  ${S('Passo 3 · cartão recusado','Ao confirmar no passo 4, o banco recusou: volta para o passo 3 com o motivo traduzido. Só o CVV é limpo.', card(`<div class="form" style="display:grid;gap:16px">${cardFields('Seu banco recusou: cartão sem limite para validação. Tente outro cartão ou use Pix Automático.')}</div>`))}
+  ${S('Passo 4 · confirmando','Botão carrega e o card trava; não dá para confirmar duas vezes.', card(`<div style="display:flex;gap:12px;align-items:center"><button class="btn pri lg l" aria-busy="true">Começar 7 dias grátis<span class="sp"></span></button><span style="font-size:12px;color:var(--color-text-muted)">Validando com o banco… não feche esta página.</span></div>`))}
+  ${S('Passo 4 · assinar direto','Quem já usou o trial: o resumo cobra hoje e o botão diz o valor.', card(`<div class="sum"><div class="l"><span>Plano Solo</span><span>R$ 37,00/mês</span></div><div class="l tot"><span>Total hoje</span><span>R$ 37,00</span></div></div><div style="margin-top:16px"><button class="btn pri lg">Assinar por R$ 37/mês</button></div>`))}
+  ${S('Gateway fora do ar','Nada foi cobrado; diz isso primeiro. Fica no topo do card.', `<div class="banner err" style="max-width:600px"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos falar com o meio de pagamento.</b> Nada foi cobrado. Tente de novo em alguns minutos.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`)}
+  ${S('Passo 2 · Pix Automático','O Pix Automático exige endereço (Woovi, D-116): só com Pix aparecem CEP e número; o resto vem do CEP.', card(`<div class="form" style="display:grid;gap:16px">${method('pix')}${who()}<div class="row2"><div class="field"><label>CEP</label><div class="inp mono">04538-133</div></div><div class="field"><label>Número</label><div class="inp mono">3477</div></div></div><div class="hint" style="margin-top:-8px">Av. Brigadeiro Faria Lima · Itaim Bibi · São Paulo/SP</div></div>`))}
+  ${S('Passo 2 · CNPJ e nome longos','Valida o dígito na hora e mostra a razão social encontrada.', card(`<div class="form" style="display:grid;gap:16px">${who('12.345.678/0001-95','Constructor Soluções Digitais e Marketing para Pequenas Empresas Ltda · encontrado na Receita')}</div>`))}
+  ${S('Carregando','Esqueleto do card no tamanho final.', `<div class="wz" style="width:600px" aria-busy="true">${sk('50%',12,0)}${sk('100%',6,0)}${sk('45%',22,0)}${[1,2,3].map(()=>sk('100%',58,0)).join('')}</div>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Checkout do trial · onde o trial aparece depois <span>— só em Conta (assinatura), nunca nas telas de trabalho</span></div><div class="sheet">
+  ${S('Conta · assinatura em trial','Única tela com o card do trial: plano, data, forma de pagamento e cancelar.', card(`<div class="card-h"><h3>Assinatura</h3><span class="status s-wait"><span class="dot"></span>Trial até 16/12</span></div><div class="sum"><div class="l"><span>Plano</span><span>Solo · 1 instância</span></div><div class="l"><span>1ª cobrança</span><span>16/12 · R$ 37,00</span></div><div class="l"><span>Pagamento</span><span>Visa •••• 2207</span></div></div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn sec sm">Mudar plano</button><button class="btn gho sm">Cancelar trial</button></div>`))}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Checkout do trial · estados</h1>
+<p>Mantém o cabeçalho da página; o que antes eram duas caixas vira um card só, em 4 passos: <b>Plano → Seus dados (forma de pagamento, nome, CPF/CNPJ) → Pagamento (cartão ou Pix) → Revisar</b>. Ao confirmar, cai na tela de Instâncias com a nova instância pronta para conectar. O trial só aparece em Conta.</p>
+<p><b>Decisões aplicadas:</b> Pix Automático pela Woovi, com o mesmo trial do cartão (D-106); cartão pelo AbacatePay · trial libera 1 instância em qualquer plano · CPF/CNPJ obrigatório.</p></div>` + B.join('');
+</script>
+</body>
+</html>

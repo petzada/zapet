@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Tela Playground · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .pg { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--gap-panels); flex: 1; min-height: 0; }
+  .card .field { width: 100%; }
+  .form { display: grid; gap: var(--space-4); }
+  .acts { display: flex; align-items: center; gap: var(--space-3); }
+  .acts .note { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .convo-h { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+  .convo-h .pic { width: 36px; height: 36px; border-radius: 50%; background: var(--color-fill-2); display: grid; place-items: center; color: var(--color-text-muted); flex: none; }
+  .convo-h b { display: block; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .convo-h span { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .convo-h .btn { margin-left: auto; }
+  .chat { min-height: 300px; }
+  .ce { display: grid; place-items: center; text-align: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); color: var(--color-text-muted); font-size: var(--text-small); }
+  .ce img { width: 112px; }
+  .ce b { color: var(--color-text); font-size: var(--text-body); }
+  .resp-empty { border-radius: var(--radius-md); background: var(--color-fill-1); color: var(--color-text-muted); font-size: var(--text-small); padding: var(--space-4); text-align: center; }
+  .seg2 { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-full); background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .seg2 span { height: 28px; padding: 0 12px; border-radius: var(--radius-full); display: inline-flex; align-items: center; font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); }
+  .seg2 span.s { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 2px rgba(18,18,18,.1), inset 0 0 0 1px var(--color-border); }
+  .btnlist { display: grid; gap: var(--space-2); }
+  .btnlist .inp { justify-content: space-between; }
+  .inline-err { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-caption); color: var(--color-danger-text); }
+  .inline-warn { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-warn-text); background: var(--color-warn-bg); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Playground · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
+const head = (sub='Monte uma mensagem, envie e veja o código que faz a mesma coisa.') => `<div class="head"><div><h2>Playground</h2><p>${sub}</p></div><div class="ha"><button class="btn gho">${ic('book')}Ver na documentação</button></div></div>`;
+
+const instSel = (dot='var(--color-success)', name='Atendimento da Clínica Sorriso Odontologia Integrada', extra='') => `<div class="field"><label>Instância</label><div class="inp sel"><span class="lead"><span class="dot" style="background:${dot}"></span><span>${name}</span></span><span class="chev">${ic('chev')}</span></div>${extra}</div>`;
+const toField = (val='+55 11 99999-0000', hint='Seu WhatsApp do cadastro. No modo teste, só ele recebe de verdade.', err=false) => `<div class="field"><label>Para</label><div class="inp mono ${err?'e':''}">${val}${err?'':'<span class="end" style="font-family:var(--font-sans);font-size:12px">você</span>'}</div><div class="hint ${err?'err':''}">${hint}</div></div>`;
+const types = (sel='Texto') => `<div class="field"><label>Tipo</label><div class="chips">${[['text','Texto'],['image','Imagem'],['file','Documento'],['mic','Áudio'],['btns','Botões']].map(([i,l])=>`<span class="chip ${l===sel?'s':''}">${ic(i)}${l}</span>`).join('')}<span class="chip">Mais tipos ${ic('chev')}</span></div></div>`;
+const msgField = (t='Oi, Rafaela! Seu horário na Clínica Sorriso está confirmado para amanhã, 10/12, às 9h. Responda 1 para confirmar ou 2 para remarcar.', count='139 / 4.096') => `<div class="field"><label>Mensagem</label><div class="inp ta">${t}</div><span class="count">${count}</span></div>`;
+const sendBtn = (label='Enviar', cls='pri', extra='') => `<div class="acts"><button class="btn ${cls}">${ic('send')}${label}</button>${extra}</div>`;
+
+const codeJS = (to='+55 11 99999-0000') => `<div class="card"><div class="card-h"><h3>O mesmo, em código</h3><small>atualiza enquanto você digita</small></div><div class="code">
+  <div class="bar"><span class="tab s">JavaScript</span><span class="tab">curl</span><span class="tab">Prompt p/ IA</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div>
+<pre><span class="k">await</span> zapet.messages.send(<span class="s">"inst_7Kx2aP9"</span>, {
+  to: <span class="s">"${to}"</span>,
+  text: <span class="s">"Oi, Rafaela! Seu horário na Clínica</span>
+<span class="s">    Sorriso está confirmado para amanhã…"</span>,
+});</pre></div></div>`;
+
+const convo = (inner, sub='Você · +55 11 99999-0000', extra=`<button class="btn sec sm">Simular mensagem recebida</button>`) => `<div class="card"><div class="convo-h"><span class="pic">${ic('user')}</span><div style="min-width:0"><b>Rafaela Cristina Albuquerque</b><span>${sub}</span></div>${extra}</div><div class="chat">${inner}</div></div>`;
+const chat8 = `
+  <span class="day">Hoje</span>
+  <div class="bub out">Oi! Teste do Zapet funcionando? 🚀<div class="meta">13:58 ${ic('dcheck')} lida</div></div>
+  <div class="bub in sim">Funcionando! Recebi aqui.<div class="meta">13:58</div></div>
+  <div class="bub out">Perfeito. Agora vou mandar uma com botões.<div class="meta">13:59 ${ic('dcheck')} lida</div></div>
+  <div class="bub out">Você prefere manhã ou tarde?<div class="btnrow"><span>Manhã</span><span>Tarde</span></div><div class="meta">14:00 ${ic('dcheck')} entregue</div></div>
+  <div class="bub in sim">Manhã<div class="meta">14:01</div></div>
+  <div class="bub out">Oi, Rafaela! Seu horário na Clínica Sorriso está confirmado para amanhã, 10/12, às 9h. Responda 1 para confirmar ou 2 para remarcar.<div class="meta">14:03 ${ic('check')}</div></div>`;
+const resp201 = `<div class="card"><div class="card-h"><h3>Resposta da API</h3><small>POST /v1/instances/inst_7Kx2aP9/messages</small></div><div class="resp"><div class="rh"><span class="http ok">201 Created</span>184 ms<span class="copy">Copiar</span></div><pre>{
+  <span class="k">"id"</span>: <span class="s">"msg_9fQ2kL7"</span>,
+  <span class="k">"status"</span>: <span class="s">"sent"</span>,
+  <span class="k">"chat"</span>: {
+    <span class="k">"chat_id"</span>: <span class="s">"chat_5V8kQ2"</span>,
+    <span class="k">"type"</span>: <span class="s">"user"</span>,
+    <span class="k">"phone"</span>: <span class="s">"+5511999990000"</span>,
+    <span class="k">"name"</span>: <span class="s">"Rafaela Cristina Albuquerque"</span>
+  }
+}</pre></div></div>`;
+
+const B = [];
+// 01
+B.push(board('01','padrão','modo teste, texto, conversa com 6 mensagens (enviadas e simuladas), resposta 201', `<div class="app">${side({active:'playground'})}<div class="main">${testStrip}${head()}
+  <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel()}${toField()}${types()}${msgField()}${sendBtn()}</div></div>${codeJS()}</div>
+  <div class="stack">${convo(chat8)}${resp201}</div></div>
+</div></div>`));
+
+// 02 primeira vez
+B.push(board('02','primeira vez','conversa vazia, destinatário já preenchido, texto sugerido', `<div class="app">${side({active:'playground'})}<div class="main">${testStrip}${head('Mande sua primeira mensagem. Depois copie o código para o seu app.')}
+  <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel()}${toField()}${types()}${msgField('Oi! Esta é minha primeira mensagem pelo Zapet 🎉','50 / 4.096')}${sendBtn('Enviar minha 1ª mensagem')}</div></div>${codeJS().replace(/Oi, Rafaela! Seu horário na Clínica<\/span>\n<span class="s">    Sorriso está confirmado para amanhã…"/,'Oi! Esta é minha primeira mensagem pelo Zapet 🎉"')}</div>
+  <div class="stack">${convo(`<div class="ce"><img src="${M}esperando.png" alt=""><b>Nenhuma mensagem ainda</b>Clique em Enviar e a conversa aparece aqui, igual ao WhatsApp.</div>`)}<div class="card"><div class="card-h"><h3>Resposta da API</h3></div><div class="resp-empty">Depois do envio, a resposta da API aparece aqui, com o <code style="font-family:var(--font-mono)">id</code> da mensagem.</div></div></div></div>
+</div></div>`));
+
+// 03 erro 422
+B.push(board('03','número inválido','422 invalid_phone: o campo marca o erro e a resposta mostra o hint; nada entra na conversa', `<div class="app">${side({active:'playground'})}<div class="main">${testStrip}${head()}
+  <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel()}${toField('9999-000','Faltou o DDD. Use DDD + número, ex.: 11 99999-9999.',true)}${types()}${msgField()}${sendBtn()}</div></div>${codeJS('9999-000')}</div>
+  <div class="stack">${convo(chat8.split('<div class="bub out">Oi, Rafaela!')[0])}
+  <div class="card"><div class="card-h"><h3>Resposta da API</h3><small>POST /v1/instances/inst_7Kx2aP9/messages</small></div><div class="resp"><div class="rh"><span class="http err">422 Unprocessable</span>41 ms<span class="copy">Copiar</span></div><pre>{
+  <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/invalid_phone"</span>,
+  <span class="k">"title"</span>: <span class="s">"Número inválido"</span>,
+  <span class="k">"status"</span>: 422,
+  <span class="k">"detail"</span>: <span class="s">"\\"9999-000\\" não parece um telefone."</span>,
+  <span class="k">"code"</span>: <span class="s">"invalid_phone"</span>,
+  <span class="hl"><span class="k">"hint"</span>: <span class="s">"Use DDD + número, ex.: 11 99999-9999, ou +DDI para outros países."</span></span>,
+  <span class="k">"request_id"</span>: <span class="s">"req_9fA3xQ"</span>
+}</pre></div></div></div></div>
+</div></div>`));
+
+// 04 produção
+B.push(board('04','produção','envio real: botão "Enviar de verdade", sem faixa de teste, curl com a key zp_live_ mascarada', `<div class="app">${side({active:'playground', mode:'live', plan:'Solo · 1 de 1 instância'})}<div class="main">${head('Mensagens enviadas daqui são reais e chegam no WhatsApp do destinatário.')}
+  <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel('var(--color-success)','Loja Centro')}${toField('+55 11 99999-0000','Seu WhatsApp do cadastro. A mensagem chega no seu celular.')}${types()}${msgField('Teste de produção: pedido #4821 saiu para entrega 🛵','52 / 4.096')}${sendBtn('Enviar de verdade','pri','<span class="note">Sai do número +55 11 98765-4321</span>')}</div></div>
+  <div class="card"><div class="card-h"><h3>O mesmo, em código</h3><small>atualiza enquanto você digita</small></div><div class="code"><div class="bar"><span class="tab">JavaScript</span><span class="tab s">curl</span><span class="tab">Prompt p/ IA</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div>
+<pre>curl https://api.zapet.com.br/v1/instances/inst_Lc4n7R/messages \\
+  -H <span class="s">"Authorization: Bearer <span class="secret">zp_live_8fK2mQ9xaLp4</span>"</span> \\
+  -H <span class="s">"Content-Type: application/json"</span> \\
+  -d <span class="s">'{"to":"+5511999990000",
+      "text":"Teste de produção: pedido #4821…"}'</span></pre></div></div></div>
+  <div class="stack">${convo(`<span class="day">Hoje</span><div class="bub out">Teste de produção: pedido #4821 saiu para entrega 🛵<div class="meta">14:12 ${ic('dcheck')} entregue</div></div>`, 'Você · +55 11 99999-0000', '')}${resp201.replace('inst_7Kx2aP9','inst_Lc4n7R').replace('msg_9fQ2kL7','msg_Pq81Zt')}</div></div>
+</div></div>`));
+
+// 05 carregando
+const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
+B.push(board('05','carregando','esqueletos no formato final; o formulário costuma chegar antes da conversa', `<div class="app">${side({active:'playground'})}<div class="main">${testStrip}${head()}
+  <div class="pg"><div class="stack"><div class="card" aria-busy="true">${sk('30%',14,20)}${[1,2,3].map(()=>sk('25%',10,8)+sk('100%',38,18)).join('')}${sk('100%',96,18)}${sk('110px',38,0)}</div></div>
+  <div class="stack"><div class="card" aria-busy="true">${sk('45%',14,24)}<div style="display:grid;gap:10px">${sk('55%',36,0)}<div style="justify-self:end;width:60%">${sk('100%',36,0)}</div>${sk('40%',36,0)}<div style="justify-self:end;width:70%">${sk('100%',52,0)}</div></div></div></div></div>
+</div></div>`));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=560) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Playground · tipos de mensagem <span>— o formulário muda abaixo dos chips; o resto da tela fica igual</span></div><div class="sheet">
+  ${S('Imagem','URL ou arquivo (até 16 MB). A legenda é opcional. A prévia aparece na conversa.', card(`<div class="form">${types('Imagem')}<div class="field"><label>Imagem</label><div class="seg2"><span class="s">Link</span><span>Enviar arquivo</span></div><div class="inp mono" style="margin-top:6px">https://clinica-sorriso.com.br/promo-dezembro.jpg</div></div><div class="field"><label>Legenda <span style="color:var(--color-text-muted);font-weight:500">· opcional</span></label><div class="inp">Promoção de dezembro: clareamento com 20% off</div></div></div>`))}
+  ${S('Botões','Texto + até 3 botões de resposta. A resposta do contato chega como message.received.', card(`<div class="form">${types('Botões')}<div class="field"><label>Texto</label><div class="inp">Você prefere manhã ou tarde?</div></div><div class="field"><label>Botões <span style="color:var(--color-text-muted);font-weight:500">· 2 de 3</span></label><div class="btnlist"><div class="inp">Manhã<span class="end">${ic('x')}</span></div><div class="inp">Tarde<span class="end">${ic('x')}</span></div><button class="btn gho sm" style="justify-self:start">${ic('plus')}Adicionar botão</button></div></div></div>`))}
+  ${S('Mais tipos (aberto)','Os outros 7 tipos da API (D-22), no menu padrão do sistema.', `<div class="anchor" style="align-items:flex-start"><span class="chip h">Mais tipos ${ic('chev')}</span><div class="menu">${[['video','Vídeo'],['sticker','Figurinha'],['pin','Localização'],['user','Contato'],['list','Lista de opções'],['poll','Enquete'],['smile','Reação']].map(([i,l],k)=>`<div class="mi ${k===1?'h':''}">${ic(i)}${l}</div>`).join('')}</div></div>`)}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Playground · erros e avisos <span>— cada um diz o que houve e o que fazer; problema da conta vai na faixa, problema do envio fica no formulário</span></div><div class="sheet">
+  ${S('Instância desconectada (409)','O seletor mostra o estado e oferece reconectar ali mesmo.', card(`<div class="form">${instSel('var(--color-danger)','Bot de Teste do Agente de IA',`<div class="inline-err">${ic('alert','width:14px;height:14px')}Desconectou às 14h30.<a style="color:inherit;font-weight:700;text-decoration:underline">Reconectar</a></div>`)}${sendBtn('Enviar','pri d')}</div>`))}
+  ${S('Fornecedor fora (503)','Automático (D-75). problem+json completo (D-93): diz que não é o código da pessoa, quando tentar de novo e que o estado é desconhecido.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http err">503 Service Unavailable</span>8,0 s · Retry-After: 30</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/provider_unavailable"</span>,
+  <span class="k">"title"</span>: <span class="s">"Instabilidade no fornecedor do WhatsApp"</span>, <span class="k">"status"</span>: 503,
+  <span class="k">"detail"</span>: <span class="s">"Não é o seu código: o fornecedor não respondeu."</span>,
+  <span class="k">"code"</span>: <span class="s">"provider_unavailable"</span>, <span class="k">"retry_after"</span>: 30,
+  <span class="k">"hint"</span>: <span class="s">"Repita com a mesma Idempotency-Key; não enviamos duas vezes."</span>,
+  <span class="k">"request_id"</span>: <span class="s">"req_4Hn8Qa"</span> }</pre></div>`)}
+  ${S('Limite por segundo (429)','Raro no playground; aparece se a pessoa clicar muito rápido. Diz quanto esperar.', `<div class="resp" style="max-width:560px"><div class="rh"><span class="http warn">429 Too Many Requests</span>12 ms · Retry-After: 1</div><pre>{ <span class="k">"type"</span>: <span class="s">"https://docs.zapet.com.br/errors/rate_limited"</span>,
+  <span class="k">"title"</span>: <span class="s">"Muitas mensagens por segundo"</span>, <span class="k">"status"</span>: 429,
+  <span class="k">"code"</span>: <span class="s">"rate_limited"</span>, <span class="k">"retry_after"</span>: 1,
+  <span class="k">"hint"</span>: <span class="s">"Até 10 mensagens por segundo por instância. O SDK espera e tenta de novo sozinho."</span>,
+  <span class="k">"request_id"</span>: <span class="s">"req_7Tp2Lc"</span> }</pre></div>`)}
+  ${S('Mensagem duplicada (D-47)','Mesma mensagem para o mesmo número em menos de 10 s não é reenviada. Não é erro: é proteção.', card(`<div class="form">${sendBtn()}<div class="inline-warn">${ic('alert','width:14px;height:14px;flex:none;margin-top:1px')}<span><b>Mensagem igual enviada há 4 s, não reenviamos.</b> Isso evita mensagens em dobro quando o app repete a chamada. Mude o texto ou espere 10 s.</span></div></div>`))}
+  ${S('Conta suspensa (402)','Problema da conta: faixa no topo (como no Início) e Enviar desabilitado.', `<div style="display:grid;gap:12px;max-width:720px"><div class="banner err"><span class="bt"><b>API pausada por falta de pagamento.</b> O playground volta a enviar assim que o pagamento cair.</span><span class="ba"><button class="btn dan sm">Pagar R$ 37</button></span></div>${card(sendBtn('Enviar','pri d','<span class="note">Pausado até o pagamento</span>'))}</div>`)}
+  ${S('Offline','Enviar desabilitado com o motivo; o rascunho fica.', card(sendBtn('Enviar','pri d','<span class="note">Sem conexão. Seu rascunho está salvo.</span>')))}
+  ${S('Envio lento (> 2 s)','O botão mantém a largura; o texto ao lado tranquiliza.', card(`<div class="acts" style="display:flex;gap:12px;align-items:center"><button class="btn pri l" aria-busy="true">${ic('send')}Enviar<span class="sp"></span></button><span class="note" style="font-size:12px;color:var(--color-text-muted)">Ainda enviando… o WhatsApp está demorando para responder.</span></div>`))}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S3 · Playground · conversa e resposta <span>— o que muda depois de enviar ou simular</span></div><div class="sheet">
+  ${S('Status avançando','Ao vivo: relógio → ✓ enviada → ✓✓ entregue → ✓✓ lida. Sem azul do WhatsApp.', card(`<div class="chat" style="min-height:0"><div class="bub out sending">Enviando agora<div class="meta">14:20 ${ic('clock')}</div></div><div class="bub out">Enviada<div class="meta">14:20 ${ic('check')}</div></div><div class="bub out">Entregue<div class="meta">14:20 ${ic('dcheck')} entregue</div></div><div class="bub out">Lida<div class="meta">14:21 ${ic('dcheck')} lida</div></div></div>`,420))}
+  ${S('Na fila (202 queued)','O fornecedor demorou mais de 8 s (D-78): a API responde 202 e o resultado chega por webhook. A bolha mostra o relógio.', card(`<div class="chat" style="min-height:0"><div class="bub out sending">Segue o endereço da clínica<div class="meta">14:20 ${ic('clock')} na fila · o resultado chega por message.sent</div></div></div>`,420))}
+  ${S('Falhou depois da fila','Veio de um 202 e terminou em message.failed. A bolha fica vermelha com o motivo e o botão de repetir.', card(`<div class="chat" style="min-height:0"><div class="bub out failed">Segue o endereço da clínica<div class="meta">${ic('alert')} Não enviada · o fornecedor não respondeu · Tentar de novo</div></div></div>`,420))}
+  ${S('Mensagem simulada recebida','"Simular" cria uma recebida e mostra o evento que seu webhook recebe.', `<div style="display:grid;grid-template-columns:300px 1fr;gap:12px;max-width:900px">${card(`<div class="chat" style="min-height:0"><div class="bub in sim">Quero remarcar para sexta<div class="meta">14:22</div></div></div>`)}<div class="resp"><div class="rh"><span class="http ok">webhook</span>message.received · entregue ao seu app (200)</div><pre>{
+  <span class="k">"event"</span>: <span class="s">"message.received"</span>,
+  <span class="k">"chat"</span>: {
+    <span class="k">"chat_id"</span>: <span class="s">"chat_5V8kQ2"</span>,
+    <span class="k">"name"</span>: <span class="s">"Rafaela Cristina Albuquerque"</span>
+  },
+  <span class="k">"message"</span>: { <span class="k">"text"</span>: <span class="s">"Quero remarcar para sexta"</span> }
+}</pre></div></div>`)}
+  ${S('Texto no limite','Contador vermelho no máximo; Enviar continua liberado (4.096 é o limite, não passa dele).', card(`<div class="form"><div class="field"><label>Mensagem</label><div class="inp ta" style="max-height:120px;overflow:hidden">Termos de consentimento da Clínica Sorriso Odontologia Integrada para tratamento de dados pessoais, incluindo nome, telefone, histórico de consultas, imagens de exames e preferências de contato, conforme a LGPD…</div><span class="count max">4.096 / 4.096</span></div></div>`))}
+  ${S('Contato sem nome, número estrangeiro','Sem nome, o cabeçalho usa o número. DDI fora do Brasil é aceito com +.', card(`<div class="convo-h" style="border:0;margin:0;padding:0"><span class="pic">${ic('user')}</span><div><b>+44 7700 900123</b><span>sem nome no WhatsApp</span></div></div>`,420))}
+  ${S('1ª mensagem da conta','A mesma celebração do Início (cabeçalho caramelo por alguns segundos) e o passo 2 do checklist fica marcado.', `<div class="head party" style="max-width:760px"><img src="${M}comemorando.png" alt=""><div><h2>Primeira mensagem enviada em 1 min 48 s!</h2><p>Copie o código ao lado para fazer o mesmo no seu app.</p></div></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Tela Playground · estados</h1>
+<p>Quadros 01–05 são telas inteiras; S1–S3 são folhas com as partes que mudam. A tela tem formulário e código à esquerda, conversa e resposta da API à direita.</p>
+<p><b>Decisões aplicadas:</b> item próprio no menu, logo abaixo de Início · destinatário padrão é o WhatsApp da própria pessoa · 5 tipos visíveis + "Mais tipos" · produção sem modal, com "Enviar de verdade" e key mascarada.</p></div>` + B.join('');
+</script>
+</body>
+</html>

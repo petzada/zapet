@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Conta · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  .acc { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+  .acc > * { width: 100%; max-width: 760px; }
+  .acc .tabs { margin-bottom: var(--space-6); }
+  .blk { display: grid; gap: var(--space-4); }
+  .blk + .blk { margin-top: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--color-divider); }
+  .blk h3 { margin: 0; font-size: var(--text-title-sm); }
+  .blk .hint2 { margin: 2px 0 0; font-size: var(--text-small); color: var(--color-text-muted); }
+  .top { display: flex; align-items: flex-start; gap: var(--space-3); }
+  .top > div { flex: 1; min-width: 0; }
+  .plan { font-size: 22px; font-weight: 800; letter-spacing: var(--tracking-tight); margin: 0; }
+  .kv { display: grid; gap: 2px; }
+  .kv .r { display: grid; grid-template-columns: 180px minmax(0,1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: var(--text-small); }
+  .kv .r:last-child { border-bottom: 0; }
+  .kv .r > span:first-child { color: var(--color-text-muted); }
+  .kv .r b { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .use { display: flex; align-items: center; gap: var(--space-3); }
+  .use i { width: 140px; height: 6px; border-radius: 6px; background: var(--color-fill-2); overflow: hidden; display: inline-block; }
+  .use i b { display: block; height: 100%; background: var(--color-primary); }
+  .acts2 { display: flex; gap: var(--space-2); align-items: center; }
+  .acts2 .grow { flex: 1; }
+  .note-warn, .note-info, .note-ok { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-small); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+  .note-warn { color: var(--color-warn-text); background: var(--color-warn-bg); }
+  .note-info { color: var(--color-text); background: var(--color-fill-1); }
+  .note-ok { color: var(--color-success-text); background: var(--color-success-bg); }
+  .note-warn > span, .note-info > span, .note-ok > span { flex: 1; }
+  .note-warn .ic, .note-info .ic, .note-ok .ic { width: 16px; height: 16px; flex: none; }
+  .note-info a, .note-warn a { font-weight: 700; text-decoration: underline; color: inherit; }
+  .inv { display: grid; }
+  .inv .r { display: grid; grid-template-columns: 92px minmax(0,1fr) 104px 128px 132px; gap: var(--space-3); align-items: center; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: var(--text-small); }
+  .inv .r.hd { font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 700; padding-top: 0; }
+  .inv .r .d { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-muted); }
+  .inv .r .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .inv .r .a { text-align: right; }
+  .inv .r .a .lnk2 { font-weight: 700; font-size: var(--text-caption); text-decoration: underline; color: var(--color-text); }
+  .inv .r .a .muted2 { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .inv .r .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .form { display: grid; gap: var(--space-4); }
+  .form .field, .card .field, .modal .field { width: 100%; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .lockrow { display: flex; align-items: center; gap: var(--space-2); }
+  .lockrow .inp { flex: 1; }
+  .exp { display: grid; gap: var(--space-2); }
+  .exp .x { display: flex; align-items: center; gap: var(--space-3); background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); font-size: var(--text-small); }
+  .exp .x span { flex: 1; color: var(--color-text-muted); }
+  .danger { border: 1px solid var(--color-danger-bg); border-radius: var(--radius-md); padding: var(--space-4); display: flex; gap: var(--space-3); align-items: center; }
+  .danger > div { flex: 1; }
+  .danger b { display: block; } .danger span { font-size: var(--text-small); color: var(--color-text-muted); }
+  .nt { display: grid; }
+  .nt .r { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
+  .nt .r:last-child { border-bottom: 0; }
+  .nt .r b { display: block; font-size: var(--text-small); }
+  .nt .r span.d { display: block; font-size: var(--text-caption); color: var(--color-text-muted); margin-top: 2px; }
+  .nt .r .lk { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); }
+  .nt .r .lk .ic { width: 13px; height: 13px; }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Conta · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const TABS = ['Assinatura','Faturas','Perfil','Notificações','Dados'];
+const tabs = t => `<div class="tabs">${TABS.map(x=>`<span class="${x===t?'s':''}">${x}</span>`).join('')}</div>`;
+const head = `<div class="head"><div><h2>Conta</h2><p>Assinatura, faturas, perfil, avisos e seus dados.</p></div></div>`;
+const LIVE = (p='Constructor · 12 instâncias') => side({project:'Todos os projetos', active:'none', mode:'live', plan:p});
+const page = (tab, body, s=LIVE(), pre='', post='') => `<div class="app">${s}<div class="main">${pre}${head}<div class="card acc">${tabs(tab)}${body}</div>${post}</div></div>`;
+const B = [];
+
+// 01 Assinatura
+const subTop = (plan, price, status, sub) => `<div class="top"><div><p class="plan">${plan}</p><p class="hint2">${sub}</p></div><div style="flex:none;text-align:right"><p class="plan">${price}</p>${status}</div></div>`;
+const kvPay = (more='') => `<div class="r"><span>Forma de pagamento</span><b>Visa •••• 2207 · vence 08/29</b><button class="btn sec sm">Trocar</button></div>${more}`;
+B.push(board('01','assinatura','plano, próxima cobrança, pagamento e uso; a dica da D-10 aparece porque outro plano sai mais barato', page('Assinatura', `
+  <div class="blk">${subTop('Constructor','R$ 326,80','<span class="status s-ok"><span class="dot"></span>Ativa</span>','10 instâncias incluídas · R$ 247 + 2 extras')}
+  <div class="kv"><div class="r"><span>Próxima cobrança</span><b>05/01 · R$ 326,80</b><span></span></div>${kvPay()}
+    <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>12 de 10 instâncias · 2 extras</b></span><span></span></div></div>
+  <div class="note-info">${ic('spark')}<span>Com 12 instâncias, vale conversar sobre o plano Agência. <a>Falar com vendas</a></span></div></div>
+  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar assinatura</button></div></div>`)));
+
+// 02 Faturas
+const stx = { paid:'<span class="status s-ok"><span class="dot"></span>Paga</span>', open:'<span class="status s-off"><span class="dot"></span>Em aberto</span>', ref:'<span class="status s-idle"><span class="dot"></span>Reembolsada</span>' };
+const nf = { dl:'', ask:'', wait:'', pay:'<button class="btn sec sm">Pagar</button>', none:'<span class="muted2">—</span>', refund:'<button class="btn sec sm">Pedir reembolso</button>' };
+const invRow = ([d,desc,v,s,a]) => `<div class="r"><span class="d">${d}</span><span class="desc">${desc}</span><span class="v">${v}</span><span>${stx[s]}</span><span class="a">${nf[a]}</span></div>`;
+const INV = [
+  ['05/12/26','Constructor + 2 extras','R$ 326,80','paid','ask'],
+  ['05/11/26','Constructor + 2 extras','R$ 326,80','paid','wait'],
+  ['05/10/26','Constructor + 1 extra','R$ 286,90','paid','dl'],
+  ['05/09/26','Upgrade de Builder para Constructor','R$ 247,00','paid','dl'],
+  ['05/08/26','Builder','R$ 97,00','paid','dl'],
+  ['05/07/26','Builder','R$ 97,00','paid','dl'],
+  ['05/06/26','Builder · 1ª cobrança','R$ 97,00','paid','dl'],
+];
+const invList = (rows=INV) => `<div class="inv"><div class="r hd"><span>Data</span><span>Descrição</span><span style="text-align:right">Valor</span><span>Status</span><span></span></div>${rows.map(invRow).join('')}</div>`;
+B.push(board('02','faturas','desde junho; cada linha com valor e status; pagar e reembolso aparecem só quando cabem', page('Faturas', `${invList()}`)));
+
+// 03 Perfil
+B.push(board('03','perfil','login com Google trava o e-mail; WhatsApp de avisos e dados de cobrança ficam aqui', page('Perfil', `<div class="form">
+  <div class="blk"><h3>Você</h3>
+    <div class="field"><label>Nome</label><div class="inp">Rafaela Cristina Albuquerque</div></div>
+    <div class="field"><label>E-mail de login</label><div class="lockrow"><div class="inp d">rafaela.albuquerque@clinicasorriso.com.br</div></div><div class="hint">Você entra com Google, então o e-mail vem da sua conta Google.</div></div>
+    <div class="field"><label>WhatsApp para avisos</label><div class="lockrow"><div class="inp mono">+55 11 99812-3344</div><button class="btn sec sm">Trocar</button></div><div class="hint">Avisos de trial e cobrança. Não é usado em nenhuma instância.</div></div></div>
+  <div class="blk"><h3>Dados de cobrança</h3>
+    <div class="row2"><div class="field"><label>Nome completo ou razão social</label><div class="inp">Clínica Sorriso Odontologia Integrada e Estética Ltda.</div></div><div class="field"><label>CPF ou CNPJ</label><div class="inp mono">12.345.678/0001-90</div></div></div></div>
+  <div class="acts2"><span class="grow"></span><button class="btn pri">Salvar</button></div></div>`)));
+
+// 04 Dados
+B.push(board('04','dados','exportar a Inbox e excluir a conta; com assinatura ativa, excluir explica que precisa cancelar antes', page('Dados', `
+  <div class="blk"><div><h3>Exportar Inbox</h3><p class="hint2">Conversas e contatos de todas as instâncias. Você pode exportar quantas vezes quiser.</p></div>
+    <div class="acts2"><div class="chips"><span class="chip s">CSV</span><span class="chip">JSON</span></div><span class="grow"></span><button class="btn sec">Exportar</button></div>
+    <div class="exp"><div class="x">${ic('file','width:16px;height:16px')}<b>inbox-2026-12-08.csv</b><span>48 MB · expira em 15/12</span><button class="btn sec sm">Baixar</button></div><div class="x">${ic('file','width:16px;height:16px')}<b>inbox-2026-12-09.json</b><span><span class="sp" style="width:10px;height:10px;display:inline-block;vertical-align:-1px"></span> Preparando… avisamos por e-mail</span></div></div></div>
+  <div class="blk"><div><h3>Excluir conta</h3><p class="hint2">Apaga instâncias, conversas, chaves e webhooks. Antes, é preciso cancelar a assinatura.</p></div>
+    <div class="danger"><div><b>Sua assinatura está ativa</b><span>Cancele em Assinatura; quando o período pago acabar, você pode excluir a conta aqui.</span></div><button class="btn dan d" disabled>Excluir conta</button></div></div>`)));
+
+// 05 Trial
+B.push(board('05','assinatura no trial','é aqui que o trial aparece depois do checkout: data, primeira cobrança e cancelar', page('Assinatura', `
+  <div class="blk">${subTop('Solo','R$ 37','<span class="status s-wait"><span class="dot"></span>Trial</span>','1 instância · trial até 16/12')}
+  <div class="kv"><div class="r"><span>Primeira cobrança</span><b>16/12 · R$ 37,00</b><span></span></div><div class="r"><span>Forma de pagamento</span><b>Pix Automático · Nubank</b><button class="btn sec sm">Trocar</button></div>
+    <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>1 de 1 instância</b></span><span></span></div></div>
+  <div class="note-info">${ic('clock')}<span>Avisamos por e-mail e WhatsApp em 14/12 e 15/12, antes da cobrança.</span></div></div>
+  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar trial</button></div></div>`, LIVE('Solo · trial até 16/12'))));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=760) => `<div class="card" style="max-width:${w}px;display:grid;gap:16px">${inner}</div>`;
+const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
+B.push(`<div><div class="blabel">S1 · Conta · variações <span>— o que muda dentro das abas</span></div><div class="sheet">
+  ${S('Sem plano (modo teste)','Vazio padrão com o caminho para o checkout.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><img class="sm" src="../mascote/curioso.png" alt=""><h3>Você ainda está no sandbox</h3><p>Teste à vontade. Quando quiser um número de verdade, são 7 dias grátis.</p><div class="acts"><button class="btn pri">Conectar meu WhatsApp de verdade</button></div></div>`))}
+  ${S('Mudança agendada','Vinda de Mudar de plano.', card(`<div class="note-warn">${ic('clock')}<span><b>Muda para Builder (R$ 97/mês) em 05/01.</b> Até lá, nada muda.</span><button class="btn sec sm">Cancelar mudança</button></div>`))}
+  ${S('Cancelada','Funciona até o fim do período pago (D-46).', card(`${subTop('Constructor','R$ 326,80','<span class="status s-idle"><span class="dot"></span>Cancelada</span>','Funciona até 05/01 · nada mais será cobrado')}<div class="note-info">${ic('clock')}<span>Depois de 05/01 a API pausa, e os números são desligados 3 dias depois. <a>Exportar Inbox</a></span><button class="btn pri sm">Reativar assinatura</button></div>`))}
+  ${S('Conta suspensa','Faixa da suspensão + atalho para a página de pagar.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Fatura de 05/12 em aberto.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>${invList([['05/12/26','Constructor + 2 extras','R$ 326,80','open','pay'],INV[1]])}`))}
+  ${S('Reembolso possível','Só a 1ª cobrança, até 7 dias, uma vez (D-38). O botão some depois do prazo.', card(`${invList([['09/12/26','Solo · 1ª cobrança','R$ 37,00','paid','refund']])}<p class="hint2" style="font-size:13px;margin:0">Pode pedir reembolso até 16/12.</p>`))}
+  ${S('Reembolsada','Linha fica no histórico.', card(invList([['09/12/26','Solo · 1ª cobrança · estornado em 10/12','R$ 37,00','ref','none']])))}
+  ${S('Faturas vazias (trial)','Diz quando sai a primeira.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><h3>Nenhuma fatura ainda</h3><p>A primeira sai em 16/12, quando o trial acaba: R$ 37,00 no Pix Automático.</p></div>`))}
+  ${S('Faturas fora do ar','Só a aba falha; o resto da Conta segue.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos carregar as faturas agora.</b> Nada mudou na sua assinatura.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`))}
+  ${S('Carregando','Esqueletos no formato das linhas.', card(`${sk('40%',22,14)}${sk('100%',44,8)}${sk('100%',44,8)}${sk('100%',44,0)}`))}
+  ${S('Erro no campo','Depois de tentar salvar: o erro fica embaixo do campo e o botão volta ao normal.', card(`<div class="field"><label>CPF ou CNPJ</label><div class="inp mono e">12.345.678/0001-00</div><div class="hint" style="color:var(--color-danger-text)">Esse CNPJ não é válido. Confira os dígitos.</div></div><div class="acts2"><span class="grow"></span><button class="btn pri">Salvar</button></div>`))}
+</div></div>`);
+
+const modal = inner => `<div class="modal" style="width:500px">${inner}</div>`;
+B.push(`<div><div class="blabel">S2 · Conta · ações <span>— modais de cada ação</span></div><div class="sheet">
+  ${S('Trocar forma de pagamento','Os mesmos campos do checkout.', modal(`<h3>Trocar forma de pagamento</h3><div class="opts" style="margin-bottom:12px"><div class="opt s"><div><b>Cartão de crédito</b><span>Visa, Master, Elo</span></div></div><div class="opt"><div><b>Pix Automático</b><span>Autoriza no app do banco</span></div></div></div><div class="field" style="margin-bottom:12px"><label>Número do cartão</label><div class="inp mono">5502 0911 4407 8831<span class="end" style="font:700 11px var(--font-sans)">MASTER</span></div></div><div class="row2"><div class="field"><label>Validade</label><div class="inp mono">11/30</div></div><div class="field"><label>CVV</label><div class="inp mono">•••</div></div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Salvar cartão</button></div>`))}
+  ${S('Cancelar assinatura','Diz até quando funciona e o que acontece depois; sem pesquisa obrigatória.', modal(`<h3>Cancelar a assinatura?</h3><ul><li>Tudo funciona até <b>05/01</b>, e nada mais é cobrado.</li><li>Depois, a API pausa e os 12 números são desligados em 08/01.</li><li>Conversas e chaves ficam guardadas até 04/02. <a style="font-weight:700;text-decoration:underline">Exportar Inbox</a></li></ul><div class="foot"><button class="btn sec">Manter assinatura</button><button class="btn dan">Cancelar assinatura</button></div>`))}
+  ${S('Pedir reembolso','Valor, efeito imediato e prazo do estorno.', modal(`<h3>Pedir reembolso de R$ 37,00?</h3><p>A assinatura é cancelada agora e o número é desconectado. O estorno aparece no seu Pix em até 1 dia útil.</p><div class="foot"><button class="btn sec">Voltar</button><button class="btn dan">Cancelar e reembolsar</button></div>`))}
+  ${S('Trocar WhatsApp de avisos','Confirma com código no número novo.', modal(`<h3>Confirme o número novo</h3><p>Mandamos um código de 6 dígitos para +55 11 97000-5566.</p><div class="field"><label>Código</label><div class="inp mono f">48 19 0_</div><div class="hint">Não chegou? Reenviar em 0:42</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Confirmar</button></div>`))}
+  ${S('Excluir conta (sem assinatura)','Pede o e-mail; apaga em 7 dias, com desfazer.', modal(`<h3>Excluir sua conta?</h3><ul><li>Instâncias, conversas, chaves e webhooks são apagados em <b>16/12</b>.</li><li>Até lá, dá para desfazer entrando de novo.</li><li>Faturas ficam guardadas, como exige a lei.</li></ul><div class="field"><label>Digite seu e-mail para confirmar</label><div class="inp">rafaela.albuquerque@clinicasorriso.com.br</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn dan">Excluir conta</button></div>`))}
+</div></div>`);
+
+
+// ── Item 6: Notificações e menu do avatar ──
+const EM = 'rafaela.albuquerque@clinicasorrisointegrada.com.br';
+const sw = (on, label) => `<span class="sw ${on?'on':''}">${label}<i></i></span>`;
+const ALERTS = [
+  ['Número desconectado','Quando um número de produção fica fora do ar por mais de 10 minutos. Se vários caírem juntos, vem um e-mail só.'],
+  ['Webhook pausado','Quando o seu endpoint falha por 24 horas seguidas e paramos de tentar.'],
+  ['Exportação pronta','O link para baixar as conversas que você pediu.'],
+];
+const ALWAYS = [['Trial e assinatura','Quando o teste acaba e quando a assinatura muda.'],['Recibos','Um por pagamento aprovado.'],['Cobrança que falhou','Para você resolver antes de algo parar.']];
+const alertRows = (on=[1,1,1]) => ALERTS.map(([t,d],i)=>`<div class="r"><div><b>${t}</b><span class="d">${d}</span></div>${sw(on[i], on[i]?'Ligado':'Desligado')}</div>`).join('');
+const notif = ({on=[1,1,1], pre=''}={}) => `${pre}<div class="blk"><div><h3>Avisos por e-mail</h3><p class="hint2">Vão para <b style="color:var(--color-text)">${EM}</b>, o e-mail de login. Só instâncias de produção geram aviso.</p></div><div class="nt">${alertRows(on)}</div></div>
+  <div class="blk"><div><h3>Sempre enviados</h3><p class="hint2">São sobre o seu pagamento, então não dá para desligar.</p></div><div class="nt">${ALWAYS.map(([t,d])=>`<div class="r"><div><b>${t}</b><span class="d">${d}</span></div><span class="lk">${ic('lock')}Sempre</span></div>`).join('')}</div></div>`;
+B.push(board('06','notificações','aba nova; cada switch salva na hora; os e-mails de pagamento aparecem travados, com o motivo', page('Notificações', notif())));
+B.push(board('07','notificações · tudo desligado','avisa na página o que a pessoa deixa de saber; o toast confirma o último switch', page('Notificações', notif({on:[0,0,0], pre:`<div class="note-warn" style="margin-bottom:var(--space-6)">${ic('alert')}<span><b>Todos os avisos estão desligados.</b> Se um número cair ou o webhook pausar, você só vai saber abrindo o painel.</span></div>`}), LIVE(), '', `<div class="toasts fixed"><div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Aviso desligado</b><span>Exportação pronta</span></div><div class="ta"><button class="btn sec sm">Desfazer</button></div></div></div>`)));
+
+const amenu = ({orgs=false, dot=false}={}) => `<div class="menu amenu">
+  <div class="me"><b>Rafaela Cristina Albuquerque</b><span>${EM}</span></div><div class="msep"></div>
+  ${orgs?`<div class="mlabel">Organizações</div><div class="mi"><span class="oavt">CS</span><span class="t">Clínica Sorriso Odontologia Integrada</span><span class="cur">${ic('check','width:14px;height:14px')}</span></div><div class="mi h"><span class="oavt">AP</span><span class="t">Agência Pixel Marketing Digital</span></div><div class="msep"></div>`:''}
+  <div class="mi">${ic('file')}Conta e faturas${dot?'<span class="rdot" aria-label="Fatura em aberto"></span>':''}</div>
+  <div class="mi ${orgs?'':'h'}">${ic('user')}Perfil</div>
+  <div class="mi">${ic('alert')}Notificações</div>
+  <div class="mlabel">Tema</div><div class="theme"><div class="seg"><span class="s">Claro</span><span>Escuro</span><span>Sistema</span></div></div>
+  <div class="msep"></div>
+  <div class="mi">${ic('smile')}Ajuda e suporte</div>
+  <div class="mi">${ic('book')}Documentação<span class="why">${ic('ext','width:12px;height:12px')}</span></div>
+  <div class="mi">${ic('wifi')}Status do serviço<span class="why">${ic('ext','width:12px;height:12px')}</span></div>
+  <div class="msep"></div>
+  <div class="mi">${ic('arrow')}Sair</div></div>`;
+const homeBg = `<div class="head"><div><h2>Início</h2><p>Clínica Sorriso · 12 instâncias no ar</p></div></div><div class="card" style="flex:1;opacity:.55"><div class="sk" style="height:22px;width:40%;margin-bottom:16px"></div><div class="sk" style="height:120px;margin-bottom:12px"></div><div class="sk" style="height:120px"></div></div>`;
+B.push(board('08','menu do avatar','abre pelo card do rodapé; conta, perfil e avisos em cima, tema no meio, ajuda e sair embaixo', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Constructor · 12 instâncias', open:true})}<div class="main">${homeBg}</div>${amenu()}</div>`));
+B.push(board('09','menu do avatar · duas organizações e fatura em aberto','convidada para outra organização: troca com um clique; ponto vermelho no avatar e na linha Conta', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Constructor · 12 instâncias', open:true, dot:true})}<div class="main">${homeBg}</div><div style="position:absolute;left:var(--space-6);bottom:104px">${amenu({orgs:true, dot:true}).replace('menu amenu','menu amenu" style="position:static')}</div></div>`));
+
+const unsubPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
+B.push(board('10','descadastrar pelo e-mail','link no rodapé de cada aviso; funciona sem login e dá para desfazer', unsubPage(`<img class="mascot" src="${M}dormindo.png" alt=""><div class="acard"><div class="center" style="text-align:center"><h1>Você não recebe mais avisos de webhook pausado</h1><p class="lead">Para ${EM}. Os outros avisos e os e-mails de pagamento continuam.</p></div><button class="btn sec lg full">Desfazer</button><p class="fine">Quer mudar outros avisos? <a>Abrir Notificações</a></p></div>`)));
+
+B.push(`<div><div class="blabel">S3 · Conta · notificações e menu <span>— o que muda em cada parte</span></div><div class="sheet">
+  ${S('Salvando','O switch fica esmaecido enquanto salva; não vira botão.', card(`<div class="nt"><div class="r"><div><b>Webhook pausado</b></div><span class="sw on" style="opacity:.55" aria-busy="true">Salvando…<i></i></span></div></div>`,560))}
+  ${S('Não salvou','Volta ao estado anterior e diz na linha.', card(`<div class="nt"><div class="r"><div><b>Webhook pausado</b><span class="d" style="color:var(--color-danger-text)">Não conseguimos salvar. Continua ligado. <a style="font-weight:700;text-decoration:underline;color:inherit">Tentar de novo</a></span></div>${sw(true,'Ligado')}</div></div>`,560))}
+  ${S('E-mail voltando','Faixa no topo da aba quando o provedor recusa os avisos.', `<div class="note-warn" style="max-width:640px">${ic('alert')}<span><b>Os avisos estão voltando.</b> O provedor do seu e-mail recusou os 2 últimos. Confira a caixa ou fale com o suporte.</span><button class="btn sec sm">Falar com o suporte</button></div>`)}
+  ${S('Membro convidado','Preferências são de cada pessoa; os e-mails de pagamento vão só para o dono.', card(`<div class="blk"><div><h3>Sempre enviados</h3><p class="hint2">Trial, recibos e cobranças vão para Rafaela, dona da organização.</p></div></div>`,560))}
+  ${S('Mudou em outra aba','Ao voltar para a página, os switches recarregam; sem aviso.', `<span style="font-size:13px;color:var(--color-text-muted)">Comportamento, sem desenho próprio.</span>`)}
+  ${S('Desfeito (descadastro)','Depois de Desfazer na página do e-mail.', `<div class="acard"><div style="text-align:center"><h1 style="font-size:20px;margin:0">Avisos de webhook pausado ligados de novo</h1><p class="lead">Pode fechar esta aba.</p></div></div>`)}
+  ${S('Link de descadastro inválido','Link adulterado ou de uma conta excluída.', `<div class="acard"><div style="text-align:center"><h1 style="font-size:20px;margin:0">Este link não vale mais</h1><p class="lead">Entre no painel para mudar seus avisos em Conta › Notificações.</p></div><button class="btn sec full">Entrar</button></div>`)}
+  ${S('Saiu','Sair não pede confirmação; cai na Entrada com esta faixa.', `<div class="banner info" style="max-width:520px"><span class="bi">${ic('check')}</span><span class="bt"><b>Você saiu.</b> Até a próxima.</span></div>`)}
+  ${S('Menu · teclado','Setas navegam, Enter abre, Esc fecha e devolve o foco ao card.', `<div class="menu" style="width:272px"><div class="mi">${ic('file')}Conta e faturas</div><div class="mi f">${ic('user')}Perfil</div><div class="mi">${ic('alert')}Notificações</div></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Conta · estados</h1>
+<p>Cabeçalho e um card com abas: Assinatura, Faturas, Perfil, Notificações, Dados. Quadros 06–10 e S3 são o item 6 (notificações e menu do avatar). Recebe o trial (checkout), a mudança agendada (mudar de plano) e a fatura em aberto (suspensão).</p>
+<p><b>Decisões aplicadas:</b> reembolso por botão na linha da fatura, só enquanto vale · afiliados ficam fora (tela "Indicações" depois) · excluir conta exige cancelar antes.</p></div>` + B.join('');
+</script>
+</body>
+</html>

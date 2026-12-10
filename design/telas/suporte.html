@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Suporte com IA · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app.wsup { grid-template-columns: var(--layout-sidebar) minmax(0,1fr) 420px; height: 820px; }
+  .bg-list .ev { grid-template-columns: 62px minmax(0,1fr) 58px; } .bg-list .ev .r { text-align: right; }
+  .tform { display: grid; gap: var(--space-3); }
+  .tform .field { width: 100%; }
+  .tform .inc { font-size: var(--text-caption); color: var(--color-text-muted); display: grid; gap: 4px; }
+  .tform .inc span { display: flex; gap: var(--space-2); align-items: center; } .tform .inc .ic { width: 14px; height: 14px; color: var(--color-success-text); }
+  .hist { display: grid; gap: var(--space-1); }
+  .hist h4 { margin: var(--space-2) 0 var(--space-1); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); }
+  .hist .hi { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); }
+  .hist .hi.s { background: var(--color-fill-1); }
+  .hist .hi b { font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hist .hi span { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .phones { width: 1280px; background: var(--color-bg); border-radius: 16px; padding: var(--space-8); display: flex; gap: var(--space-8); justify-content: center; }
+  .phone { width: 375px; height: 760px; border-radius: 28px; box-shadow: inset 0 0 0 1px var(--color-border), var(--shadow); overflow: hidden; display: flex; }
+  .phone .sup { flex: 1; border-radius: 28px; box-shadow: none; }
+  .ptag { font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); text-align: center; margin-top: var(--space-2); }
+  .demo .sup.mini { max-width: 420px; }
+  .demo .msgs.mini { padding: 0; } .demo .sup.mini .msgs { justify-content: flex-start; padding: var(--space-3); }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Suporte com IA · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const LIVE = {mode:'live', plan:'Builder · 3 de 3 instâncias', active:'ajuda', project:'Clínica Sorriso'};
+const AV = `<div class="av"><img src="${M}curioso.png" alt=""></div>`;
+const ai = (inner, fb=false) => `<div class="ai">${AV}<div class="bd">${inner}${fb?`<div class="fb"><button class="btn gho sm icon" aria-label="Ajudou">👍</button><button class="btn gho sm icon" aria-label="Não ajudou">👎</button><span>Ajudou?</span></div>`:''}</div></div>`;
+const me = t => `<div class="bub out">${t}</div>`;
+const comp = (val='', f=false, send=true) => `<div class="comp"><div class="box ${f?'f':''}"><span class="tx">${val||'<span class="ph">Descreva o problema ou cole o erro</span>'}</span><button class="btn ${val?'pri':'d'} sm icon" aria-label="Enviar">${ic('send','width:14px;height:14px')}</button></div><div class="fine">IA treinada na doc do Zapet. Não vê o conteúdo das suas mensagens.</div></div>`;
+const sh = (sub='IA · responde na hora · ticket se não resolver') => `<div class="sh"><div class="tt"><b>Suporte</b><span>${sub}</span></div><button class="btn gho sm icon" aria-label="Histórico">${ic('clock','width:15px;height:15px')}</button><button class="btn gho sm icon" aria-label="Nova conversa">${ic('plus','width:15px;height:15px')}</button><button class="btn gho sm icon" aria-label="Fechar">${ic('x','width:15px;height:15px')}</button></div>`;
+const ctx = (t='Vendo: Webhooks · Clínica Sorriso') => `<div class="ctx"><span class="chip">${ic('pin','width:13px;height:13px')}${t}${ic('x','width:12px;height:12px')}</span></div>`;
+const sup = (msgs, {head=sh(), c=ctx(), compose=comp()}={}) => `<aside class="sup">${head}${c}<div class="msgs">${msgs}</div>${compose}</aside>`;
+
+// fundo: Webhooks com falhas
+const bgRows = [
+  ['14:32:08','message.received','Maria Fernanda de Albuquerque Santos: "Oi, meu pedido já saiu?"','err','500'],
+  ['14:31:40','message.received','Rafael Cunha: "Pode ser às 15h?"','err','500'],
+  ['14:30:12','message.sent','Loja Centro → +55 11 91234-5678','err','500'],
+  ['14:29:47','message.status','delivered · msg_9fQ2kL7','err','500'],
+  ['14:27:03','message.status','read · msg_Pq81Zt','ok','200'],
+  ['14:25:19','instance.disconnected','Bot de Teste do Agente de IA','ok','200'],
+  ['14:22:51','message.received','Joana: 🎤 áudio de 0:42','ok','200'],
+  ['14:21:30','message.received','Carlos Eduardo: "Obrigado!"','ok','200'],
+];
+const evRow = ([t,e,txt,cls,code]) => `<div class="ev"><span class="t">${t}</span><span class="n"><code>${e}</code>${txt}</span><span class="r ${cls}">${code}</span></div>`;
+const bgBodyWh = `<div class="card bg-list"><div class="card-h"><h3>Entregas</h3><span class="sw">Só falhas<i></i></span></div>${bgRows.map(evRow).join('')}</div>`;
+const bgBodyConta = `<div class="card" style="max-width:560px"><div class="card-h"><h3>Assinatura</h3><span class="status s-ok"><span class="dot"></span>Ativa</span></div><div class="sum"><div class="l"><span>Plano</span><span>Builder · 3 instâncias</span></div><div class="l"><span>Última cobrança</span><span>05/12 · R$ 97,00</span></div><div class="l"><span>Próxima</span><span>05/01 · R$ 97,00</span></div><div class="l"><span>Pagamento</span><span>Visa •••• 2207</span></div></div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn sec sm">Mudar plano</button><button class="btn gho sm">Cancelar assinatura</button></div></div>`;
+const bgBodyInst = `<div class="card">${[['Loja Centro','+55 11 91234-5678','s-ok','Conectada'],['Atendimento Clínica','+55 11 98765-4321','s-off','Desconectada'],['Bot de Teste do Agente de IA','+55 11 97777-1234','s-ok','Conectada']].map(([n,p,c,t])=>`<div class="ev"><span class="t">${({'Loja Centro':'inst_Lc4n','Atendimento Clínica':'inst_7Kx2'})[n]||'inst_Qm2r'}</span><span class="n"><b>${n}</b> · ${p}</span><span class="status ${c}"><span class="dot"></span>${t}</span></div>`).join('')}</div>`;
+const bgMain = (title='Webhooks', sub='Webhook do projeto Clínica Sorriso: seu app recebe aqui cada mensagem e mudança de status.', body=bgBodyWh) => `<div class="main"><div class="head"><div><h2>${title}</h2><p>${sub}</p></div></div>${body}</div>`;
+const page = (panel, main=bgMain()) => `<div class="app wsup">${side(LIVE)}${main}${panel}</div>`;
+
+const diagWh = (now='') => `<div class="diag"><div class="dh">${ic('hook','width:15px;height:15px')}Webhook de produção${now?'<span class="status s-ok"><span class="dot"></span>Voltou</span>':'<span class="status s-off"><span class="dot"></span>Falhando</span>'}</div><dl><dt>URL</dt><dd>xkqzbn.supabase.co/functions/v1/zapet-webhook</dd><dt>Últimos 30 min</dt><dd>14 de 14 entregas com 500</dd><dt>Erro do seu app</dt><dd>TypeError em index.ts:14</dd></dl>${now}</div>`;
+const actResend = (st='', inner='') => `<div class="actc ${st}"><div class="ah"><div class="ai2">${ic('refresh','width:15px;height:15px')}</div><div><b>Reenviar as 14 entregas que falharam</b><span>Do último 14:01 até agora. Dá para repetir quantas vezes quiser.</span></div></div>${inner||`<div class="af"><span class="grow">Faça isso depois de publicar a correção.</span><button class="btn gho sm">Agora não</button><button class="btn pri sm">Confirmar</button></div>`}</div>`;
+
+const conv = `${me('meu webhook parou de receber mensagem do nada, o lovable diz que está tudo certo')}
+${ai(`<div class="tool">${ic('check','width:13px;height:13px')}Consultei os webhooks e os erros recentes do projeto</div>${diagWh()}<p>O Zapet está entregando, mas a <b>sua Edge Function responde 500</b>. Ela quebra ao ler <code>message.text</code> quando chega um evento sem texto, como <code>message.status</code> ou um áudio.</p><p>Cole isto no Lovable:</p><div class="code"><div class="bar"><span class="tab s">Prompt</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre style="white-space:pre-wrap">Na Edge Function zapet-webhook, responda 200 para todo evento e use body.message?.text ?? "" para eventos sem texto.</pre></div>${actResend()}`, true)}`;
+
+const B = [];
+B.push(board('01','conversa · webhook falhando','a pessoa pergunta do jeito dela; a IA consulta a conta, mostra o dado real, entrega o prompt e propõe a ação reversível', page(sup(conv))));
+
+const sugs = `<div class="sugs">${[['hook','Meu webhook está falhando'],['play','Como testar sem servidor?'],['alert','Recebi um erro e não entendi'],['phone','Meu número desconectou']].map(([i,t])=>`<div class="sug">${ic(i)}${t}</div>`).join('')}</div>`;
+B.push(board('02','primeira abertura','saudação curta e quatro sugestões da tela atual; o chip mostra o que a IA já sabe e pode ser tirado', page(sup(`${ai(`<p><b>Oi, Rafaela.</b> Sou a IA de suporte do Zapet. Vejo o status das suas instâncias, os webhooks e os erros recentes, e resolvo algumas coisas por aqui mesmo.</p><p>Se eu não resolver, abro um ticket e a resposta chega no seu e-mail em até 48 h úteis.</p>`)}${sugs}`, {compose:comp('',true)}))));
+
+const refund = (st='crit', inner='') => `<div class="actc ${st}"><div class="ah"><div class="ai2">${ic('arrow','width:15px;height:15px;transform:rotate(180deg)')}</div><div><b>Reembolsar a 1ª cobrança</b><span>Builder · paga em 05/12 · Visa •••• 2207</span></div></div>
+  <div class="sum"><div class="l"><span>Valor</span><span>R$ 97,00</span></div><div class="l"><span>Assinatura</span><span>cancelada hoje, sem nova cobrança</span></div><div class="l"><span>Instâncias</span><span>3 param agora; dados por 30 dias</span></div></div>
+  ${inner||`<div class="note-warn" style="display:flex;gap:8px;font-size:12px;color:var(--color-warn-text);background:var(--color-warn-bg);border-radius:var(--radius-md);padding:8px 12px">${ic('alert','width:14px;height:14px;flex:none;margin-top:1px')}<span><b>Não dá para desfazer.</b> Para voltar, você assina de novo, sem trial.</span></div><div class="af"><button class="btn gho sm">Agora não</button><button class="btn pri sm">Confirmar reembolso de R$ 97,00</button></div>`}</div>`;
+B.push(board('03','ação crítica · reembolso','dentro do prazo do CDC; o cartão diz valor, consequência e que não volta; só o clique da pessoa executa', page(sup(`${me('quero cancelar e pedir o dinheiro de volta, não vou usar mais')}${ai(`<div class="tool">${ic('check','width:13px;height:13px')}Conferi a assinatura e o prazo de reembolso</div><p>Sua 1ª cobrança foi há <b>5 dias</b>, então você tem direito ao reembolso integral (até 7 dias, pelo CDC). Antes, se for algo que dá para resolver, me conta o que aconteceu?</p>${refund()}`, true)}`, {c:ctx('Vendo: Conta · assinatura')}), bgMain('Conta','Plano, pagamento e dados da organização Clínica Sorriso Odontologia Integrada.', bgBodyConta))));
+
+const ticket = (sent=false) => sent ? `<div class="actc done"><div class="ah"><div class="ai2">${chk}</div><div><b>Ticket #482 aberto</b><span>Resposta em até 48 h úteis no rafaela.albuquerque@clinicasorrisointegrada.com.br. Ela também aparece aqui no histórico.</span></div></div></div>` : `<div class="actc"><div class="tform"><div class="ah"><div class="ai2">${ic('send','width:15px;height:15px')}</div><div><b>Abrir um ticket</b><span>Uma pessoa da equipe responde por e-mail em até 48 h úteis.</span></div></div>
+  <div class="field"><label>Resumo (pode editar)</label><div class="inp ta" style="min-height:84px;font-size:13px">Instância inst_7Kx2 desconecta toda madrugada (logged_out às 03:10, 03:12 e 03:40 nos últimos 3 dias). Reconectar resolve até a noite seguinte. Celular fica carregando e com internet.</div></div>
+  <div class="inc"><b style="color:var(--color-text)">Vai junto:</b><span>${ic('check')}Tela, projeto e instância (inst_7Kx2)</span><span>${ic('check')}Últimos 20 eventos de conexão e erros</span><span>${ic('check')}Esta conversa</span><span style="color:var(--color-text-muted)">${ic('lock','width:14px;height:14px;color:var(--color-text-muted)')}Nunca o conteúdo das suas mensagens</span></div>
+  <div class="af"><button class="btn gho sm">Voltar</button><button class="btn pri sm">Enviar ticket</button></div></div></div>`;
+B.push(board('04','ticket','a IA não resolveu; o resumo vem pronto e editável, e a tela diz o que vai junto e o que nunca vai', page(sup(`${me('já reconectei 3 vezes essa semana, sempre cai de madrugada')}${ai(`<div class="tool">${ic('check','width:13px;height:13px')}Consultei os eventos de conexão da inst_7Kx2</div><p>O WhatsApp encerrou a sessão (<code>logged_out</code>) três madrugadas seguidas. Isso não aparece na doc como causa conhecida, então prefiro que alguém da equipe olhe.</p>${ticket()}`)}`, {c:ctx('Vendo: Instâncias · inst_7Kx2')}), bgMain('Instâncias','3 de 3 instâncias do plano Builder.', bgBodyInst))));
+
+B.push(board('05','IA fora do ar','falha dita como falha; o painel vira o formulário de ticket, com doc e status ao lado', page(`<aside class="sup">${sh('Ticket por e-mail · resposta em até 48 h úteis')}<div class="msgs" style="justify-content:flex-start;mask-image:none;-webkit-mask-image:none"><div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>A IA de suporte está fora do ar agora.</b> Deixe seu pedido aqui, ou veja a doc e o status.</span></div>
+  <div class="tform"><div class="field"><label>O que está acontecendo?</label><div class="inp ta f" style="min-height:120px"><span class="ph">Ex.: minha instância desconecta toda madrugada</span></div></div><div class="inc"><b style="color:var(--color-text)">Vai junto:</b><span>${ic('check')}Tela, projeto e instância aberta</span><span>${ic('check')}Erros recentes da conta</span><span style="color:var(--color-text-muted)">${ic('lock','width:14px;height:14px;color:var(--color-text-muted)')}Nunca o conteúdo das suas mensagens</span></div><button class="btn pri" style="justify-self:end">Enviar ticket</button></div>
+  <div class="doors" style="margin-top:8px"><div class="door"><div class="di">${ic('book')}</div><div><b>Documentação</b><span>Guias e erros explicados</span></div>${ic('ext','width:14px;height:14px')}</div><div class="door"><div class="di">${ic('poll')}</div><div><b>Status do serviço</b><span>Veja se é com todo mundo</span></div>${ic('ext','width:14px;height:14px')}</div></div>
+</div></aside>`)));
+
+B.push(board('06','celular · 375 px','o painel ocupa a tela; mesmo componente nas 4 tarefas do celular', `<div class="phones"><div><div class="phone">${sup(`${me('meu número caiu')}${ai(`<div class="diag"><div class="dh">${ic('phone','width:15px;height:15px')}inst_7Kx2<span class="status s-off"><span class="dot"></span>Desconectada</span></div><dl><dt>Desde</dt><dd>há 12 min</dd><dt>Motivo</dt><dd>logged_out</dd></dl></div><p>O WhatsApp encerrou a sessão. Gero um link novo para você reconectar pelo código, sem QR.</p><div class="actc"><div class="ah"><div class="ai2">${ic('plug','width:15px;height:15px')}</div><div><b>Gerar link de reconexão</b><span>Vale 24 h. Pode gerar outro depois.</span></div></div><div class="af"><button class="btn gho sm">Agora não</button><button class="btn pri sm">Confirmar</button></div></div>`)}`, {c:'', head:sh('IA · responde na hora')})}</div><div class="ptag">Reconectar pelo suporte</div></div></div>`));
+
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo" style="max-width:440px">${demo}</div></div>`;
+B.push(`<div><div class="blabel">S1 · Suporte · cartão de ação <span>— do pedido ao recibo</span></div><div class="sheet">
+  ${S('Reversível · proposto','Ações que voltam atrás (link de conexão, reiniciar, reenviar): cartão simples.', actResend())}
+  ${S('Confirmando','Botão carrega; o cartão trava para não executar duas vezes.', actResend('', `<div class="af"><button class="btn gho sm d">Agora não</button><button class="btn pri sm l" aria-busy="true">Confirmar<span class="sp"></span></button></div>`))}
+  ${S('Feito','Vira recibo com o resultado real, devolvido pelo servidor.', `<div class="actc done"><div class="ah"><div class="ai2">${chk}</div><div><b>14 entregas reenviadas</b><span>12 chegaram (200) e 2 ainda falham. Veja em Webhooks.</span></div></div></div>`)}
+  ${S('Crítica · reembolso','Aviso de que não volta e o valor no próprio botão.', refund())}
+  ${S('Reembolso feito','Recibo com prazo do banco; o e-mail de recibo sai junto.', `<div class="actc done"><div class="ah"><div class="ai2">${chk}</div><div><b>Reembolso de R$ 97,00 pedido</b><span>Volta no Visa •••• 2207 em até 7 dias úteis, conforme o banco. Mandamos o comprovante por e-mail.</span></div></div></div>`)}
+  ${S('Recusada pelo servidor','A regra mora no servidor; a IA traduz o motivo e oferece o caminho.', `<div class="actc no"><div class="ah"><div class="ai2" style="background:var(--color-danger-strong);color:#fff">${ic('x','width:14px;height:14px')}</div><div><b>Reembolso fora do prazo</b><span style="color:var(--color-danger-text)">A cobrança foi há 12 dias; o reembolso vale até 7. Você pode cancelar para não haver nova cobrança, ou abrir um ticket.</span></div></div><div class="af"><button class="btn sec sm">Abrir ticket</button><button class="btn sec sm">Cancelar assinatura</button></div></div>`)}
+  ${S('Expirado','A conversa andou ou passaram 10 min: não executa mais; pede de novo.', `<div class="actc exp"><div class="ah"><div class="ai2">${ic('clock','width:15px;height:15px')}</div><div><b>Reenviar as 14 entregas que falharam</b><span>Esta proposta expirou.</span></div></div><div class="af"><button class="btn sec sm">Pedir de novo</button></div></div>`)}
+  ${S('Disjuntor ou limite','Teto diário de reembolsos ou muitos pedidos: vira ticket, sem cara de erro.', ai(`<p>Hoje não consigo concluir reembolsos por aqui. <b>Abri o ticket #483</b> com o seu pedido, que já está dentro do prazo, e a equipe conclui em até 48 h úteis. O prazo de 7 dias conta a partir do seu pedido de hoje.</p>`))}
+  ${S('Não é o dono da conta','Cobrança só pelo dono; a IA diz quem é.', ai(`<p>Reembolso e cancelamento só a dona da conta pode pedir: <b>Rafaela Cristina Albuquerque</b>. Posso te ajudar com o resto, como reconectar ou reenviar webhooks.</p>`))}
+</div></div>`);
+
+const mini = inner => `<div class="sup mini"><div class="msgs">${inner}</div></div>`;
+B.push(`<div><div class="blabel">S2 · Suporte · conversa <span>— o que muda dentro do painel</span></div><div class="sheet">
+  ${S('Consultando a conta','Enquanto usa uma tool, diz o que está olhando; dá para parar.', mini(`${me('por que minha mensagem não chegou?')}${ai(`<div class="tool"><span class="sp"></span>Consultando as instâncias e os erros recentes…</div><button class="btn sec sm" style="justify-self:start">Parar</button>`)}`))}
+  ${S('Erro colado','Cola o problem+json ou só o request_id: a IA busca a requisição e explica o hint.', mini(`${me('<span style="font-family:var(--font-mono);font-size:12px">req_9fA3kQ2mLx</span>')}${ai(`<div class="tool">${ic('check','width:13px;height:13px')}Achei a requisição de hoje, 14:32</div><p><b>409 · instância desconectada.</b> Seu app tentou enviar pela inst_7Kx2, que saiu do celular às 14:20. Reconecte e repita a chamada com a mesma <code>Idempotency-Key</code>.</p>`)}`))}
+  ${S('A conta mudou durante a conversa','O cartão de diagnóstico se atualiza sozinho.', diagWh(`<div class="now">Agora: entregando (200) desde 14:41</div>`))}
+  ${S('👎 não ajudou','Oferece o ticket com a conversa; não abre sozinho.', ai(`<p>Entendi. Quer que eu abra um ticket com esta conversa?</p><div class="af" style="display:flex;gap:8px"><button class="btn pri sm">Abrir ticket</button><button class="btn gho sm">Tentar de outro jeito</button></div>`))}
+  ${S('Ticket enviado','Confirmação com número, prazo e e-mail.', ticket(true))}
+  ${S('Histórico','Últimas 20 conversas; tickets marcados e a resposta do fundador aparece aqui também.', `<div class="hist"><h4>Hoje</h4><div class="hi s"><b>Webhook parou de receber mensagem</b><span>Resolvido · 14 entregas reenviadas</span></div><h4>Semana passada</h4><div class="hi"><b>Instância cai toda madrugada</b><span>Ticket #482 · respondido por e-mail em 06/12</span></div><div class="hi"><b>Como mandar áudio pela API?</b><span>Resolvido</span></div></div>`)}
+  ${S('Mensagem não enviada','Sem internet: a mensagem fica com "Tentar de novo"; faixa no topo do painel.', mini(`<div class="banner err"><span class="bi">${ic('wifi')}</span><span class="bt"><b>Sem conexão.</b></span></div>${me('a instância ainda está conectada?')}<div style="align-self:flex-end;font-size:12px;color:var(--color-danger-text)">Não enviada · <a style="font-weight:700;text-decoration:underline">Tentar de novo</a></div>`))}
+  ${S('Resposta longa','Código rola dentro do bloco; a conversa não estoura a largura.', `<div class="code"><div class="bar"><span class="tab s">TypeScript</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div><pre>const ok = zapet.webhooks.verify(await req.text(), req.headers.get("zapet-signature"), Deno.env.get("ZAPET_WEBHOOK_SECRET"));</pre></div>`)}
+  ${S('Atalho a partir de um erro','"Perguntar ao suporte" num banner ou erro abre o painel já com o contexto e o erro.', `<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>A inst_7Kx2 desconectou.</b></span><span class="ba"><button class="btn sec sm">Perguntar ao suporte</button></span></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Suporte com IA · estados</h1>
+<p>Painel encaixado à direita, aberto pelo item <b>Ajuda</b> do menu e pelos atalhos "Perguntar ao suporte" nos erros. Sem bolinha flutuante. A IA lê a conta (status, webhooks, erros), mostra o dado real num cartão e propõe ações; <b>quem executa é o clique da pessoa</b> (D-40). Quando não resolve, abre ticket com resposta por e-mail em até 48 h úteis (D-39).</p>
+<p><b>Decisões aplicadas:</b> o "Ajuda" do menu é este painel, não uma página · 👎 oferece o ticket, não abre sozinho · reembolso e cancelamento só pelo dono da conta · a IA busca pelo request_id (no lugar da tela de Requisições).</p></div>` + B.join('');
+</script>
+</body>
+</html>

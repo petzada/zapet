@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapet · Componentes</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-size: var(--text-body); line-height: var(--leading-body); }
+  .page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-24); display: grid; gap: var(--gap-panels); }
+  .panel { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-8); }
+  .muted { color: var(--color-text-muted); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: 800; letter-spacing: var(--tracking-tight); margin: var(--space-6) 0 var(--space-3); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: 800; letter-spacing: var(--tracking-tight); margin: 0 0 var(--space-2); }
+  h3 { font-size: var(--text-title-sm); line-height: var(--leading-title-sm); font-weight: 700; margin: 0; }
+  .lead { font-size: var(--text-body-lg); line-height: var(--leading-body-lg); color: var(--color-text-muted); max-width: 700px; margin: 0; }
+  .legend { color: var(--color-text-muted); max-width: 780px; margin: 0 0 var(--space-6); }
+  .legend b { color: var(--color-text); }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .wordmark { font-weight: 800; font-size: 22px; letter-spacing: var(--tracking-tight); display: flex; align-items: center; gap: var(--space-2); }
+  .wordmark img { width: 48px; }
+  code.i { font-family: var(--font-mono); font-size: 12px; background: var(--color-fill-2); padding: 1px 6px; border-radius: var(--radius-sm); }
+  .gt { font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .06em; margin: var(--space-6) 0 var(--space-3); }
+  .ex { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { text-align: left; padding: var(--space-3) var(--space-2); border-top: 1px solid var(--color-divider); vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: 700; border-top: 0; font-size: var(--text-caption); }
+  table.m td:first-child { color: var(--color-text-muted); font-weight: 600; width: 120px; }
+  .na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .idx td:first-child { color: var(--color-text); font-weight: 700; width: auto; }
+  .stage { background: var(--color-bg); border-radius: var(--radius-xl); padding: var(--space-6); display: grid; gap: var(--gap-panels); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-panels); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-hook" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="12" cy="6" r="3"/><path d="M10.5 8.6 7.5 15.4M13.5 8.6l3 6.8M9 18h6"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M21 12h-5l-2 3h-4l-2-3H3"/><path d="M5.5 5h13L21 12v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M15 8l2 2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="qrpat" viewBox="0 0 29 29"><g fill="#111"><rect x="0" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="0" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/><rect x="1" y="0" width="1" height="1"/><rect x="1" y="6" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="4" y="3" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="22" y="0" width="1" height="1"/><rect x="22" y="1" width="1" height="1"/><rect x="22" y="2" width="1" height="1"/><rect x="22" y="3" width="1" height="1"/><rect x="22" y="4" width="1" height="1"/><rect x="22" y="5" width="1" height="1"/><rect x="22" y="6" width="1" height="1"/><rect x="23" y="0" width="1" height="1"/><rect x="23" y="6" width="1" height="1"/><rect x="24" y="0" width="1" height="1"/><rect x="24" y="2" width="1" height="1"/><rect x="24" y="3" width="1" height="1"/><rect x="24" y="4" width="1" height="1"/><rect x="24" y="6" width="1" height="1"/><rect x="25" y="0" width="1" height="1"/><rect x="25" y="2" width="1" height="1"/><rect x="25" y="3" width="1" height="1"/><rect x="25" y="4" width="1" height="1"/><rect x="25" y="6" width="1" height="1"/><rect x="26" y="0" width="1" height="1"/><rect x="26" y="2" width="1" height="1"/><rect x="26" y="3" width="1" height="1"/><rect x="26" y="4" width="1" height="1"/><rect x="26" y="6" width="1" height="1"/><rect x="27" y="0" width="1" height="1"/><rect x="27" y="6" width="1" height="1"/><rect x="28" y="0" width="1" height="1"/><rect x="28" y="1" width="1" height="1"/><rect x="28" y="2" width="1" height="1"/><rect x="28" y="3" width="1" height="1"/><rect x="28" y="4" width="1" height="1"/><rect x="28" y="5" width="1" height="1"/><rect x="28" y="6" width="1" height="1"/><rect x="0" y="22" width="1" height="1"/><rect x="0" y="23" width="1" height="1"/><rect x="0" y="24" width="1" height="1"/><rect x="0" y="25" width="1" height="1"/><rect x="0" y="26" width="1" height="1"/><rect x="0" y="27" width="1" height="1"/><rect x="0" y="28" width="1" height="1"/><rect x="1" y="22" width="1" height="1"/><rect x="1" y="28" width="1" height="1"/><rect x="2" y="22" width="1" height="1"/><rect x="2" y="24" width="1" height="1"/><rect x="2" y="25" width="1" height="1"/><rect x="2" y="26" width="1" height="1"/><rect x="2" y="28" width="1" height="1"/><rect x="3" y="22" width="1" height="1"/><rect x="3" y="24" width="1" height="1"/><rect x="3" y="25" width="1" height="1"/><rect x="3" y="26" width="1" height="1"/><rect x="3" y="28" width="1" height="1"/><rect x="4" y="22" width="1" height="1"/><rect x="4" y="24" width="1" height="1"/><rect x="4" y="25" width="1" height="1"/><rect x="4" y="26" width="1" height="1"/><rect x="4" y="28" width="1" height="1"/><rect x="5" y="22" width="1" height="1"/><rect x="5" y="28" width="1" height="1"/><rect x="6" y="22" width="1" height="1"/><rect x="6" y="23" width="1" height="1"/><rect x="6" y="24" width="1" height="1"/><rect x="6" y="25" width="1" height="1"/><rect x="6" y="26" width="1" height="1"/><rect x="6" y="27" width="1" height="1"/><rect x="6" y="28" width="1" height="1"/><rect x="0" y="8" width="1" height="1"/><rect x="0" y="9" width="1" height="1"/><rect x="0" y="11" width="1" height="1"/><rect x="0" y="13" width="1" height="1"/><rect x="0" y="14" width="1" height="1"/><rect x="0" y="16" width="1" height="1"/><rect x="0" y="17" width="1" height="1"/><rect x="0" y="18" width="1" height="1"/><rect x="0" y="19" width="1" height="1"/><rect x="0" y="20" width="1" height="1"/><rect x="1" y="9" width="1" height="1"/><rect x="1" y="10" width="1" height="1"/><rect x="1" y="14" width="1" height="1"/><rect x="1" y="16" width="1" height="1"/><rect x="1" y="18" width="1" height="1"/><rect x="1" y="19" width="1" height="1"/><rect x="1" y="20" width="1" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="2" y="10" width="1" height="1"/><rect x="2" y="13" width="1" height="1"/><rect x="2" y="15" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="2" y="17" width="1" height="1"/><rect x="2" y="19" width="1" height="1"/><rect x="2" y="20" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/><rect x="3" y="18" width="1" height="1"/><rect x="3" y="20" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="4" y="10" width="1" height="1"/><rect x="4" y="12" width="1" height="1"/><rect x="4" y="17" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="5" y="11" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="5" y="18" width="1" height="1"/><rect x="5" y="19" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="6" y="9" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="6" y="15" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="6" y="18" width="1" height="1"/><rect x="6" y="19" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="7" y="12" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="7" y="16" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="7" y="18" width="1" height="1"/><rect x="7" y="19" width="1" height="1"/><rect x="8" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="8" y="11" width="1" height="1"/><rect x="8" y="16" width="1" height="1"/><rect x="8" y="17" width="1" height="1"/><rect x="8" y="18" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="8" y="21" width="1" height="1"/><rect x="8" y="22" width="1" height="1"/><rect x="8" y="23" width="1" height="1"/><rect x="8" y="24" width="1" height="1"/><rect x="8" y="25" width="1" height="1"/><rect x="8" y="26" width="1" height="1"/><rect x="8" y="27" width="1" height="1"/><rect x="8" y="28" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="9" y="8" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="9" y="18" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="9" y="22" width="1" height="1"/><rect x="9" y="24" width="1" height="1"/><rect x="10" y="0" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="10" y="14" width="1" height="1"/><rect x="10" y="16" width="1" height="1"/><rect x="10" y="17" width="1" height="1"/><rect x="10" y="18" width="1" height="1"/><rect x="10" y="19" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="10" y="23" width="1" height="1"/><rect x="10" y="27" width="1" height="1"/><rect x="10" y="28" width="1" height="1"/><rect x="11" y="0" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="11" y="2" width="1" height="1"/><rect x="11" y="6" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="11" y="15" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="11" y="20" width="1" height="1"/><rect x="11" y="21" width="1" height="1"/><rect x="11" y="24" width="1" height="1"/><rect x="11" y="25" width="1" height="1"/><rect x="11" y="26" width="1" height="1"/><rect x="12" y="0" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="12" y="6" width="1" height="1"/><rect x="12" y="7" width="1" height="1"/><rect x="12" y="12" width="1" height="1"/><rect x="12" y="15" width="1" height="1"/><rect x="12" y="16" width="1" height="1"/><rect x="12" y="17" width="1" height="1"/><rect x="12" y="18" width="1" height="1"/><rect x="12" y="20" width="1" height="1"/><rect x="12" y="21" width="1" height="1"/><rect x="12" y="22" width="1" height="1"/><rect x="12" y="24" width="1" height="1"/><rect x="12" y="25" width="1" height="1"/><rect x="12" y="28" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="13" y="6" width="1" height="1"/><rect x="13" y="7" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/><rect x="13" y="17" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="13" y="20" width="1" height="1"/><rect x="13" y="26" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="14" y="9" width="1" height="1"/><rect x="14" y="13" width="1" height="1"/><rect x="14" y="14" width="1" height="1"/><rect x="14" y="15" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="14" y="17" width="1" height="1"/><rect x="14" y="18" width="1" height="1"/><rect x="14" y="22" width="1" height="1"/><rect x="14" y="25" width="1" height="1"/><rect x="14" y="28" width="1" height="1"/><rect x="15" y="1" width="1" height="1"/><rect x="15" y="5" width="1" height="1"/><rect x="15" y="6" width="1" height="1"/><rect x="15" y="8" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="15" y="10" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="15" y="15" width="1" height="1"/><rect x="15" y="16" width="1" height="1"/><rect x="15" y="19" width="1" height="1"/><rect x="15" y="23" width="1" height="1"/><rect x="15" y="24" width="1" height="1"/><rect x="15" y="25" width="1" height="1"/><rect x="15" y="27" width="1" height="1"/><rect x="15" y="28" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="16" y="4" width="1" height="1"/><rect x="16" y="8" width="1" height="1"/><rect x="16" y="9" width="1" height="1"/><rect x="16" y="11" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="16" y="16" width="1" height="1"/><rect x="16" y="18" width="1" height="1"/><rect x="16" y="20" width="1" height="1"/><rect x="16" y="21" width="1" height="1"/><rect x="16" y="24" width="1" height="1"/><rect x="16" y="25" width="1" height="1"/><rect x="16" y="27" width="1" height="1"/><rect x="16" y="28" width="1" height="1"/><rect x="17" y="0" width="1" height="1"/><rect x="17" y="1" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="17" y="3" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="17" y="6" width="1" height="1"/><rect x="17" y="8" width="1" height="1"/><rect x="17" y="9" width="1" height="1"/><rect x="17" y="10" width="1" height="1"/><rect x="17" y="11" width="1" height="1"/><rect x="17" y="12" width="1" height="1"/><rect x="17" y="15" width="1" height="1"/><rect x="17" y="16" width="1" height="1"/><rect x="17" y="18" width="1" height="1"/><rect x="17" y="20" width="1" height="1"/><rect x="17" y="23" width="1" height="1"/><rect x="17" y="27" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="18" y="3" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="18" y="5" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/><rect x="18" y="8" width="1" height="1"/><rect x="18" y="9" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="18" y="15" width="1" height="1"/><rect x="18" y="16" width="1" height="1"/><rect x="18" y="17" width="1" height="1"/><rect x="18" y="18" width="1" height="1"/><rect x="18" y="19" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/><rect x="18" y="24" width="1" height="1"/><rect x="18" y="26" width="1" height="1"/><rect x="18" y="27" width="1" height="1"/><rect x="18" y="28" width="1" height="1"/><rect x="19" y="0" width="1" height="1"/><rect x="19" y="1" width="1" height="1"/><rect x="19" y="3" width="1" height="1"/><rect x="19" y="5" width="1" height="1"/><rect x="19" y="6" width="1" height="1"/><rect x="19" y="7" width="1" height="1"/><rect x="19" y="8" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="19" y="10" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="19" y="12" width="1" height="1"/><rect x="19" y="19" width="1" height="1"/><rect x="19" y="20" width="1" height="1"/><rect x="19" y="22" width="1" height="1"/><rect x="19" y="25" width="1" height="1"/><rect x="20" y="2" width="1" height="1"/><rect x="20" y="12" width="1" height="1"/><rect x="20" y="13" width="1" height="1"/><rect x="20" y="14" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="20" y="16" width="1" height="1"/><rect x="20" y="23" width="1" height="1"/><rect x="21" y="8" width="1" height="1"/><rect x="21" y="10" width="1" height="1"/><rect x="21" y="11" width="1" height="1"/><rect x="21" y="12" width="1" height="1"/><rect x="21" y="14" width="1" height="1"/><rect x="21" y="18" width="1" height="1"/><rect x="21" y="19" width="1" height="1"/><rect x="21" y="24" width="1" height="1"/><rect x="21" y="25" width="1" height="1"/><rect x="21" y="26" width="1" height="1"/><rect x="21" y="28" width="1" height="1"/><rect x="22" y="9" width="1" height="1"/><rect x="22" y="10" width="1" height="1"/><rect x="22" y="11" width="1" height="1"/><rect x="22" y="15" width="1" height="1"/><rect x="22" y="17" width="1" height="1"/><rect x="22" y="18" width="1" height="1"/><rect x="22" y="19" width="1" height="1"/><rect x="22" y="21" width="1" height="1"/><rect x="22" y="24" width="1" height="1"/><rect x="22" y="25" width="1" height="1"/><rect x="22" y="28" width="1" height="1"/><rect x="23" y="8" width="1" height="1"/><rect x="23" y="9" width="1" height="1"/><rect x="23" y="11" width="1" height="1"/><rect x="23" y="13" width="1" height="1"/><rect x="23" y="16" width="1" height="1"/><rect x="23" y="21" width="1" height="1"/><rect x="23" y="24" width="1" height="1"/><rect x="23" y="25" width="1" height="1"/><rect x="23" y="27" width="1" height="1"/><rect x="23" y="28" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="24" y="9" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="24" y="12" width="1" height="1"/><rect x="24" y="15" width="1" height="1"/><rect x="24" y="19" width="1" height="1"/><rect x="24" y="20" width="1" height="1"/><rect x="24" y="21" width="1" height="1"/><rect x="24" y="24" width="1" height="1"/><rect x="24" y="25" width="1" height="1"/><rect x="24" y="26" width="1" height="1"/><rect x="24" y="27" width="1" height="1"/><rect x="24" y="28" width="1" height="1"/><rect x="25" y="9" width="1" height="1"/><rect x="25" y="11" width="1" height="1"/><rect x="25" y="12" width="1" height="1"/><rect x="25" y="14" width="1" height="1"/><rect x="25" y="15" width="1" height="1"/><rect x="25" y="24" width="1" height="1"/><rect x="25" y="26" width="1" height="1"/><rect x="26" y="8" width="1" height="1"/><rect x="26" y="9" width="1" height="1"/><rect x="26" y="11" width="1" height="1"/><rect x="26" y="12" width="1" height="1"/><rect x="26" y="13" width="1" height="1"/><rect x="26" y="14" width="1" height="1"/><rect x="26" y="17" width="1" height="1"/><rect x="26" y="19" width="1" height="1"/><rect x="26" y="21" width="1" height="1"/><rect x="26" y="22" width="1" height="1"/><rect x="26" y="23" width="1" height="1"/><rect x="26" y="24" width="1" height="1"/><rect x="26" y="27" width="1" height="1"/><rect x="27" y="9" width="1" height="1"/><rect x="27" y="10" width="1" height="1"/><rect x="27" y="11" width="1" height="1"/><rect x="27" y="12" width="1" height="1"/><rect x="27" y="13" width="1" height="1"/><rect x="27" y="14" width="1" height="1"/><rect x="27" y="15" width="1" height="1"/><rect x="27" y="16" width="1" height="1"/><rect x="27" y="20" width="1" height="1"/><rect x="27" y="21" width="1" height="1"/><rect x="27" y="23" width="1" height="1"/><rect x="27" y="24" width="1" height="1"/><rect x="27" y="25" width="1" height="1"/><rect x="27" y="26" width="1" height="1"/><rect x="27" y="28" width="1" height="1"/><rect x="28" y="11" width="1" height="1"/><rect x="28" y="12" width="1" height="1"/><rect x="28" y="13" width="1" height="1"/><rect x="28" y="14" width="1" height="1"/><rect x="28" y="15" width="1" height="1"/><rect x="28" y="19" width="1" height="1"/><rect x="28" y="20" width="1" height="1"/><rect x="28" y="23" width="1" height="1"/><rect x="28" y="25" width="1" height="1"/><rect x="28" y="26" width="1" height="1"/></g></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-dcheck" viewBox="0 0 24 24"><path d="M2 12.5 6.5 17 15 7M10 15.5l1.5 1.5L20 7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+</defs></svg>
+
+<div class="page">
+
+  <section class="panel">
+    <div class="top">
+      <div class="wordmark"><img src="mascote/espiando.png" alt="">zapet</div>
+      <button class="btn sec sm" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? '' : 'dark'">Alternar tema claro/escuro</button>
+    </div>
+    <h1>Componentes</h1>
+    <p class="lead">Lote 1: peças da primeira tela (Início com checklist e instâncias). Lote 2: camadas flutuantes, conexão por QR e estados vazios. Todas seguem as regras de interação dos fundamentos e usam só tokens de <code class="i">tokens.css</code>. Use o botão acima para ver tudo no tema escuro.</p>
+  </section>
+
+  <!-- ÍNDICE -->
+  <section class="panel">
+    <h2>Índice</h2>
+    <p class="legend">Onde cada peça aparece. Uma mudança numa peça vale para todas as telas listadas.</p>
+    <table class="m idx">
+      <tr><th>Componente</th><th>Variantes</th><th>Usado em</th></tr>
+      <tr><td>Botão</td><td>primária, secundária, fantasma, perigo · sm/md/lg · só ícone</td><td>todas as telas</td></tr>
+      <tr><td>Campo de texto</td><td>texto, mono (keys/URLs), somente leitura com copiar</td><td>webhooks, nova instância, configurações, checkout</td></tr>
+      <tr><td>Selo de status</td><td>conectado, aguardando QR, desconectado, pausado, modo teste</td><td>instâncias, Início, link de conexão, inbox</td></tr>
+      <tr><td>Item de navegação</td><td>normal, ativo, com contador</td><td>barra lateral do painel</td></tr>
+      <tr><td>Painel</td><td>estático, clicável, com mascote espiando, carregando</td><td>todas as telas do painel</td></tr>
+      <tr><td>Passo do checklist</td><td>feito, atual, a fazer, bloqueado</td><td>Início (onboarding), playground</td></tr>
+      <tr><td>Bloco de código</td><td>com abas, simples, com segredo oculto</td><td>Início, playground, doc, webhooks</td></tr>
+      <tr><td>Linha de instância</td><td>conectada, aguardando, desconectada, nome longo</td><td>Início, Instâncias</td></tr>
+      <tr><td>Menu</td><td>ação, com atalho, desabilitado com motivo, destrutivo, separador</td><td>linha de instância, conta, inbox</td></tr>
+      <tr><td>Modal de confirmação</td><td>destrutiva (digitar o nome), mudança de plano (antes/depois), carregando</td><td>excluir instância, revogar key, downgrade, trocar número</td></tr>
+      <tr><td>Toast</td><td>sucesso, erro com ação, desfazer, carregando</td><td>todas as telas do painel</td></tr>
+      <tr><td>Cartão de QR</td><td>gerando, pronto (com contagem), expirado, lido/conectando, conectado</td><td>nova instância, reconectar, link de conexão</td></tr>
+      <tr><td>Estado vazio</td><td>primeira vez, nada novo, busca sem resultado, falha ao carregar</td><td>Instâncias, Inbox, Webhooks, logs</td></tr>
+      <tr><td>Faixa de aviso</td><td>info, atenção, erro, modo teste</td><td>topo do conteúdo em todas as telas do painel</td></tr>
+      <tr><td>Seletor de modo</td><td>Teste, Produção</td><td>barra lateral</td></tr>
+      <tr><td>Métrica</td><td>normal, com problema</td><td>Início (visão do dia)</td></tr>
+      <tr><td>Linha de evento</td><td>sucesso, falha</td><td>Início, Webhooks, logs</td></tr>
+      <tr><td>Seletor e área de texto</td><td>seletor (com ícone e estado), área de texto com contador</td><td>playground, formulários</td></tr>
+      <tr><td>Chips de tipo</td><td>normal, hover, selecionado, foco · com ícone</td><td>playground (tipo de mensagem), filtros</td></tr>
+      <tr><td>Bolha de conversa</td><td>recebida, enviada, enviando, falhou, simulada · com mídia e botões</td><td>playground, Inbox</td></tr>
+      <tr><td>Resposta da API</td><td>sucesso (2xx), erro (problem+json), aviso</td><td>playground, inspetor de webhooks, doc</td></tr>
+      <tr><td>Código de pareamento</td><td>normal, compacto, carregando</td><td>link de conexão (celular)</td></tr>
+      <tr><td>Passos numerados</td><td>único (instrução, não progresso)</td><td>link de conexão, guias</td></tr>
+      <tr><td>Linha de evento (seleção)</td><td>selecionada, pendente, reenviando, com subtítulo</td><td>webhooks, Início</td></tr>
+      <tr><td>Abas claras</td><td>normal, hover, selecionada, foco, com contador</td><td>webhooks (detalhe da entrega)</td></tr>
+      <tr><td>Interruptor</td><td>desligado, ligado, foco, desabilitado</td><td>webhooks (Só falhas), configurações</td></tr>
+      <tr><td>Linha do tempo de tentativas</td><td>falhou, entregou, agendada</td><td>webhooks</td></tr>
+      <tr><td>Opção em cartão</td><td>normal, hover, selecionada, foco, desabilitada · com preço</td><td>checkout (plano), mudança de plano</td></tr>
+      <tr><td>Resumo de valores</td><td>linhas, desconto, total</td><td>checkout, mudança de plano, faturas</td></tr>
+      <tr><td>Trilha de decisões</td><td>feito (com a escolha), atual, próximo, hover, foco</td><td>checkout do trial, mudança de plano</td></tr>
+      <tr><td>Caixa de marcar e lista de escolha</td><td>marcada, normal, hover, foco, desabilitada</td><td>mudar de plano (remover instâncias)</td></tr>
+      <tr><td>Antes × depois</td><td>neutro, mais caro, mais barato</td><td>mudar de plano, upgrade</td></tr>
+      <tr><td>Faixa fechável</td><td>normal, hover, foco do X</td><td>suspensão (D0–D1)</td></tr>
+    </table>
+  </section>
+
+  <!-- BOTÃO -->
+  <section class="panel">
+    <h2>Botão</h2>
+    <p class="legend"><b>Pílula sempre.</b> No máximo uma primária por tela. O texto é um verbo ("Conectar número", não "OK"). A de perigo só aparece em confirmações destrutivas, nunca solta na tela. Carregando mantém a largura exata.</p>
+    <div class="gt">Variantes e tamanhos</div>
+    <div class="ex">
+      <button class="btn pri lg">Criar instância</button>
+      <button class="btn pri">Enviar mensagem</button>
+      <button class="btn sec">Copiar</button>
+      <button class="btn gho">Cancelar</button>
+      <button class="btn dan">Excluir instância</button>
+      <button class="btn pri sm">Conectar <svg class="ic" style="width:14px;height:14px"><use href="#i-arrow"/></svg></button>
+      <button class="btn sec icon" aria-label="Mais opções"><svg class="ic"><use href="#i-more"/></svg></button>
+      <button class="btn pri"><svg class="ic"><use href="#i-plus"/></svg>Nova instância</button>
+    </div>
+    <div class="gt">Estados</div>
+    <table class="m">
+      <tr><th></th><th>Normal</th><th>Hover</th><th>Pressed</th><th>Foco</th><th>Desabilitado</th><th>Carregando</th></tr>
+      <tr><td>Primária</td><td><button class="btn pri">Enviar</button></td><td><button class="btn pri h">Enviar</button></td><td><button class="btn pri p">Enviar</button></td><td><button class="btn pri f">Enviar</button></td><td><button class="btn pri d">Enviar</button></td><td><button class="btn pri l" aria-busy="true">Enviar<span class="sp"></span><span class="sr">Enviando…</span></button></td></tr>
+      <tr><td>Secundária</td><td><button class="btn sec">Copiar</button></td><td><button class="btn sec h">Copiar</button></td><td><button class="btn sec p">Copiar</button></td><td><button class="btn sec f">Copiar</button></td><td><button class="btn sec d">Copiar</button></td><td><button class="btn sec l" aria-busy="true">Copiar<span class="sp"></span><span class="sr">Copiando…</span></button></td></tr>
+      <tr><td>Fantasma</td><td><button class="btn gho">Cancelar</button></td><td><button class="btn gho h">Cancelar</button></td><td><button class="btn gho p">Cancelar</button></td><td><button class="btn gho f">Cancelar</button></td><td><button class="btn gho d">Cancelar</button></td><td class="na">não se aplica</td></tr>
+      <tr><td>Perigo</td><td><button class="btn dan">Excluir</button></td><td><button class="btn dan h">Excluir</button></td><td><button class="btn dan p">Excluir</button></td><td><button class="btn dan f">Excluir</button></td><td><button class="btn dan d">Excluir</button></td><td><button class="btn dan l" aria-busy="true">Excluir<span class="sp"></span><span class="sr">Excluindo…</span></button></td></tr>
+    </table>
+  </section>
+
+  <!-- CAMPO -->
+  <section class="panel">
+    <h2>Campo de texto</h2>
+    <p class="legend">Rótulo sempre visível acima (o placeholder é só um exemplo, nunca o rótulo). A ajuda embaixo explica termos técnicos na 1ª vez. O erro troca a ajuda e diz <b>o que fazer</b>. Keys, IDs e URLs usam a variante mono. Somente leitura serve para valores que a pessoa copia (API key, URL de webhook do Zapet).</p>
+    <div class="gt">Estados</div>
+    <div class="ex" style="align-items:flex-start; gap:var(--space-6)">
+      <div class="field"><label>URL do webhook</label><div class="inp mono"><span class="ph">https://seu-app.com/webhook</span></div><div class="hint">O endereço do seu app que recebe as mensagens.</div></div>
+      <div class="field"><label>URL do webhook · hover</label><div class="inp mono h"><span class="ph">https://seu-app.com/webhook</span></div><div class="hint">O endereço do seu app que recebe as mensagens.</div></div>
+      <div class="field"><label>URL do webhook · foco</label><div class="inp mono f">https://meu-crm.com/api/zap<span class="caret" style="margin-left:1px"></span></div><div class="hint">O endereço do seu app que recebe as mensagens.</div></div>
+      <div class="field"><label>URL do webhook · erro</label><div class="inp mono e">meu-crm.com</div><div class="hint err">Use um endereço completo, começando com https://</div></div>
+      <div class="field"><label>Nome da instância · desabilitado</label><div class="inp d">Loja Centro</div><div class="hint">Desconecte o número para renomear.</div></div>
+      <div class="field"><label>API key de teste · somente leitura</label><div class="inp mono ro" style="box-shadow: inset 0 0 0 1px var(--color-border)"><span>zp_test_8fK2…Q9xa</span><span class="end"><button class="btn gho sm icon" aria-label="Mostrar"><svg class="ic"><use href="#i-eye"/></svg></button><button class="btn sec sm">Copiar</button></span></div><div class="hint">Só funciona no modo teste. Não envia mensagens reais.</div></div>
+    </div>
+  </section>
+
+  <div class="two">
+    <!-- STATUS -->
+    <section class="panel">
+      <h2>Selo de status</h2>
+      <p class="legend">Sempre <b>ponto + texto</b>, nunca só cor. O verde "Conectado" pulsa devagar (o ponto vivo do Grok), e o pulso para com movimento reduzido. Nunca usar "banido": a desconexão é explicada com palavras neutras (D-34).</p>
+      <div class="ex">
+        <span class="status s-ok"><span class="dot"></span>Conectado</span>
+        <span class="status s-wait"><span class="dot"></span>Aguardando QR</span>
+        <span class="status s-wait"><span class="dot"></span>Conectando…</span>
+        <span class="status s-off"><span class="dot"></span>Desconectado</span>
+        <span class="status s-idle"><span class="dot"></span>Pausada</span>
+        <span class="status s-test">Modo teste</span>
+      </div>
+      <p class="legend" style="margin:var(--space-5) 0 0">Não interativo: sem hover, foco ou seleção. "Pausada" é a instância suspensa por cobrança.</p>
+    </section>
+
+    <!-- NAV -->
+    <section class="panel">
+      <h2>Item de navegação</h2>
+      <p class="legend">Ativo = pílula preta. Hover é mais sutil que ativo. Itens com 4 px entre si. O contador vermelho só aparece quando algo precisa de ação.</p>
+      <div class="sidebar">
+        <div class="nav s"><svg class="ic"><use href="#i-home"/></svg>Início</div>
+        <div class="nav h"><svg class="ic"><use href="#i-phone"/></svg>Instâncias<span class="badge">1</span></div>
+        <div class="nav"><svg class="ic"><use href="#i-hook"/></svg>Webhooks</div>
+        <div class="nav f"><svg class="ic"><use href="#i-inbox"/></svg>Inbox</div>
+        <div class="nav"><svg class="ic"><use href="#i-key"/></svg>API keys</div>
+      </div>
+      <p class="legend" style="margin:var(--space-3) 0 0">Na ordem: ativo, hover com contador, normal, foco (teclado), normal.</p>
+    </section>
+  </div>
+
+  <!-- PAINEL -->
+  <section class="panel">
+    <h2>Painel</h2>
+    <p class="legend">A unidade de layout: branco sobre o canvas, raio de 18 px, 12 px entre painéis. <b>Painel não tem borda</b>; só o clicável ganha uma, que escurece no hover. O mascote pode espiar a borda de cima de <b>um</b> painel por tela. Carregando usa esqueletos com o formato final.</p>
+    <div class="stage" style="grid-template-columns: repeat(3, 1fr); padding-top: var(--space-12)">
+      <div class="card"><div class="card-h"><h3>Estático</h3><small>3 de 3 no plano</small></div><p class="muted" style="margin:0">Conteúdo do painel.</p></div>
+      <div class="card"><img class="peek" src="mascote/espiando.png" alt=""><div class="card-h"><h3>Com mascote espiando</h3></div><p class="muted" style="margin:0">Usado no checklist do onboarding.</p></div>
+      <div class="card" aria-busy="true"><div class="card-h"><div class="skel" style="width:40%;height:14px"></div><div class="skel" style="width:20%"></div></div><div class="skel" style="width:90%;margin-bottom:8px"></div><div class="skel" style="width:70%"></div></div>
+      <div class="card click"><div class="card-h"><h3>Clicável</h3></div><p class="muted" style="margin:0">Normal.</p></div>
+      <div class="card click h"><div class="card-h"><h3>Clicável · hover</h3></div><p class="muted" style="margin:0">A borda escurece.</p></div>
+      <div class="card click s"><div class="card-h"><h3>Clicável · selecionado</h3></div><p class="muted" style="margin:0">Ex.: escolha de plano.</p></div>
+    </div>
+  </section>
+
+  <!-- CHECKLIST -->
+  <section class="panel">
+    <h2>Passo do checklist</h2>
+    <p class="legend">Guia a North Star: 1ª mensagem em menos de 5 minutos. A barra de progresso segmentada fica no topo. O passo <b>atual</b> tem fundo e o único botão primário. Os feitos ficam suaves com check preto. O bloqueado diz por quê.</p>
+    <div class="card" style="max-width:560px; box-shadow: var(--shadow), inset 0 0 0 1px var(--color-divider)">
+      <div class="card-h"><h3>Primeiros passos</h3><small>2 de 4</small></div>
+      <div class="progress"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+      <div class="step done"><div class="ck done"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-check"/></svg></div><div class="tx"><b>Criar instância de teste</b></div></div>
+      <div class="step done"><div class="ck done"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-check"/></svg></div><div class="tx"><b>Enviar a 1ª mensagem</b></div></div>
+      <div class="step now"><div class="ck now"></div><div class="tx"><b>Receber o 1º webhook</b><span>O endereço do seu app que recebe as mensagens.</span></div><button class="btn pri sm act">Configurar</button></div>
+      <div class="step locked"><div class="ck" style="color:var(--color-text-disabled)"><svg class="ic" style="width:11px;height:11px"><use href="#i-lock"/></svg></div><div class="tx"><b>Conectar seu número real</b><span>Libera depois do webhook. Começa o trial de 7 dias.</span></div></div>
+    </div>
+    <p class="legend" style="margin:var(--space-4) 0 0">Estados na ordem: feito, feito, atual, bloqueado. "A fazer" (sem bloqueio) usa o círculo cinza do bloqueado sem o cadeado, com texto normal.</p>
+  </section>
+
+  <!-- CÓDIGO -->
+  <section class="panel">
+    <h2>Bloco de código</h2>
+    <p class="legend">Sempre escuro, nos dois temas. Abas em pílula para linguagem ou ferramenta (inclui "Prompt p/ Lovable"). Copiar fica sempre visível e confirma com "Copiado" por 2 s. Segredos aparecem borrados até a pessoa clicar em mostrar.</p>
+    <div class="two">
+      <div class="code">
+        <div class="bar"><span class="tab s">JavaScript</span><span class="tab h">curl</span><span class="tab">Python</span><span class="tab">Prompt p/ Lovable</span><span class="copy"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg>Copiar</span></div>
+<pre><span class="c">// npm i zapet</span>
+<span class="k">await</span> zapet.messages.send(<span class="s">"inst_7Kx2aP9"</span>, {
+  to: <span class="s">"11 98765-4321"</span>,
+  text: <span class="s">"Oi! Seu pedido saiu"</span>,
+});</pre>
+      </div>
+      <div class="code">
+        <div class="bar"><span class="tab s">.env</span><span class="copy ok"><svg class="ic" style="width:13px;height:13px"><use href="#i-check"/></svg>Copiado</span></div>
+<pre>ZAPET_API_KEY=<span class="secret">zp_test_8fK2mQ9xaLp4</span>
+ZAPET_INSTANCE=<span class="s">inst_7Kx2aP9</span></pre>
+      </div>
+    </div>
+    <p class="legend" style="margin:var(--space-4) 0 0">Abas: selecionada (clara), hover, normal. Copiar: normal e confirmado.</p>
+  </section>
+
+  <!-- INSTÂNCIA -->
+  <section class="panel">
+    <h2>Linha de instância</h2>
+    <p class="legend">Nome em negrito com truncamento; embaixo, o número em mono ou o que falta fazer. O status fica à direita, e a ação contextual depende do estado: conectada → menu; aguardando → "Mostrar QR"; desconectada → "Reconectar". Hover é o tint mais suave; selecionada (no inbox) é <code class="i">tint-selected</code>.</p>
+    <div class="card" style="max-width:720px; box-shadow: var(--shadow), inset 0 0 0 1px var(--color-divider)">
+      <div class="card-h"><h3>Instâncias</h3><small>3 de 3 no plano</small></div>
+      <div class="inst"><div style="min-width:0"><div class="nm">Loja Centro</div><div class="sub"><span class="mono">+55 11 98765-4321</span> · 1.204 mensagens hoje</div></div><span class="status s-ok"><span class="dot"></span>Conectado</span><button class="btn gho sm icon" aria-label="Opções"><svg class="ic"><use href="#i-more"/></svg></button></div>
+      <div class="inst h"><div style="min-width:0"><div class="nm">Clínica Sorriso Odontologia Integrada Unidade Zona Sul</div><div class="sub">Esperando você escanear o QR</div></div><span class="status s-wait"><span class="dot"></span>Aguardando QR</span><button class="btn sec sm">Mostrar QR</button></div>
+      <div class="inst"><div style="min-width:0"><div class="nm">Bot de Teste</div><div class="sub"><span class="mono">+55 21 99876-0012</span> · desconectou às 14h30</div></div><span class="status s-off"><span class="dot"></span>Desconectado</span><button class="btn sec sm">Reconectar</button></div>
+      <div class="inst s"><div style="min-width:0"><div class="nm">Atendimento Delivery</div><div class="sub"><span class="mono">+55 31 98888-1234</span> · selecionada</div></div><span class="status s-ok"><span class="dot"></span>Conectado</span><button class="btn gho sm icon" aria-label="Opções"><svg class="ic"><use href="#i-more"/></svg></button></div>
+    </div>
+  </section>
+
+  <!-- ═══════ LOTE 2 ═══════ -->
+  <section class="panel">
+    <h2>Menu</h2>
+    <p class="legend">Abre colado ao botão que o chamou, com a sombra forte (é uma camada flutuante). Itens com 2 px entre si, hover em tint, foco só pelo teclado. <b>Item desabilitado diz por quê</b> em vez de sumir. A ação destrutiva fica por último, separada, em vermelho, e sempre abre um modal de confirmação.</p>
+    <div class="ex" style="align-items:flex-start; gap: var(--space-10)">
+      <div class="anchor">
+        <button class="btn sec icon p" aria-label="Opções" aria-expanded="true"><svg class="ic"><use href="#i-more"/></svg></button>
+        <div class="menu" role="menu">
+          <div class="mi"><svg class="ic"><use href="#i-edit"/></svg>Renomear</div>
+          <div class="mi h"><svg class="ic"><use href="#i-link"/></svg>Copiar link de conexão</div>
+          <div class="mi f"><svg class="ic"><use href="#i-copy"/></svg>Copiar ID<span class="kbd">inst_7Kx…</span></div>
+          <div class="mi d"><svg class="ic"><use href="#i-phone"/></svg>Trocar número<span class="why">desconecte antes</span></div>
+          <div class="msep"></div>
+          <div class="mi del"><svg class="ic"><use href="#i-trash"/></svg>Excluir instância</div>
+        </div>
+      </div>
+      <p class="legend" style="max-width:420px; margin:0">Na ordem: normal, hover, foco (teclado), desabilitado com motivo e destrutivo.<br><br>Teclado: ↑↓ move, Enter escolhe, Esc fecha e devolve o foco ao botão. Largura mínima de 200 px e máxima de 280 px; texto longo trunca.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Modal de confirmação</h2>
+    <p class="legend">Só para o que é <b>difícil de desfazer</b> ou muda cobrança. O título é a pergunta com o objeto ("Excluir Loja Centro?"), o corpo lista as consequências e o botão repete o verbo. Destrutivo de verdade exige digitar o nome; o botão fica desabilitado até bater. Esc e Cancelar fecham; clicar fora não fecha um modal destrutivo.</p>
+    <div class="two">
+      <div class="scrim">
+        <div class="modal" role="dialog" aria-modal="true">
+          <h3>Excluir Loja Centro?</h3>
+          <p>Isso não pode ser desfeito.</p>
+          <ul><li>O número +55 11 98765-4321 é desconectado.</li><li>O histórico de mensagens e os logs de webhook são apagados.</li><li>A vaga volta para o seu plano.</li></ul>
+          <div class="field"><label>Digite <b>Loja Centro</b> para confirmar</label><div class="inp f">Loja Cen<span class="caret" style="margin-left:1px"></span></div></div>
+          <div class="foot"><button class="btn gho">Cancelar</button><button class="btn dan d">Excluir instância</button></div>
+        </div>
+      </div>
+      <div class="scrim">
+        <div class="modal" role="dialog" aria-modal="true">
+          <h3>Mudar para o plano Solo?</h3>
+          <p>Você tem 3 instâncias e o Solo inclui 1. As outras 2 viram instâncias extras.</p>
+          <div class="diff"><div><span>Hoje · Builder</span><b>R$ 97/mês</b></div><svg class="ic"><use href="#i-arrow"/></svg><div><span>Solo + 2 extras</span><b>R$ 116,80/mês</b></div></div>
+          <p style="margin:0"><b>Neste caso o Builder sai mais barato.</b> Nada é desativado: as instâncias continuam funcionando.</p>
+          <div class="foot"><button class="btn gho">Manter Builder</button><button class="btn pri l" aria-busy="true">Mudar para Solo<span class="sp"></span><span class="sr">Mudando…</span></button></div>
+        </div>
+      </div>
+    </div>
+    <p class="legend" style="margin:var(--space-4) 0 0">À esquerda: destrutivo, com o nome ainda incompleto (botão desabilitado). À direita: mudança de cobrança com antes e depois, no estado carregando depois do clique. A pré-visualização do downgrade é obrigatória (D-45).</p>
+  </section>
+
+  <section class="panel">
+    <h2>Toast</h2>
+    <p class="legend">Confirma o que acabou de acontecer, no canto inferior direito, empilhando de baixo para cima (no máximo 3). Sucesso some em 5 s; <b>erro fica até ser fechado</b> e traz a ação para resolver. Ações reversíveis oferecem "Desfazer" em vez de pedir confirmação. Sem mascote: o toast é rápido demais para ele.</p>
+    <div class="toasts">
+      <div class="toast" role="status"><span class="tic ok"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-check"/></svg></span><div class="tb"><b>Webhook salvo</b><span>Mandamos um evento de teste para seu app.</span></div><div class="ta"><button class="btn gho sm icon" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div></div>
+      <div class="toast" role="alert"><span class="tic err"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-x"/></svg></span><div class="tb"><b>Seu app não respondeu</b><span>https://meu-crm.com/api/zap devolveu 500. Tentamos de novo em 30 s.</span></div><div class="ta"><button class="btn sec sm">Ver log</button><button class="btn gho sm icon" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div></div>
+      <div class="toast" role="status"><span class="tic info"><svg class="ic" style="width:12px;height:12px;stroke-width:2.5"><use href="#i-key"/></svg></span><div class="tb"><b>API key revogada</b><span>Apps usando essa key param de funcionar.</span></div><div class="ta"><button class="btn sec sm">Desfazer</button></div></div>
+      <div class="toast" role="status" aria-busy="true"><span class="tic" style="color:var(--color-text)"><span class="sp"></span></span><div class="tb"><b>Preparando a exportação…</b><span>Avisamos aqui quando ficar pronta.</span></div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Cartão de QR</h2>
+    <p class="legend">O momento mais tenso do produto, então ele narra cada passo. O QR expira (cerca de 60 s), então a contagem é visível e o QR expirado fica borrado com um botão para gerar outro, sem recarregar a página. Sempre oferece a alternativa de mandar o <b>link de conexão</b> para quem está com o celular. Nunca usa o logo do WhatsApp; o passo a passo é em texto.</p>
+    <div class="qrgrid">
+      <div class="qrcard"><span class="tag">Gerando</span><div class="qrbox skel" aria-busy="true"><div class="shimmer"></div></div><div class="t">Preparando seu QR…</div><div class="d">Leva poucos segundos.</div></div>
+      <div class="qrcard"><span class="tag">Pronto</span><div class="qrbox"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div><div class="t">Escaneie com o celular do número</div><div class="d">No app: <b>Configurações → Aparelhos conectados → Conectar aparelho</b>.</div><span class="timer"><i><b></b></i>0:42</span></div>
+      <div class="qrcard"><span class="tag">Expirado</span><div class="qrbox exp"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg><div class="over"><button class="btn pri sm">Gerar novo QR</button></div></div><div class="t">Esse QR expirou</div><div class="d">Por segurança ele vale só 1 minuto. Gere outro quando estiver com o celular na mão.</div></div>
+      <div class="qrcard"><span class="tag">Lido</span><div class="qrbox"><div class="over"><span class="sp" style="width:28px;height:28px;border-width:3px"></span><span class="d">Conectando…</span></div></div><div class="t">QR lido! Conectando o número</div><div class="d">Pode levar até 30 s. Não feche o app no celular.</div></div>
+      <div class="qrcard"><span class="tag">Conectado</span><div class="qrbox" style="background:var(--color-accent-bg); box-shadow:none"><img src="mascote/comemorando.png" alt=""></div><div class="t">Loja Centro conectada</div><div class="d"><span style="font-family:var(--font-mono)">+55 11 98765-4321</span> já pode enviar e receber.</div><button class="btn pri sm">Enviar a 1ª mensagem</button></div>
+      <div class="qrcard" style="justify-content:center"><span class="tag">Alternativa</span><div class="t" style="margin-top:auto">O celular não está com você?</div><div class="d">Mande um link para a pessoa conectar do próprio celular, sem precisar do seu painel.</div><button class="btn sec sm"><svg class="ic" style="width:14px;height:14px"><use href="#i-link"/></svg>Copiar link de conexão</button><a class="lnk" style="margin-bottom:auto">Enviar por e-mail</a></div>
+    </div>
+    <p class="legend" style="margin:var(--space-4) 0 0">O QR é sempre preto sobre branco, nos dois temas, para a câmera ler. "Conectado" é o único estado com mascote e com o fundo de celebração em caramelo.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Estado vazio</h2>
+    <p class="legend">Toda lista tem um. Na <b>primeira vez</b>, ensina e traz a ação principal. Quando <b>não há nada novo</b>, só tranquiliza. Na <b>busca sem resultado</b>, oferece limpar o filtro. Quando <b>falha ao carregar</b>, diz o que houve e deixa tentar de novo. O mascote aparece grande aqui, uma pose por caso.</p>
+    <div class="empties">
+      <div class="empty"><span class="tag">Primeira vez · Instâncias</span><img src="mascote/dormindo.png" alt=""><h3>Nenhuma instância ainda</h3><p>Uma instância é um número de WhatsApp ligado ao seu app. Comece com uma de teste: não precisa de celular.</p><div class="acts"><button class="btn pri"><svg class="ic"><use href="#i-plus"/></svg>Criar instância de teste</button><button class="btn gho">Ver como funciona</button></div></div>
+      <div class="empty"><span class="tag">Nada novo · Inbox</span><img src="mascote/esperando.png" alt=""><h3>Tudo quieto por aqui</h3><p>Quando alguém mandar mensagem para Loja Centro, ela aparece nesta lista e no seu webhook.</p><div class="acts"><button class="btn sec">Mandar uma mensagem de teste</button></div></div>
+      <div class="empty"><span class="tag">Busca sem resultado · Logs</span><img class="sm" src="mascote/curioso.png" alt=""><h3>Nada encontrado para "pedido 4821"</h3><p>Procuramos nos últimos 7 dias de Loja Centro. Tente outro termo ou um período maior.</p><div class="acts"><button class="btn sec">Limpar busca</button><button class="btn gho">Buscar em 30 dias</button></div></div>
+      <div class="empty"><span class="tag">Falha ao carregar · Webhooks</span><img class="sm" src="mascote/preocupado.png" alt=""><h3>Não conseguimos carregar os eventos</h3><p>Pode ser sua conexão. Seus webhooks continuam sendo entregues normalmente.</p><div class="acts"><button class="btn pri">Tentar de novo</button></div></div>
+    </div>
+  </section>
+
+  <!-- ═══════ LOTE 3 (aprovado com a tela Início) ═══════ -->
+  <section class="panel">
+    <h2>Faixa de aviso</h2>
+    <p class="legend">Só para problemas da <b>conta inteira</b> (cobrança, trial, conexão). Problema de uma instância fica na própria linha. Fica no topo do conteúdo, no máximo uma por vez (a mais grave ganha), e sempre traz a ação que resolve. A faixa de modo teste é discreta e fica fixa enquanto o modo estiver ativo.</p>
+    <div style="display:grid; gap:var(--space-2)">
+      <div class="banner test">Modo teste · nada aqui envia mensagens reais</div>
+      <div class="banner info"><span class="bi"><span class="sp"></span></span><span class="bt"><b>Sem conexão desde 14h30.</b> Mostrando os últimos dados. Tentando de novo…</span></div>
+      <div class="banner warn"><span class="bt"><b>Seu trial termina em 2 dias</b> (11/12). A cobrança de R$ 37 acontece automaticamente no cartão final 4242.</span><span class="ba"><button class="btn gho sm">Trocar cartão</button></span></div>
+      <div class="banner err"><span class="bt"><b>API pausada por falta de pagamento.</b> Seus números continuam conectados até 14/12.</span><span class="ba"><button class="btn dan sm">Pagar R$ 97</button></span></div>
+    </div>
+  </section>
+  <div class="two">
+    <section class="panel">
+      <h2>Seletor de modo</h2>
+      <p class="legend">Teste usa keys <code class="i">zp_test_</code> e o sandbox; Produção usa números reais. O ponto âmbar ou verde repete a cor da faixa.</p>
+      <div style="display:grid; gap:var(--space-3); max-width:224px">
+        <div class="seg"><span class="s test">Teste</span><span>Produção</span></div>
+        <div class="seg"><span class="s test">Teste</span><span class="h">Produção</span></div>
+        <div class="seg"><span>Teste</span><span class="s live">Produção</span></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Métrica</h2>
+      <p class="legend">Número grande com rótulo e comparação. Sem gráfico. Fica vermelho só quando exige ação.</p>
+      <div class="two" style="gap:var(--space-3)"><div class="metric" style="box-shadow: inset 0 0 0 1px var(--color-border)"><div class="ml">Enviadas hoje</div><div class="mv">1.204</div><div class="md">+18% que ontem</div></div><div class="metric bad" style="box-shadow: inset 0 0 0 1px var(--color-border)"><div class="ml">Webhooks com falha</div><div class="mv">37</div><div class="md">seu app devolveu 500</div></div></div>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>Linha de evento</h2>
+    <p class="legend">Hora, tipo do evento em mono e resumo, com o código de resposta do seu app à direita. Clicar abre o inspetor.</p>
+    <div style="max-width:720px">
+      <div class="ev"><span class="t">14:32:08</span><span class="n"><code>message.received</code>Loja Centro · Maria Fernanda de Albuquerque Santos: "Oi, meu pedido já saiu?"</span><span class="r ok">200</span></div>
+      <div class="ev h"><span class="t">14:31:55</span><span class="n"><code>message.sent</code>Loja Centro → +55 11 91234-5678</span><span class="r ok">200</span></div>
+      <div class="ev"><span class="t">14:30:12</span><span class="n"><code>instance.disconnected</code>Bot de Teste</span><span class="r err">500</span></div>
+    </div>
+  </section>
+
+  <!-- ═══════ LOTE 4 (aprovado com o playground) ═══════ -->
+  <section class="panel">
+    <h2>Seletor, área de texto e chips</h2>
+    <p class="legend">O seletor é um campo com seta; mostra o estado da opção escolhida (ex.: o ponto da instância). A área de texto cresce até 6 linhas e tem contador quando há limite. Os chips escolhem <b>uma</b> opção entre poucas, com ícone; selecionado é preto como a navegação.</p>
+    <div class="ex" style="align-items:flex-start; gap:var(--space-6)">
+      <div class="field"><label>Instância</label><div class="inp sel"><span class="lead"><span class="dot" style="background:var(--color-success)"></span><span>Atendimento da Clínica Sorriso Odontologia</span></span><span class="chev"><svg class="ic"><use href="#i-chev"/></svg></span></div></div>
+      <div class="field"><label>Mensagem</label><div class="inp ta">Oi, Rafaela! Seu horário está confirmado para amanhã às 9h.</div><span class="count">58 / 4.096</span></div>
+      <div class="field" style="width:auto"><label>Tipo</label><div class="chips"><span class="chip s"><svg class="ic"><use href="#i-text"/></svg>Texto</span><span class="chip h"><svg class="ic"><use href="#i-image"/></svg>Imagem</span><span class="chip"><svg class="ic"><use href="#i-file"/></svg>Documento</span><span class="chip f"><svg class="ic"><use href="#i-mic"/></svg>Áudio</span></div><div class="hint">Na ordem: selecionado, hover, normal, foco.</div></div>
+    </div>
+  </section>
+  <div class="two">
+    <section class="panel">
+      <h2>Bolha de conversa</h2>
+      <p class="legend">Enviada é preta (a cor da marca), recebida é cinza. Status em ícone + hora: relógio (enviando), ✓ enviada, ✓✓ entregue, ✓✓ + "lida". Sem azul do WhatsApp. Falha vira vermelha com a ação.</p>
+      <div class="chat">
+        <div class="bub in">Oi! Vocês abrem sábado?<div class="meta">14:02</div></div>
+        <div class="bub out">Abrimos das 8h às 12h 🙂<div class="meta">14:03 <svg class="ic"><use href="#i-dcheck"/></svg> lida</div></div>
+        <div class="bub out sending">Quer agendar?<div class="meta">14:03 <svg class="ic"><use href="#i-clock"/></svg></div></div>
+        <div class="bub out failed">Segue o endereço<div class="meta"><svg class="ic"><use href="#i-alert"/></svg> Não enviada · Tentar de novo</div></div>
+        <div class="bub in sim">Mensagem de teste recebida<div class="meta">14:04</div></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Resposta da API</h2>
+      <p class="legend">Sempre escura como o código. O status HTTP vem num selo colorido; o <code class="i">hint</code> do erro fica destacado porque é o que a pessoa precisa ler.</p>
+      <div class="resp"><div class="rh"><span class="http ok">201 Created</span>184 ms<span class="copy">Copiar</span></div><pre>{ <span class="k">"id"</span>: <span class="s">"msg_9fQ2kL7"</span>, <span class="k">"status"</span>: <span class="s">"sent"</span> }</pre></div>
+      <div class="resp" style="margin-top:var(--space-3)"><div class="rh"><span class="http err">422 Unprocessable</span>41 ms<span class="copy">Copiar</span></div><pre>{ <span class="k">"code"</span>: <span class="s">"invalid_phone"</span>,
+  <span class="hl"><span class="k">"hint"</span>: <span class="s">"Use DDD + número, ex.: 11 99999-9999"</span></span> }</pre></div>
+    </section>
+  </div>
+
+  <!-- ═══════ LOTE 5 (aprovado com o link de conexão) ═══════ -->
+  <div class="two">
+    <section class="panel">
+      <h2>Código de pareamento</h2>
+      <p class="legend">Oito caracteres em caixas, para ler e digitar no WhatsApp sem errar. Mono, separado ao meio. Sem letras confundíveis (0/O, 1/I). Versão compacta para celular.</p>
+      <div style="display:grid;gap:16px;justify-items:start"><div class="pair"><span>K</span><span>7</span><span>Q</span><span>M</span><span class="sep">–</span><span>2</span><span>X</span><span>P</span><span>A</span></div><div class="pair sm"><span>K</span><span>7</span><span>Q</span><span>M</span><span class="sep">–</span><span>2</span><span>X</span><span>P</span><span>A</span></div><div class="pair sm skel" aria-busy="true"><span>·</span><span>·</span><span>·</span><span>·</span><span class="sep">–</span><span>·</span><span>·</span><span>·</span><span>·</span></div></div>
+    </section>
+    <section class="panel">
+      <h2>Passos numerados</h2>
+      <p class="legend">Instrução curta em até 3 passos, com o caminho no app em negrito. Não é barra de progresso: nada fica marcado.</p>
+      <ol class="howto"><li><span>Abra o <b>WhatsApp</b> no celular</span></li><li><span>Toque em <b>Aparelhos conectados › Conectar aparelho</b></span></li><li><span>Aponte a câmera para o código</span></li></ol>
+    </section>
+  </div>
+
+  <!-- ═══════ LOTE 6 (aprovado com os webhooks) ═══════ -->
+  <div class="two">
+    <section class="panel">
+      <h2>Abas claras e interruptor</h2>
+      <p class="legend">Abas sobre fundo branco: sublinhado preto na selecionada, sem mudar o peso da fonte. O interruptor liga/desliga um filtro ou opção na hora, sem botão Salvar.</p>
+      <div class="tabs"><span class="s">Payload</span><span class="h">Resposta do seu app</span><span>Tentativas <span class="n">3</span></span><span class="f">Foco</span></div>
+      <div style="display:flex;gap:24px;flex-wrap:wrap"><span class="sw">Desligado<i></i></span><span class="sw on">Ligado<i></i></span><span class="sw f">Foco<i></i></span><span class="sw d">Desabilitado<i></i></span></div>
+    </section>
+    <section class="panel">
+      <h2>Linha de evento e tentativas</h2>
+      <p class="legend">A linha de evento ganha estado selecionado (contorno, sem mudar a cor do texto), pendente (âmbar) e subtítulo. As tentativas formam uma linha do tempo: vermelho falhou, verde entregou, anel âmbar agendada.</p>
+      <div class="ev s"><span class="t">14:31:40</span><span class="n"><code>message.received</code>Rafael Cunha: "Pode ser às 15h?"<span class="sub">3ª tentativa · próxima em 4 min</span></span><span class="r err">500</span></div>
+      <ol class="tries" style="margin-top:16px"><li><div>14:31:40<span>primeira entrega</span></div><span class="r" style="color:var(--color-danger-text)">500</span></li><li class="ok"><div>14:36:02<span>reenvio manual</span></div><span class="r" style="color:var(--color-success-text)">200</span></li><li class="next"><div>14:42:10<span>agendada</span></div><span class="r" style="color:var(--color-warn-text)">—</span></li></ol>
+    </section>
+  </div>
+
+  <!-- ═══════ LOTE 7 (aprovado, para o checkout) ═══════ -->
+  <div class="two">
+    <section class="panel">
+      <h2>Opção em cartão</h2>
+      <p class="legend">Escolha única quando cada opção precisa de descrição e preço. Selecionada ganha contorno preto de 2 px e o círculo preenchido; o texto não muda de peso.</p>
+      <div class="opts"><div class="opt s"><div><b>Solo</b><span>1 instância</span></div><div class="price">R$ 37<small>por mês</small></div></div><div class="opt h"><div><b>Builder</b><span>3 instâncias · hover</span></div><div class="price">R$ 97<small>R$ 32,33 cada</small></div></div><div class="opt f"><div><b>Constructor</b><span>10 instâncias · foco</span></div><div class="price">R$ 247<small>R$ 24,70 cada</small></div></div><div class="opt d"><div><b>Agência</b><span>desabilitada</span></div><div class="price">—</div></div></div>
+    </section>
+    <section class="panel">
+      <h2>Resumo de valores</h2>
+      <p class="legend">Sempre diz quanto sai hoje e quanto sai depois, com a data. Desconto em verde com sinal de menos; o total fica separado por uma linha.</p>
+      <div class="sum"><div class="l"><span>Hoje</span><span>R$ 0,00</span></div><div class="l"><span>Plano Solo, a partir de 16/12</span><span>R$ 37/mês</span></div><div class="l disc"><span>Cupom FUNDADOR · 1º mês grátis</span><span>− R$ 37,00</span></div><div class="l tot"><span>Total hoje</span><span>R$ 0,00</span></div></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Trilha de decisões</h2>
+    <p class="legend">Mostra os passos de um wizard pelo que a pessoa já decidiu, não por barras. Passo feito vira chip com a escolha (clique volta nele); o atual é preto e numerado; os próximos são só texto. Cabe em uma linha até 4 passos.</p>
+    <div style="display:grid;gap:16px">
+      <div class="trail"><span class="tp now"><span class="no">1</span>Plano</span><span class="sep"></span><span class="tp next"><span class="no">2</span>Seus dados</span><span class="sep"></span><span class="tp next"><span class="no">3</span>Pagamento</span><span class="sep"></span><span class="tp next"><span class="no">4</span>Revisar</span></div>
+      <div class="trail"><span class="tp done h"><span class="no"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-check"/></svg></span>Solo <em>· R$ 37/mês</em></span><span class="sep"></span><span class="tp done f"><span class="no"><svg class="ic" style="width:12px;height:12px;stroke-width:3"><use href="#i-check"/></svg></span>Cartão <em>· foco</em></span><span class="sep"></span><span class="tp now"><span class="no">3</span>Pagamento</span><span class="sep"></span><span class="tp next"><span class="no">4</span>Revisar</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Caixa de marcar e lista de escolha</h2>
+    <p class="legend">Para escolher vários itens de uma lista. A caixa é quadrada (o rádio é redondo); marcada fica preta com check. A linha inteira é clicável; marcada ganha fundo e borda, hover só o fundo. Peso da fonte não muda ao marcar.</p>
+    <div class="pick" style="max-width:560px">
+      <div class="pr on"><span class="cbx on"><svg class="ic"><use href="#i-check"/></svg></span><div style="min-width:0"><div class="nm">Clínica Sorriso Odontologia</div><div class="sub">marcada</div></div><span></span><span class="v">—</span></div>
+      <div class="pr "><span class="cbx "><svg class="ic"><use href="#i-check"/></svg></span><div style="min-width:0"><div class="nm">Cobrança</div><div class="sub">normal</div></div><span></span><span class="v">48/dia</span></div>
+      <div class="pr h"><span class="cbx "><svg class="ic"><use href="#i-check"/></svg></span><div style="min-width:0"><div class="nm">Suporte Pixel</div><div class="sub">hover</div></div><span></span><span class="v">96/dia</span></div>
+      <div class="pr"><span class="cbx f"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="nm">Agendamentos</div><div class="sub">foco pelo teclado</div></div><span></span><span class="v">211/dia</span></div>
+      <div class="pr"><span class="cbx d"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="nm" style="color:var(--color-text-disabled)">Atendimento Loja Centro</div><div class="sub">desabilitada</div></div><span></span><span class="v">1.204/dia</span></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Antes × depois</h2>
+    <p class="legend">Duas mensalidades lado a lado antes de confirmar uma mudança de cobrança. A diferença é dita em texto embaixo; a cor (vermelho = paga mais, verde = paga menos) só reforça.</p>
+    <div style="display:grid;gap:16px;max-width:640px">
+      <div class="vs"><div class="vc"><span>Hoje</span><b>R$ 247,00</b><small>por mês</small></div><span class="ar"><svg class="ic"><use href="#i-arrow"/></svg></span><div class="vc up"><span>A partir de 05/01</span><b>R$ 396,10</b><small>+ R$ 149,10 por mês</small></div></div>
+      <div class="vs"><div class="vc"><span>Hoje</span><b>R$ 247,00</b><small>por mês</small></div><span class="ar"><svg class="ic"><use href="#i-arrow"/></svg></span><div class="vc down"><span>A partir de 05/01</span><b>R$ 97,00</b><small>você economiza R$ 150 por mês</small></div></div>
+      <div class="vs"><div class="vc"><span>Hoje</span><b>R$ 37,00</b><small>por mês</small></div><span class="ar"><svg class="ic"><use href="#i-arrow"/></svg></span><div class="vc"><span>A partir de hoje</span><b>R$ 97,00</b><small>upgrade · neutro</small></div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Faixa fechável</h2>
+    <p class="legend">Variação da faixa com um X à direita. Só para avisos em que nada parou ainda (ex.: cobrança falhou, D0–D1); fecha até o dia seguinte. Faixas de algo que já parou não têm X.</p>
+    <div class="banner warn" style="max-width:900px"><span class="bi"><svg class="ic"><use href="#i-alert"/></svg></span><span class="bt"><b>Não conseguimos cobrar R$ 326,80 no Visa •••• 2207.</b> Tudo continua funcionando; tentamos de novo amanhã.</span><span class="ba"><button class="btn pri sm">Pagar agora</button><button class="x" aria-label="Fechar até amanhã"><svg class="ic"><use href="#i-x"/></svg></button></span></div>
+  </section>
+
+</div>
+</body>
+</html>

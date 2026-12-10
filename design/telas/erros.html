@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Erros e sessão expirada · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  .errc { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-4); padding: var(--space-8); }
+  .errc img { width: 150px; }
+  .errc h1 { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 800; letter-spacing: var(--tracking-tight); }
+  .errc p { margin: 0; max-width: 480px; color: var(--color-text-muted); }
+  .errc .acts { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-2); }
+  .errc .reqc { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .errc .reqc code { font: 600 12px/1 var(--font-mono); color: var(--color-text); background: var(--color-fill-1); padding: 6px 8px; border-radius: 6px; }
+  .errc .num { font: 800 13px/1 var(--font-mono); color: var(--color-text-placeholder); letter-spacing: .08em; }
+  .scrim { position: absolute; inset: 0; background: rgba(18,18,18,.32); border-radius: 16px; display: grid; place-items: center; z-index: 4; }
+  .modal .full { width: 100%; justify-content: center; }
+  .modal .stack { display: grid; gap: var(--space-3); }
+  .modal .or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-3); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .modal .or::before, .modal .or::after { content: ""; height: 1px; background: var(--color-divider); }
+  .modal .kept { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-caption); color: var(--color-text-muted); background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .modal .kept .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .bgform .field { width: 100%; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Erros · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const LIVE = (o={}) => side({project:'Clínica Sorriso', active:'none', mode:'live', plan:'Constructor · 12 instâncias', ...o});
+const inPanel = (inner, o={}, pre='') => `<div class="app">${LIVE(o)}<div class="main">${pre}<div class="card errc">${inner}</div></div></div>`;
+const authPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
+const reqCode = id => `<span class="reqc">Código para o suporte <code>${id}</code><button class="btn gho sm icon" aria-label="Copiar">${ic('copy','width:14px;height:14px')}</button></span>`;
+const B = [];
+
+B.push(board('01','404 no painel','a barra lateral continua; diz o que aconteceu e dá o caminho de volta', inPanel(`<span class="num">404</span><img src="${M}espiando.png" alt=""><h1>Esta página não existe</h1><p>O endereço pode ter um erro de digitação, ou a página mudou de lugar. Se você chegou aqui por um link do Zapet, conte para a gente.</p><div class="acts"><button class="btn pri">Voltar ao Início</button><button class="btn sec">Falar com o suporte</button></div>`)));
+
+B.push(board('02','404 · instância excluída','o link aponta para algo que foi excluído; enquanto dá para restaurar, leva até lá', inPanel(`<img src="${M}preocupado.png" alt=""><h1>Esta instância foi excluída</h1><p>"Bot de Teste do Agente de IA" (<span style="font-family:var(--font-mono)">inst_Qw81Zt</span>) foi excluída por Rafaela em 09/12. Dá para restaurar até 16/12, com as conversas e o mesmo ID.</p><div class="acts"><button class="btn pri">Ver em Excluídas recentemente</button><button class="btn sec">Voltar para Instâncias</button></div>`, {active:'instancias'})));
+
+B.push(board('03','404 · está em outra organização','só quando a pessoa é membro da outra organização; senão, vale o 404 comum', inPanel(`<img src="${M}curioso.png" alt=""><h1>Isto está em Agência Pixel Marketing Digital</h1><p>A instância "Suporte Pixel" é de outra organização sua. Troque para abrir.</p><div class="acts"><button class="btn pri">Trocar para Agência Pixel</button><button class="btn sec">Ficar em Clínica Sorriso</button></div>`)));
+
+B.push(board('04','500 no painel','falha dita como falha; o código vai junto para o suporte, e a navegação segue funcionando', inPanel(`<span class="num">500</span><img src="${M}preocupado.png" alt=""><h1>Algo deu errado do nosso lado</h1><p>Não é nada que você fez. Tente de novo em alguns segundos. Se continuar, o suporte encontra o problema por este código.</p>${reqCode('req_9fK2mQ7xA1')}<div class="acts"><button class="btn pri">${ic('refresh','width:14px;height:14px')}Tentar de novo</button><button class="btn sec">Falar com o suporte</button></div><a class="lnk" style="font-size:13px">Ver o status do serviço</a>`, {active:'webhooks'})));
+
+B.push(board('05','painel inteiro fora','página estática, servida mesmo com o app caído; separa o painel da API', authPage(`<img class="mascot" src="${M}dormindo.png" alt=""><div class="acard w"><div style="text-align:center"><h1>O painel está fora do ar</h1><p class="lead">Estamos trabalhando nisso. A API e os webhooks rodam separados e podem estar funcionando normalmente: seu app não depende desta página.</p></div><div class="note-info" style="display:flex;gap:8px;font-size:13px;background:var(--color-fill-1);border-radius:var(--radius-md);padding:8px 12px;color:var(--color-text-muted)">${ic('clock','width:14px;height:14px;flex:none;margin-top:2px')}<span>Esta página tenta de novo sozinha a cada 30 segundos.</span></div><button class="btn pri lg full">Ver o status do serviço</button><p class="fine">Atualizado às 14h32 · código <span style="font-family:var(--font-mono)">req_Lm40pZ</span></p></div>`)));
+
+const formBg = `<div class="head"><div><h2>Webhooks</h2><p>Clínica Sorriso · para onde mandamos os eventos.</p></div></div><div class="card bgform" style="flex:1;display:grid;gap:16px;align-content:start"><div class="field"><label>URL do endpoint</label><div class="inp">https://app-agendamentos.lovable.app/api/zapet/webhook</div></div><div class="field"><label>Descrição</label><div class="inp">Webhook de produção do app de agendamentos da recepção</div></div><div style="display:flex;justify-content:flex-end"><button class="btn pri">Salvar webhook</button></div></div>`;
+const expModal = (title, lead) => `<div class="scrim"><div class="modal" style="width:440px"><h3>${title}</h3><p>${lead}</p><div class="stack"><button class="btn sec lg full">Continuar com Google</button><div class="or">ou</div><div class="field"><label>E-mail</label><div class="inp">rafaela.albuquerque@clinicasorrisointegrada.com.br</div></div><button class="btn pri lg full">Mandar link de acesso</button><div class="kept">${ic('check')}<span>O que você digitou nesta página fica guardado. Depois de entrar, você volta para cá.</span></div></div></div></div>`;
+B.push(board('06','sessão expirada','modal por cima da tela; entrar de novo devolve a pessoa ao mesmo lugar, com o formulário preenchido', `<div class="app">${LIVE({active:'webhooks'})}<div class="main">${formBg}</div>${expModal('Sua sessão expirou','Por segurança, entre de novo para salvar. Faz 30 dias desde o último acesso neste navegador.')}</div>`));
+
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+B.push(`<div><div class="blabel">S1 · Erros · variações <span>— o que muda em cada caso</span></div><div class="sheet">
+  ${S('Saiu em outro aparelho','O mesmo modal, com outro motivo.', `<div class="modal" style="width:440px"><h3>Você saiu desta conta</h3><p>Alguém clicou em "Sair de todos os aparelhos" às 14h10. Entre de novo para continuar.</p><div class="foot"><button class="btn pri">Entrar de novo</button></div></div>`)}
+  ${S('Link mágico em outro navegador','Já resolvido na Entrada (quadro 08 e folha S1).', `<span style="font-size:13px;color:var(--color-text-muted)">Ver entrada.html.</span>`)}
+  ${S('404 fora do painel','Sem sessão: mesma moldura da Entrada, sem dizer se o recurso existe.', `<div class="acard"><div style="text-align:center"><h1 style="font-size:20px;margin:0">Esta página não existe</h1><p class="lead">Confira o endereço ou entre no painel.</p></div><button class="btn pri full">Entrar</button></div>`)}
+  ${S('Sem internet','Faixa no topo de toda tela; botões que dependem da rede travam até voltar.', `<div style="display:grid;gap:12px;max-width:640px"><div class="banner err"><span class="bi">${ic('wifi')}</span><span class="bt"><b>Você está sem conexão.</b> Tentamos de novo assim que a internet voltar.</span></div><button class="btn pri d" aria-disabled="true">Salvar webhook</button></div>`)}
+  ${S('Voltou a conexão','A faixa troca por um toast curto e some.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Conexão de volta</b><span>Tudo sincronizado.</span></div></div>`)}
+  ${S('Tentando de novo','O botão do 500 carrega sem mudar de tamanho.', `<button class="btn pri l" aria-busy="true">Tentar de novo<span class="sp"></span></button>`)}
+  ${S('Mesmo erro de novo','Na 2ª falha seguida, o suporte vira a ação principal.', `<div style="display:flex;gap:8px"><button class="btn pri">Falar com o suporte</button><button class="btn sec">Tentar de novo</button></div>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Erros e sessão expirada · estados</h1>
+<p>404 e 500 dentro do painel mantêm a barra lateral; fora do painel usam a moldura da Entrada. Toda falha diz que é uma falha, quem resolve e o próximo passo.</p>
+<p><b>Decisões aplicadas:</b> o nome de outra organização só aparece para quem é membro dela · sessão expirada é um modal que preserva a tela · o 500 leva o <code>req_</code> para o suporte · a página de painel fora separa o painel da API.</p></div>` + B.join('');
+</script>
+</body>
+</html>
