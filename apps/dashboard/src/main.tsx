@@ -25,7 +25,7 @@ interface Services {
    * de painel do checklist ainda não existem na API, então em produção a página segue no aviso
    * de "em construção" em vez de mostrar dados inventados.
    */
-  readonly inicio?: InicioApi;
+  readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
 }
 
 async function services(): Promise<Services> {
@@ -57,7 +57,10 @@ async function services(): Promise<Services> {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
       // Um agente "envia" a 1ª mensagem 6 s depois da instância criada, para ver a celebração.
-      inicio: inicioFakes.createFakeInicio({ autoFirstMessageMs: 6000 }),
+      inicio: {
+        api: inicioFakes.createFakeInicio({ autoFirstMessageMs: 6000 }),
+        apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
+      },
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -88,7 +91,7 @@ const router = createBrowserRouter(
   shellRoutes({
     services: shell,
     entrada: <Entrada services={entrada} />,
-    ...(inicio && { pages: { inicio: <Inicio api={inicio} /> } }),
+    ...(inicio && { pages: { inicio: <Inicio api={inicio.api} apiOrigin={inicio.apiOrigin} /> } }),
   }),
 );
 

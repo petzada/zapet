@@ -18,6 +18,7 @@ import {
 
 const NOW = new Date('2026-12-10T14:31:00.000Z');
 const now = () => NOW;
+const API = 'https://api.exemplo.test';
 const WEBHOOK = 'https://xkqzbn.supabase.co/functions/v1/zapet-webhook';
 
 function open(
@@ -33,6 +34,7 @@ function open(
         inicio: (
           <Inicio
             api={api}
+            apiOrigin={API}
             now={now}
             {...(celebrationMs !== undefined && { celebrationMs })}
             {...(toastMs !== undefined && { toastMs })}
@@ -216,7 +218,7 @@ describe('personalização pela ferramenta (D-32)', () => {
   });
 
   it('cada ferramenta tem o conteúdo do envio com o id da instância', () => {
-    const lovable = toolContent('lovable').sendSnippets('inst_abc');
+    const lovable = toolContent('lovable', API).sendSnippets('inst_abc');
     expect(lovable.map((snippet) => snippet.label)).toEqual([
       'Prompt p/ Lovable',
       'JavaScript',
@@ -226,19 +228,21 @@ describe('personalização pela ferramenta (D-32)', () => {
     expect(lovable[0]?.text).toContain('ZAPET_INSTANCE_ID (inst_abc)');
     expect(lovable[0]?.text).toContain('pt-BR');
 
-    expect(toolContent('claude_code').sendSnippets('inst_abc')[0]?.text).toContain(
+    expect(toolContent('claude_code', API).sendSnippets('inst_abc')[0]?.text).toContain(
       'server-side route',
     );
-    expect(toolContent('bolt').sendHint).toBe('Com o prompt pronto para Bolt');
+    expect(toolContent('bolt', API).sendHint).toBe('Com o prompt pronto para Bolt');
 
-    const n8n = toolContent('n8n');
+    const n8n = toolContent('n8n', API);
     expect(n8n.sendSnippets('inst_abc').map((snippet) => snippet.label)).toEqual([
       'Passo a passo p/ n8n',
       'curl',
     ]);
-    expect(n8n.sendSnippets('inst_abc')[0]?.text).toContain('/v1/instances/inst_abc/messages');
+    expect(n8n.sendSnippets('inst_abc')[0]?.text).toContain(
+      'URL: https://api.exemplo.test/v1/instances/inst_abc/messages',
+    );
 
-    const own = toolContent('own_code');
+    const own = toolContent('own_code', API);
     expect(own.sendSnippets('inst_abc').map((snippet) => snippet.label)).toEqual([
       'JavaScript',
       'curl',
@@ -247,9 +251,26 @@ describe('personalização pela ferramenta (D-32)', () => {
     expect(own.guideTitle).toBe('Guia de início rápido');
   });
 
+  it('a origem da API vem da configuração, sem domínio fixo nem barra dobrada', () => {
+    const curl = (origin: string) =>
+      toolContent('own_code', origin)
+        .sendSnippets('inst_abc')
+        .find((snippet) => snippet.id === 'curl')?.text;
+    expect(curl('https://api.exemplo.test/')).toContain(
+      'curl https://api.exemplo.test/v1/instances/inst_abc/messages',
+    );
+    for (const tool of ['lovable', 'cursor', 'bolt', 'claude_code', 'n8n', 'own_code'] as const) {
+      const content = toolContent(tool, 'https://outra.origem.test');
+      for (const snippet of content.sendSnippets('inst_abc')) {
+        expect(snippet.text).not.toContain('zapet.com.br');
+        expect(snippet.text).not.toContain('zapet.dev');
+      }
+    }
+  });
+
   it('nenhum trecho traz uma key de verdade', () => {
     for (const tool of ['lovable', 'cursor', 'bolt', 'claude_code', 'n8n', 'own_code'] as const) {
-      const content = toolContent(tool);
+      const content = toolContent(tool, API);
       const all = [...content.sendSnippets('inst_abc'), ...content.webhookSnippets()];
       for (const snippet of all) expect(snippet.text).not.toMatch(/zp_(test|live)_[A-Za-z0-9]/);
     }

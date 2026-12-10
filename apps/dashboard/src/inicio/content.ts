@@ -5,8 +5,6 @@
 import type { ToolId } from '../auth';
 import { externalLinks } from '../shell';
 
-/** Origem pública da API, como aparece nos trechos de código. */
-export const API_ORIGIN = 'https://api.zapet.com.br';
 /** Aparece no lugar do id enquanto a instância de teste não existe. */
 export const INSTANCE_PLACEHOLDER = 'inst_...';
 
@@ -58,7 +56,7 @@ const docsLine = (): string[] =>
 
 const lines = (...parts: (string | readonly string[])[]): string => parts.flat().join('\n');
 
-function sendPrompt(stack: Stack, instanceId: string): string {
+function sendPrompt(stack: Stack, api: string, instanceId: string): string {
   const where =
     stack === 'supabase'
       ? '- Supabase Edge Function "zapet-send", called from the app'
@@ -67,7 +65,7 @@ function sendPrompt(stack: Stack, instanceId: string): string {
   return lines(
     'Add WhatsApp sending to this app with Zapet (WhatsApp API):',
     where,
-    `- POST ${API_ORIGIN}/v1/instances/${instanceId}/messages with JSON { "to": "<phone>", "text": "<message>" }`,
+    `- POST ${api}/v1/instances/${instanceId}/messages with JSON { "to": "<phone>", "text": "<message>" }`,
     `- Header "Authorization: Bearer <ZAPET_API_KEY>", key read from ${secrets}`,
     `- Keep the instance id in ZAPET_INSTANCE_ID (${instanceId}); never hardcode the key`,
     '- Never call Zapet from the browser: it answers 403 browser_requests_blocked',
@@ -100,9 +98,9 @@ const sendJs = (instanceId: string): string =>
     '});',
   );
 
-const sendCurl = (instanceId: string): string =>
+const sendCurl = (api: string, instanceId: string): string =>
   lines(
-    `curl ${API_ORIGIN}/v1/instances/${instanceId}/messages \\`,
+    `curl ${api}/v1/instances/${instanceId}/messages \\`,
     '  -H "Authorization: Bearer $ZAPET_API_KEY" \\',
     '  -H "Content-Type: application/json" \\',
     `  -d '{"to":"+5511999990000","text":"Oi! Primeira mensagem pelo Zapet."}'`,
@@ -119,11 +117,11 @@ const webhookJs = (): string =>
     '}',
   );
 
-const sendN8n = (instanceId: string): string =>
+const sendN8n = (api: string, instanceId: string): string =>
   lines(
     'Nó HTTP Request',
     'Method: POST',
-    `URL: ${API_ORIGIN}/v1/instances/${instanceId}/messages`,
+    `URL: ${api}/v1/instances/${instanceId}/messages`,
     'Authentication: Header Auth, com "Authorization" = "Bearer " + sua key de teste',
     'Body (JSON): { "to": "+5511999990000", "text": "Oi! Primeira mensagem pelo Zapet." }',
   );
@@ -153,8 +151,13 @@ const walkthrough = (text: string): Snippet => ({
   wrap: true,
 });
 
-export function toolContent(tool: ToolId): ToolContent {
+/**
+ * `apiOrigin` é a origem pública da API que aparece nos trechos (a mesma `VITE_API_URL` que o
+ * painel usa), para o domínio não ficar fixo no código.
+ */
+export function toolContent(tool: ToolId, apiOrigin: string): ToolContent {
   const { name, stack } = TOOLS[tool];
+  const api = apiOrigin.replace(/\/+$/, '');
 
   if (stack === 'n8n') {
     return {
@@ -168,8 +171,8 @@ export function toolContent(tool: ToolId): ToolContent {
       guideTitle: 'Guia para n8n',
       guideHint: 'Passo a passo com prints',
       sendSnippets: (instanceId) => [
-        walkthrough(sendN8n(instanceId)),
-        code('curl', 'curl', sendCurl(instanceId)),
+        walkthrough(sendN8n(api, instanceId)),
+        code('curl', 'curl', sendCurl(api, instanceId)),
       ],
       webhookSnippets: () => [walkthrough(webhookN8n())],
     };
@@ -188,7 +191,7 @@ export function toolContent(tool: ToolId): ToolContent {
       guideHint: 'Do zero à 1ª mensagem',
       sendSnippets: (instanceId) => [
         code('js', 'JavaScript', sendJs(instanceId)),
-        code('curl', 'curl', sendCurl(instanceId)),
+        code('curl', 'curl', sendCurl(api, instanceId)),
       ],
       webhookSnippets: () => [code('js', 'JavaScript', webhookJs())],
     };
@@ -213,9 +216,9 @@ export function toolContent(tool: ToolId): ToolContent {
     guideTitle: `Guia para ${name}`,
     guideHint: 'Passo a passo com prints',
     sendSnippets: (instanceId) => [
-      prompt(sendPrompt(stack, instanceId)),
+      prompt(sendPrompt(stack, api, instanceId)),
       code('js', 'JavaScript', sendJs(instanceId)),
-      code('curl', 'curl', sendCurl(instanceId)),
+      code('curl', 'curl', sendCurl(api, instanceId)),
     ],
     webhookSnippets: () => [prompt(webhookPrompt(stack)), code('js', 'JavaScript', webhookJs())],
   };

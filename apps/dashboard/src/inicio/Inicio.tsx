@@ -58,6 +58,8 @@ const TITLES: Record<StepId, string> = {
 
 export interface InicioProps {
   readonly api: InicioApi;
+  /** Origem pública da API, como aparece nos trechos de código (vem da `VITE_API_URL`). */
+  readonly apiOrigin: string;
   /** Relógio injetável, para os testes. */
   readonly now?: () => Date;
   readonly celebrationMs?: number;
@@ -91,7 +93,13 @@ interface AgentToast {
   readonly at: string;
 }
 
-export function Inicio({ api, now = () => new Date(), celebrationMs, toastMs }: InicioProps) {
+export function Inicio({
+  api,
+  apiOrigin,
+  now = () => new Date(),
+  celebrationMs,
+  toastMs,
+}: InicioProps) {
   const shell = useShell();
   const projectId =
     shell.projectId === ALL_PROJECTS
@@ -106,7 +114,9 @@ export function Inicio({ api, now = () => new Date(), celebrationMs, toastMs }: 
   const [skipped, setSkipped] = useState(readSkipped);
   const [, setTick] = useState(0);
   const previous = useRef<InicioSnapshot | null>(null);
-  const [content] = useState<ToolContent>(() => toolContent(getAnswers()?.tool ?? DEFAULT_TOOL));
+  const [content] = useState<ToolContent>(() =>
+    toolContent(getAnswers()?.tool ?? DEFAULT_TOOL, apiOrigin),
+  );
 
   /** Guarda o retrato novo e, se a 1ª mensagem acabou de sair, comemora. */
   const apply = useCallback((next: InicioSnapshot): void => {

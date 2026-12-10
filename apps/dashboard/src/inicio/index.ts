@@ -12,7 +12,6 @@ export {
 } from './api';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock';
 export {
-  API_ORIGIN,
   DEFAULT_TOOL,
   type Snippet,
   type ToolContent,
