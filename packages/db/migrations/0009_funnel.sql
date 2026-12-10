@@ -45,8 +45,16 @@ CREATE POLICY tenant_isolation ON public.funnel_events
 -- Marco gravado não muda nem some (só junto com a conta): a aplicação só lê e insere.
 GRANT SELECT, INSERT ON public.funnel_events TO zapet_app;
 
--- Passos que o banco já sabe sozinho, na mesma transação de quem muda o dado. Falha aqui nunca
--- derruba o cadastro nem a conexão da instância: o erro é engolido (é métrica, não regra).
+-- Passos que o banco já sabe sozinho, na mesma transação de quem muda o dado.
+--
+-- SECURITY DEFINER (dona das tabelas, search_path fixo): o marco é gravado mesmo quando quem muda
+-- `instances` não está com o tenant da linha no `SET LOCAL` (worker de entrada, admin). Só grava
+-- `NEW.id`/`NEW.tenant_id` da própria linha; não lê nada de fora.
+--
+-- Falha de dado (constraint, concorrência, falta de recurso) não derruba o cadastro nem a conexão
+-- da instância: vira WARNING no log do Postgres, só com o código do erro. Erro de schema ou de
+-- privilégio (classe 42: tabela/coluna que sumiu, GRANT faltando) NÃO é engolido: é bug de
+-- migration e tem de aparecer no CI, não virar um funil vazio em silêncio.
 CREATE FUNCTION app.funnel_from_tenant() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -57,7 +65,10 @@ BEGIN
     VALUES (NEW.id, 'signup', NEW.created_at, 'panel')
     ON CONFLICT (tenant_id, step) DO NOTHING;
   EXCEPTION WHEN OTHERS THEN
-    NULL;
+    IF SQLSTATE LIKE '42%' THEN
+      RAISE;
+    END IF;
+    RAISE WARNING 'funnel_record_failed step=% sqlstate=%', 'signup', SQLSTATE;
   END;
   RETURN NULL;
 END
@@ -73,7 +84,10 @@ BEGIN
     VALUES (NEW.tenant_id, 'real_number', NEW.project_id)
     ON CONFLICT (tenant_id, step) DO NOTHING;
   EXCEPTION WHEN OTHERS THEN
-    NULL;
+    IF SQLSTATE LIKE '42%' THEN
+      RAISE;
+    END IF;
+    RAISE WARNING 'funnel_record_failed step=% sqlstate=%', 'real_number', SQLSTATE;
   END;
   RETURN NULL;
 END
@@ -132,5 +146,6 @@ CREATE FUNCTION app.funnel_summary(p_from timestamptz, p_to timestamptz, p_targe
 REVOKE ALL ON FUNCTION app.funnel_from_tenant() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.funnel_from_instance() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.funnel_summary(timestamptz, timestamptz, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.funnel_from_tenant(), app.funnel_from_instance() TO zapet_app;
+-- Funções de trigger: o Postgres não confere EXECUTE ao disparar, então a aplicação não precisa
+-- (nem deve) poder chamá-las.
 GRANT EXECUTE ON FUNCTION app.funnel_summary(timestamptz, timestamptz, integer) TO zapet_app;
