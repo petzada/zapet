@@ -203,7 +203,7 @@ export class SandboxEngine {
     const source = input.source ?? 'api';
     const now = this.#now();
     const acceptedAt = new Date(now).toISOString();
-    const chat = chatOf(message);
+    const chat = await chatOf(meta.instanceId, message);
 
     if (magic === 'async_failure') {
       meta.pending.push({
@@ -281,7 +281,7 @@ export class SandboxEngine {
     const messageId = randomId('msg');
     const event = await this.#emit(meta, 'message.received', 'phone', {
       chat: {
-        chat_id: await chatId(meta.instanceId, input.from),
+        chat_id: await chatId(meta.instanceId, `phone:${input.from}`),
         type: 'user',
         phone: input.from,
         name,
@@ -493,8 +493,20 @@ function isMessageShape(value: unknown): value is OutgoingMessage {
   );
 }
 
-function chatOf(message: OutgoingMessage): Record<string, unknown> {
-  return 'phone' in message.to ? { phone: message.to.phone } : { address: message.to.address };
+/**
+ * O `chat` do evento de envio, no mesmo formato do `message.received` (D-93.2): `chat_id` opaco
+ * e estável, igual ao do mesmo contato nos eventos recebidos. O `address` do provider é interno
+ * (pode ser um JID) e nunca aparece no evento; só o `chat_id` derivado dele.
+ */
+async function chatOf(
+  instanceId: string,
+  message: OutgoingMessage,
+): Promise<Record<string, unknown>> {
+  if ('phone' in message.to) {
+    const phone = message.to.phone;
+    return { chat_id: await chatId(instanceId, `phone:${phone}`), type: 'user', phone };
+  }
+  return { chat_id: await chatId(instanceId, `address:${message.to.address}`) };
 }
 
 /** Chave ordenável do evento `seq` (ordem lexicográfica = ordem de chegada). */
@@ -517,12 +529,13 @@ function base62(bytes: Uint8Array): string {
 
 /**
  * `chat_id` opaco e estável do contato nesta instância (D-93.2): o JID nunca aparece. Sai do
- * SHA-256 de instância + número, então o mesmo contato tem sempre o mesmo id.
+ * SHA-256 de instância + número (ou `address`), então o mesmo contato tem sempre o mesmo id,
+ * no envio e no recebimento.
  */
-async function chatId(instanceId: string, phone: string): Promise<string> {
+async function chatId(instanceId: string, key: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(`${instanceId}:${phone}`),
+    new TextEncoder().encode(`${instanceId}:${key}`),
   );
   return `chat_${base62(new Uint8Array(digest).slice(0, 22))}`;
 }

@@ -292,6 +292,27 @@ describe('sandbox em Durable Object (F2-06)', () => {
     expect(again.chat.chat_id).toBe(chat.chat_id);
   });
 
+  it('o chat do envio tem o mesmo chat_id do recebimento e nunca o address do provider', async () => {
+    await sandbox.connect(t);
+    await sandbox.simulateInbound(t, { from: '+5511988887777', text: 'Oi' });
+    const received = (await sandbox.events(t)).at(-1)?.data as { chat: { chat_id: string } };
+    await sandbox.send(t, { message: text('+5511988887777') });
+    const sent = (await sandbox.events(t)).at(-1)?.data as { chat: Record<string, unknown> };
+    expect(sent.chat).toEqual({
+      chat_id: received.chat.chat_id,
+      type: 'user',
+      phone: '+5511988887777',
+    });
+
+    const address = '120363001234567890@g.us';
+    await sandbox.send(t, { message: { to: { address }, content: { type: 'text', text: 'Oi' } } });
+    const toAddress = (await sandbox.events(t)).at(-1);
+    expect(toAddress?.data.chat).toEqual({
+      chat_id: expect.stringMatching(/^chat_[A-Za-z0-9]{22}$/),
+    });
+    expect(JSON.stringify(toAddress)).not.toContain(address);
+  });
+
   it('simular mensagem recebida valida número e texto', async () => {
     expect(
       (await rejection(sandbox.simulateInbound(t, { from: '11988887777', text: 'oi' }))).code,
