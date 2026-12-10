@@ -1,0 +1,192 @@
+/* Zapet — tokens de design (fundamentos) · Direção C "Companheiro" (sem mascote como status)
+   Painéis brancos flutuando sobre um canvas cinza NEUTRO, preto forte, botões pílula.
+   O caramelo é do mascote (sticker 3D) e de raros detalhes de assinatura — nunca tinta de interface.
+   Componentes usam SÓ os papéis abaixo, nunca valores soltos.
+   Tema claro em :root, escuro em [data-theme="dark"]. Status: PROPOSTA (2026-12-09). */
+
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  color-scheme: light;
+
+  /* ── Texto ── */
+  --color-text: #121212;
+  --color-text-muted: #6b6b69;
+  --color-text-placeholder: #a3a3a0;
+  --color-text-disabled: #bdbdba;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #b9b9b6;
+
+  /* ── Fundos ── */
+  --color-bg: #f1f1ef;          /* canvas cinza neutro (sem bege) */
+  --color-surface: #ffffff;     /* painéis flutuantes */
+  --color-fill-1: #f4f4f2;      /* inputs, botão secundário, áreas recuadas dentro do painel */
+  --color-fill-2: #ebebe9;      /* hover de fill, trilhos (progresso vazio), código inline */
+
+  /* ── Linhas ── */
+  --color-border: rgba(18, 18, 18, 0.10);
+  --color-border-hover: rgba(18, 18, 18, 0.24);
+  --color-divider: rgba(18, 18, 18, 0.06);
+
+  /* ── Tints (peças sem borda) ── */
+  --color-tint-hover-soft: rgba(18, 18, 18, 0.03);
+  --color-tint-hover: rgba(18, 18, 18, 0.05);
+  --color-tint-selected: rgba(18, 18, 18, 0.08);
+  --color-tint-pressed: rgba(18, 18, 18, 0.10);
+
+  /* ── Primário: preto ── */
+  --color-primary: #121212;
+  --color-primary-hover: #2a2a29;
+  --color-primary-pressed: #3d3d3b;
+  --color-on-primary: #ffffff;
+  /* cores que valem nos dois temas ou mudam de papel no escuro */
+  --color-on-status: #ffffff;          /* ícone sobre success/danger-strong */
+  --color-on-danger-action: #ffffff;
+  --color-danger-action-hover: #b91c1c;
+  --color-bubble-out: #121212;         /* balão enviado (Playground, Inbox, suporte) */
+  --color-on-bubble-out: #ffffff;
+  --color-qr-bg: #ffffff;              /* o QR é sempre escuro sobre branco, para o celular ler */
+  --color-qr-fg: #111111;
+  /* Site (zapet.com.br) — só o site usa; o painel continua sóbrio. Direção C "bento editorial", 2026-12-10. */
+  --site-bg: #ffffff;
+  --site-tile: #f1f1ef;               /* bloco neutro do bento */
+  --site-caramel: #e39a4c;            /* caramelo do mascote, para blocos e faixas grandes */
+  --site-caramel-soft: #f6e3cc;       /* bloco caramelo claro */
+  --site-on-caramel: #121212;
+  --site-ink: #121212;                /* bloco e faixa escuros */
+  --site-ink-2: #1e1e1c;              /* código dentro do bloco escuro */
+  --site-on-ink: #f2f2f0;
+  --site-on-ink-muted: #a3a3a0;
+  --site-ink-line: #333331;
+
+  /* ── Caramelo: assinatura, uso raro ──
+     accent = cor do mascote (referência para ilustração; não é cor de UI).
+     accent-strong = único caramelo permitido em UI (ex.: destaque de "novo", link de celebração).
+     accent-bg = fundo do momento de celebração (1ª mensagem enviada). */
+  --color-accent: #c88942;
+  --color-accent-strong: #8f5a1f;
+  --color-accent-bg: #f7ecdf;
+
+  /* ── Foco (só teclado): anel neutro forte ── */
+  --color-focus: #121212;
+
+  /* ── Status (sempre ponto + texto) ── */
+  --color-success: #16a34a;  --color-success-bg: #e9f6ee;  --color-success-text: #166534;  --color-success-strong: #15803d;
+  --color-warn: #b8801a;     --color-warn-bg: #fbf2e1;     --color-warn-text: #7f520c;     --color-warn-strong: #9a6a12;
+  --color-danger: #dc2626;   --color-danger-bg: #fdecec;   --color-danger-text: #991b1b;   --color-danger-strong: #b91c1c;
+  --color-danger-action: #c62828;
+
+  /* ── Camadas ── */
+  --color-overlay: rgba(18, 18, 18, 0.40);
+  --shadow: 0 1px 2px rgba(18, 18, 18, 0.04), 0 4px 16px rgba(18, 18, 18, 0.04);        /* painéis, menus */
+  --shadow-strong: 0 2px 6px rgba(18, 18, 18, 0.06), 0 24px 64px rgba(18, 18, 18, 0.16); /* modais, toasts */
+
+  /* ── Código (sempre escuro) ── */
+  --color-code-bg: #121212;
+  --color-code-text: #ececea;
+  --color-code-muted: #8c8c89;
+  --color-code-string: #e5b071;
+  --color-code-key: #a5c8ff;
+
+  /* ── Tipografia ── */
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+  --text-caption: 12px;  --leading-caption: 16px;
+  --text-small: 13px;    --leading-small: 18px;
+  --text-body: 14px;     --leading-body: 20px;      /* painel */
+  --text-body-lg: 16px;  --leading-body-lg: 24px;   /* site, doc, onboarding */
+  --text-title-sm: 15px; --leading-title-sm: 20px;  /* título de painel/card (700) */
+  --text-title: 24px;    --leading-title: 30px;     /* título de página (800) */
+  --text-title-lg: 32px; --leading-title-lg: 38px;  /* seção do site/doc */
+  --text-display: 48px;  --leading-display: 52px;   /* hero do onboarding */
+  --text-hero: 72px;     --leading-hero: 74px;      /* hero do site */
+  --text-code: 12.5px;   --leading-code: 20px;
+
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700; --weight-heavy: 800;
+  --tracking-tight: -0.025em;   /* títulos ≥ 24px */
+
+  /* ── Espaçamento (base 4) ── */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px; --space-24: 96px;
+  --gap-panels: 12px;           /* espaço entre painéis flutuantes e borda do canvas */
+
+  /* ── Raios ── */
+  --radius-sm: 8px;      /* chips, código inline, avatares pequenos */
+  --radius-md: 12px;     /* inputs, blocos de código, cards internos */
+  --radius-lg: 18px;     /* painéis */
+  --radius-xl: 24px;     /* modais, celular do link de conexão */
+  --radius-full: 999px;  /* botões, nav, ponto de status */
+
+  /* ── Controles ── */
+  --control-sm: 32px; --control-md: 38px; --control-lg: 48px;
+
+  /* ── Layout ── */
+  --layout-sidebar: 248px; --layout-content: 1120px; --layout-panel: 420px;
+  --layout-site: 1200px;   --layout-prose: 720px;    --layout-connect: 420px;
+
+  /* ── Movimento ── */
+  --motion-quick: 120ms; --motion-fast: 180ms; --motion-medium: 260ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mascot-pop: 420ms;   /* entrada do sticker (escala 0.9→1 com leve overshoot) */
+  --mascot-float: 3s;    /* flutuação lenta em estados vazios */
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-text: #f2f2f0;
+  --color-text-muted: #a3a3a0;
+  --color-text-placeholder: #6e6e6b;
+  --color-text-disabled: #555553;
+
+  --color-bg: #0d0d0c;
+  --color-surface: #1a1a19;
+  --color-fill-1: #242423;
+  --color-fill-2: #2e2e2c;
+
+  --color-border: rgba(242, 242, 240, 0.10);
+  --color-border-hover: rgba(242, 242, 240, 0.24);
+  --color-divider: rgba(242, 242, 240, 0.06);
+
+  --color-tint-hover-soft: rgba(242, 242, 240, 0.03);
+  --color-tint-hover: rgba(242, 242, 240, 0.06);
+  --color-tint-selected: rgba(242, 242, 240, 0.10);
+  --color-tint-pressed: rgba(242, 242, 240, 0.13);
+
+  --color-primary: #f2f2f0;
+  --color-primary-hover: #dededc;
+  --color-primary-pressed: #cacac7;
+  --color-on-primary: #121212;
+  --color-on-status: #121212;
+  --color-danger-action-hover: #a51f1f;
+  --color-bubble-out: #2e2e2c;
+  --site-bg: #0d0d0c;
+  --site-tile: #1a1a19;
+  --site-caramel-soft: #3a2a18;
+  --site-ink: #1e1e1c;
+  --site-ink-2: #121211;
+  --site-ink-line: #3a3a38;
+  --color-on-bubble-out: #f2f2f0;
+
+  --color-accent: #d99a55;
+  --color-accent-strong: #e8b27a;
+  --color-accent-bg: #2e2216;
+
+  --color-focus: #f2f2f0;
+
+  --color-success: #4ade80;  --color-success-bg: #132a1c;  --color-success-text: #86efac;  --color-success-strong: #4ade80;
+  --color-warn: #eab308;     --color-warn-bg: #33270f;     --color-warn-text: #f1ca82;     --color-warn-strong: #f0c04a;
+  --color-danger: #f87171;   --color-danger-bg: #3a1616;   --color-danger-text: #fca5a5;   --color-danger-strong: #f87171;
+  --color-danger-action: #c62828;
+
+  --color-overlay: rgba(0, 0, 0, 0.6);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.25);
+  --shadow-strong: 0 2px 8px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.55);
+
+  --color-code-bg: #050505;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-quick: 0ms; --motion-fast: 0ms; --motion-medium: 0ms; --mascot-pop: 0ms; --mascot-float: 0s; }
+}
