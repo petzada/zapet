@@ -1,0 +1,20 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:10:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "100000000000001@lid",
+      "fromMe": false,
+      "id": "3EB0EXEMPLOLID0000001"
+    },
+    "pushName": "Contato Sem Número",
+    "status": "received",
+    "message": {
+      "conversation": "Oi, vi o anúncio."
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1743347400,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

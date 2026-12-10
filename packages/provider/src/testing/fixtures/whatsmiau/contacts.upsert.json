@@ -1,0 +1,21 @@
+{
+  "event": "contacts.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:00:00Z",
+  "data": [
+    {
+      "remoteJid": "5511900002222@s.whatsapp.net",
+      "remoteLid": "100000000000001@lid",
+      "pushName": "Contato Sem Número",
+      "profilePicUrl": "https://pps.whatsapp.net/v/t61.exemplo",
+      "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+    },
+    {
+      "remoteJid": "120363000000000001@g.us",
+      "remoteLid": "",
+      "pushName": "Grupo de Vendas",
+      "profilePicUrl": "https://pps.whatsapp.net/v/t61.exemplo",
+      "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+    }
+  ]
+}

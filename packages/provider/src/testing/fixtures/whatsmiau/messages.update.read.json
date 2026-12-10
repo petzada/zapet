@@ -1,0 +1,14 @@
+{
+  "event": "messages.update",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T14:45:00Z",
+  "data": {
+    "messageId": "3EB0EXEMPLOENVIADA0001",
+    "keyId": "3EB0EXEMPLOENVIADA0001",
+    "remoteJid": "5511900001111@s.whatsapp.net",
+    "fromMe": true,
+    "participant": "",
+    "status": "READ",
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}
