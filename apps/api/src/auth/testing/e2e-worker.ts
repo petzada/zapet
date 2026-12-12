@@ -2,6 +2,7 @@
 // e-mail em memória e siteverify falso do Turnstile. Nunca é publicado: o `main` do
 // wrangler.jsonc é o `src/index.ts`. `GET /__e2e/outbox` devolve os e-mails "enviados".
 import { createApp } from '../../app.js';
+import { OPEN_SIGNUP_FLAGS } from '../../invites/testing.js';
 import { consoleLogger } from '../../log.js';
 import { createMemoryMailer } from '../mailer.js';
 import { fakeSiteverify } from './siteverify.js';
@@ -17,7 +18,7 @@ const mailer = createMemoryMailer();
 const app = createApp({
   reporter: { bindRequest: () => {}, capture: () => {} },
   logger: consoleLogger,
-  auth: { mailer, fetch: fakeSiteverify(), validateSchema: true },
+  auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS, validateSchema: true },
 });
 
 app.get('/__e2e/outbox', (c) => c.json(mailer.outbox));

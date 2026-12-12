@@ -13,6 +13,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
 import type { SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine } from '../sandbox/engine.js';
@@ -62,7 +63,7 @@ describe('funil instrumentado (F2-13)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (entry) => logs.push(entry),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
 
   let ip = 0;

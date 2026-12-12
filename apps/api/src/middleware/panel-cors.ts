@@ -21,7 +21,13 @@ export function panelOrigins(env: Pick<Env, 'AUTH_TRUSTED_ORIGINS'> | undefined)
     .filter((item) => item !== '' && item !== '*');
 }
 
-export function panelCors(): MiddlewareHandler<{ Bindings: Env }> {
+export interface PanelCorsOptions {
+  /** Headers da resposta que o painel pode ler (`Access-Control-Expose-Headers`). */
+  readonly exposeHeaders?: readonly string[];
+}
+
+export function panelCors(options: PanelCorsOptions = {}): MiddlewareHandler<{ Bindings: Env }> {
+  const expose = (options.exposeHeaders ?? []).join(', ');
   return async (c, next) => {
     const origin = c.req.header('Origin');
     const allowed = origin !== undefined && panelOrigins(c.env).includes(origin);
@@ -45,6 +51,7 @@ export function panelCors(): MiddlewareHandler<{ Bindings: Env }> {
     if (allowed) {
       c.res.headers.set('Access-Control-Allow-Origin', origin);
       c.res.headers.set('Access-Control-Allow-Credentials', 'true');
+      if (expose) c.res.headers.set('Access-Control-Expose-Headers', expose);
     }
     return undefined;
   };

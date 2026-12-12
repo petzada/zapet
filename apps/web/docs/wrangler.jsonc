@@ -1,0 +1,24 @@
+// Documentação (D-58, F0-09): Worker `zapet-docs` só com assets, o prerender do React Router
+// (`dist/client`: cada página, `llms.txt`, `llms-full.txt` e a OpenAPI viram arquivo no build).
+// Publicado pelo CI no merge (D-109), via .github/scripts/deploy-workers.sh, depois do
+// `turbo run build`. Sem secrets: o domínio vem de site.config.json (ou VITE_ZAPET_DOMAIN).
+//
+// - docs.zapet.dev é custom domain deste Worker, ligado pela API da Cloudflare, fora do deploy do
+//   CI (o token do CI pode não ter permissão de DNS e quebraria o main). Por isso não há `routes`
+//   aqui: sem `custom_domain` no arquivo, o `wrangler deploy` não chama a API de domínios e não
+//   remove os já ligados.
+// - Doc estática: caminho sem arquivo responde 404 de verdade (com o 404.html, se o build tiver).
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "zapet-docs",
+  // Mantenha <= a data do workerd da versão do wrangler usada no deploy.
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist/client",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "send_metrics": false
+}

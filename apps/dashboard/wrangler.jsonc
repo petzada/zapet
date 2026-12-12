@@ -1,0 +1,27 @@
+// Painel (D-58, F0-09): Worker `zapet-dashboard` só com assets, o build do Vite (`dist`).
+// Publicado pelo CI no merge (D-109), via .github/scripts/deploy-workers.sh, depois do
+// `turbo run build`. Sem secrets: a configuração do painel é pública e vai no bundle (as origens
+// de produção estão em vite.config.ts, PRODUCTION_ENV).
+//
+// - app.zapet.dev é custom domain deste Worker, ligado pela API da Cloudflare, fora do deploy do
+//   CI (o token do CI pode não ter permissão de DNS e quebraria o main). Por isso não há `routes`
+//   aqui: sem `custom_domain` no arquivo, o `wrangler deploy` não chama a API de domínios e não
+//   remove os já ligados.
+// - SPA: caminho sem arquivo devolve o index.html com 200 e o React Router resolve a tela.
+// - O painel chama api.zapet.dev com cookie de sessão: a API só aceita as origens de
+//   AUTH_TRUSTED_ORIGINS (CORS do painel, login e inspetor ao vivo), que precisa ter
+//   https://app.zapet.dev.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "zapet-dashboard",
+  // Mantenha <= a data do workerd da versão do wrangler usada no deploy.
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "send_metrics": false
+}

@@ -11,6 +11,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { MemorySandboxStorage, SandboxEngine, type SandboxTarget } from '../sandbox/engine.js';
 import { LIVE_PROJECT_HEADER, type LiveNamespace, liveObjectName } from './protocol.js';
 import { publishLiveEvent } from './publish.js';
@@ -46,7 +47,7 @@ describe('Inspetor ao vivo: rota do painel (F2-12)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: () => {},
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
 
   let ip = 0;

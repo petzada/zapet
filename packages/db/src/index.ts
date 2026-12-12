@@ -40,6 +40,16 @@ export {
   isUuid,
   openSql,
 } from './client.js';
+export type { BetaInviteStatus, InviteSql, IssuedBetaInvite } from './invites.js';
+export {
+  acceptBetaInvite,
+  BETA_INVITE_TTL_SECONDS,
+  checkBetaInvite,
+  generateInviteToken,
+  hashInviteToken,
+  hasOpenBetaInvite,
+  issueBetaInvite,
+} from './invites.js';
 export type { Migration, MigrationResult } from './migrate.js';
 export { runMigrations } from './migrate.js';
 export type {

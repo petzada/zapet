@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
 import { createMemoryMailer } from './mailer.js';
 import { CURRENT_TERMS_VERSION } from './terms.js';
@@ -54,6 +55,7 @@ describe('E2E: cadastro por link mágico (F2-01)', () => {
       fetch: siteverify,
       validateSchema: true,
       onProvisionError: (error) => provisionErrors.push(error),
+      signupFlags: OPEN_SIGNUP_FLAGS,
     },
   });
 

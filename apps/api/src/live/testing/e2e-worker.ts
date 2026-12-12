@@ -8,6 +8,7 @@
 import { createApp } from '../../app.js';
 import { createMemoryMailer } from '../../auth/mailer.js';
 import { fakeSiteverify } from '../../auth/testing/siteverify.js';
+import { OPEN_SIGNUP_FLAGS } from '../../invites/testing.js';
 import { consoleLogger } from '../../log.js';
 import { SandboxClient } from '../../sandbox/client.js';
 import type { SandboxTarget } from '../../sandbox/engine.js';
@@ -21,7 +22,7 @@ const mailer = createMemoryMailer();
 const app = createApp({
   reporter: { bindRequest: () => {}, capture: () => {} },
   logger: consoleLogger,
-  auth: { mailer, fetch: fakeSiteverify() },
+  auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
 });
 
 app.get('/__e2e/outbox', (c) => c.json(mailer.outbox));

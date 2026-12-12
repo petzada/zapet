@@ -15,6 +15,7 @@ import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { inboxRoutes } from './inbox/routes.js';
 import { instancesRoutes } from './instances/routes.js';
+import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
@@ -85,7 +86,8 @@ export function createApp(
   app.use('/v1/*', blockBrowserRequests({ except: [WAITLIST_PATH] }));
   app.use(WAITLIST_PATH, siteCors({ exposeHeaders: [WAITLIST_ERROR_HEADER] }));
   // Única exceção: o painel, de outra origem e com cookie, só nas origens de AUTH_TRUSTED_ORIGINS.
-  app.use('/auth/*', panelCors());
+  // O painel lê o motivo da recusa do cadastro e do "Pedir convite" (F2-14) pelos headers.
+  app.use('/auth/*', panelCors({ exposeHeaders: [SIGNUP_ERROR_HEADER, WAITLIST_ERROR_HEADER] }));
   app.use('/dashboard/*', panelCors());
   // Página pública do link de conexão (F3-05): sem cookie, só as origens de CONNECT_ORIGINS.
   app.use('/connect/*', connectCors());
@@ -242,6 +244,7 @@ export function createApp(
     }
     const response = problemResponse(problem);
     if (error instanceof WaitlistError) response.headers.set(WAITLIST_ERROR_HEADER, error.reason);
+    if (error instanceof SignupError) response.headers.set(SIGNUP_ERROR_HEADER, error.reason);
     return response;
   });
 

@@ -15,6 +15,7 @@ import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnst
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { schema } from '../test/openapi.js';
 import { type ApiKeyEnv, apiKeyAuth, assertSameProject } from './middleware.js';
 
@@ -84,7 +85,7 @@ describe('API keys pelo painel e middleware Bearer (F2-03)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: (error, report) => captured.push(error, report) },
     logger: (line) => logs.push(line),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
   app.route(PROBE, probeRoutes());
 
