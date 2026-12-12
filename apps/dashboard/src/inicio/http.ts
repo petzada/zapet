@@ -107,6 +107,8 @@ export function createInicioApi(options: InicioApiOptions): InicioApi {
     createInstance: (projectId, name) => call('POST', projectId, '/instances', { name }),
     saveWebhook: (projectId, url) => call('PUT', projectId, '/webhook', { url }),
     simulateInbound: (projectId) => call('POST', projectId, '/simulate-inbound'),
+    createLiveKey: (projectId) => call('POST', projectId, '/live-key'),
+    copyWebhookToLive: (projectId) => call('POST', projectId, '/live-webhook'),
     subscribe(projectId, listener) {
       const pollMs = options.pollMs ?? INICIO_POLL_MS;
       let stopped = false;
@@ -281,6 +283,15 @@ export function toSnapshot(body: InicioSnapshotBody): InicioSnapshot {
       firstMessageDelivery: body.first_message_delivery,
     }),
     ...(body.webhook_secret !== undefined && { webhookSecret: body.webhook_secret }),
+    production: {
+      instanceId: body.production.instance_id,
+      keyPrefix: body.production.key_prefix,
+      webhookUrl: body.production.webhook_url,
+    },
+    ...(body.live_key !== undefined && { liveKey: body.live_key }),
+    ...(body.live_webhook_secret !== undefined && {
+      liveWebhookSecret: body.live_webhook_secret,
+    }),
   };
 }
 

@@ -71,7 +71,19 @@ describe('bloqueio de navegador em /v1 (D-79)', () => {
 
   it('Sec-Fetch-Mode de script sem Origin também é navegador', async () => {
     const request = setup();
-    await expectBlocked(await request('/v1/health', { headers: { 'Sec-Fetch-Mode': 'cors' } }));
+    await expectBlocked(
+      await request('/v1/health', {
+        headers: { 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Site': 'cross-site' },
+      }),
+    );
+  });
+
+  it('fetch do Node (Sec-Fetch-Mode sem Sec-Fetch-Site nem Origin) passa', async () => {
+    const request = setup();
+    const response = await request('/v1/health', {
+      headers: { 'Sec-Fetch-Mode': 'cors', 'User-Agent': 'node' },
+    });
+    expect(response.status).toBe(200);
   });
 
   it('servidor (sem Origin) e navegação pela barra de endereço passam', async () => {
@@ -111,8 +123,9 @@ describe('isBrowserRequest', () => {
   it.each([
     [{ Origin: SITE }, true],
     [{ Origin: 'null' }, true],
-    [{ 'Sec-Fetch-Mode': 'no-cors' }, true],
-    [{ 'Sec-Fetch-Mode': 'same-origin' }, true],
+    [{ 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Site': 'cross-site' }, true],
+    [{ 'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Site': 'same-origin' }, true],
+    [{ 'Sec-Fetch-Mode': 'cors', 'User-Agent': 'node' }, false],
     [{ 'Sec-Fetch-Mode': 'navigate' }, false],
     [{ 'User-Agent': 'node' }, false],
     [{}, false],

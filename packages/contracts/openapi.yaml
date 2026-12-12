@@ -49,8 +49,10 @@ tags:
     description: |
       Mensagens, conversas e contatos guardados de cada instância de produção (D-15), para
       quem constrói CRM. A Inbox começa na conexão (sem histórico anterior, D-118) e guarda
-      texto e metadados por 90 dias (D-20); o webhook entrega tudo em tempo real para quem
-      quiser guardar por mais tempo. Instância de teste (sandbox) não tem Inbox: as listas
+      texto, metadados e mídia recebida pela retenção do plano (D-140): 7 dias de base, 30 ou
+      90 com o add-on, para todos os números do plano. As mensagens têm busca de texto
+      (`q`). O webhook entrega tudo em tempo real para quem quiser guardar por mais tempo.
+      Instância de teste (sandbox) não tem Inbox: as listas
       vêm vazias. Para a LGPD (D-63): exportar e apagar os dados de um contato e desligar a
       Inbox da instância (modo "só relay").
   - name: Mídia
@@ -404,7 +406,15 @@ paths:
         (inclui as de uma conversa que foi unificada nela, D-19). `since` traz as mensagens
         a partir de um instante, para sincronização incremental.
 
-        Ficam 90 dias (D-20). Uma mensagem apagada para todos continua na lista com
+        **Busca (`q`, D-140):** acha as mensagens que contêm o trecho no texto ou na legenda
+        da mídia, sem diferenciar maiúsculas e minúsculas (ex.: `q=pedido` acha "Seu PEDIDO
+        saiu"). O trecho vale literal (`%` e `_` não são curingas) e precisa ter de 3 a 100
+        caracteres; fora disso, `422 validation_failed`. Combina com `chat_id`, `since` e a
+        paginação (use os mesmos filtros ao passar o cursor).
+
+        Ficam pela retenção da instância (D-140): 7 dias de base, 30 ou 90 com o add-on do
+        plano. O que passou do corte não aparece, mesmo antes da limpeza diária apagar. Uma
+        mensagem apagada para todos continua na lista com
         `deleted_at` e sem o conteúdo; uma editada traz o conteúdo novo e `edited_at`.
         Os eventos `message.*` têm o mesmo `id` (`msg_...`) da lista.
 
@@ -423,6 +433,17 @@ paths:
           schema:
             type: string
             pattern: "^chat_[A-Za-z0-9]+$"
+        - name: q
+          in: query
+          required: false
+          description: |
+            Trecho buscado no texto e na legenda (3 a 100 caracteres, sem diferenciar
+            maiúsculas e minúsculas).
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 100
+          example: pedido
       responses:
         "200":
           description: Uma página de mensagens.
@@ -579,7 +600,8 @@ paths:
       tags: [Inbox]
       summary: Listar conversas
       description: |
-        Conversas da instância (contatos e grupos) com mensagem nos últimos 90 dias (D-20),
+        Conversas da instância (contatos e grupos) com mensagem na retenção da instância
+        (D-140: 7 dias de base, 30 ou 90 com o add-on do plano),
         da última mensagem para a mais antiga (D-50, D-93.14). Aqui `since` filtra pela
         última mensagem: traz as conversas com atividade a partir do instante dado. O `id`
         é o mesmo `chat_id` dos eventos e do envio (D-19).
@@ -1251,7 +1273,7 @@ paths:
         minutos depois do envio, como no WhatsApp; fora disso, `422 validation_failed`.
 
         **Produção:** a mensagem precisa ser conhecida pelo Zapet (enviada pela API ou vista
-        num evento nos últimos 90 dias) e a instância, conectada. Conta suspensa responde
+        num evento, dentro da retenção do número) e a instância, conectada. Conta suspensa responde
         `403 account_suspended`. **Sandbox:** confere a mensagem e responde sem mudar nada.
       requestBody:
         required: true
@@ -1304,7 +1326,7 @@ paths:
       summary: Marcar conversa como lida
       description: |
         Marca como lidas as mensagens recebidas na conversa (o tique azul para quem mandou,
-        D-120): as últimas 50 recebidas nos 90 dias da Inbox. Sem mensagem recebida, não faz
+        D-120): as últimas 50 recebidas guardadas na Inbox. Sem mensagem recebida, não faz
         nada. Para marcar tudo sozinho, ligue `auto_read` nas opções da instância.
 
         **Produção:** instância conectada; conta suspensa responde `403 account_suspended`.

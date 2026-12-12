@@ -5,6 +5,7 @@ export * from './connect.js';
 export * from './dashboard.js';
 export * from './dashboard-instances.js';
 export * from './dashboard-keys.js';
+export * from './dashboard-mcp.js';
 export * from './dashboard-webhooks.js';
 export * from './errors.js';
 export * from './generated/schemas.js';

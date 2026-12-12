@@ -30,7 +30,7 @@ interface Services {
   readonly entrada: EntradaServices;
   /** Sandbox do Início (F2-22): rotas `/dashboard/inicio/*` da API (F2-15), ou o fake no dev. */
   readonly inicio?: { readonly api: InicioApi; readonly apiOrigin: string };
-  /** Instâncias de teste (F2-24): rotas `/dashboard/instances` da API, ou o fake no dev. */
+  /** Instâncias (F2-24, F3-20): rotas `/dashboard/instances` da API, ou o fake no dev. */
   readonly instancias?: InstanciasApi;
   /** Webhooks (F2-26): rotas `/dashboard/webhooks/*` da API (F2-10 a F2-12), ou o fake no dev. */
   readonly webhooks?: WebhooksApi;
@@ -76,12 +76,29 @@ async function services(): Promise<Services> {
       inicio: {
         api: inicioFakes.createFakeInicio({
           autoFirstMessageMs: 6000,
+          // `VITE_FAKE_INICIO=producao`: começa no passo 5, e o app "faz" a 1ª chamada com
+          // `zp_live_` 8 s depois da key criada, para ver o passo concluir.
+          ...(import.meta.env.VITE_FAKE_INICIO === 'producao' && {
+            snapshot: inicioFakes.fakeReadyForProduction(),
+            autoLiveCallMs: 8000,
+          }),
           // Exemplo visível do bloco "segredo mostrado uma vez"; não é segredo de nada.
           webhookSecret: inicioFakes.FAKE_WEBHOOK_SECRET,
         }),
         apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
       },
-      instancias: instanciasFakes.createFakeInstancias(),
+      // Produção começa no quadro 01 (Agentes 10 + 2 extras, uma caiu, uma espera o QR, duas
+      // excluídas); o QR "conecta" sozinho na 3ª leitura, para ver a tela mudar.
+      instancias: instanciasFakes.createFakeInstancias(
+        mode === 'live'
+          ? {
+              instances: [...instanciasFakes.fakeInstances, ...instanciasFakes.fakeLiveInstances()],
+              summary: instanciasFakes.fakeLiveSummary,
+              deleted: instanciasFakes.fakeDeleted(),
+              autoScanAfter: 3,
+            }
+          : {},
+      ),
       // Produção já com endpoint e entregas (quadro 01); o sandbox começa sem endpoint (quadro 02).
       webhooks: webhooksFakes.createFakeWebhooks(
         mode === 'live'

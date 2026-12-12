@@ -4,6 +4,7 @@ export {
   doneCount,
   type InicioApi,
   type InicioSnapshot,
+  type ProductionSetup,
   STEP_IDS,
   type StepDone,
   type StepId,

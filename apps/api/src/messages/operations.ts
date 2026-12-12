@@ -335,7 +335,7 @@ export function receivedNotDeletable(): ApiError {
 export function messageNotFound(messageId: string): ApiError {
   return new ApiError('not_found', {
     detail: `A mensagem ${messageId} não existe nesta instância.`,
-    hint: 'Use o `id` da resposta do envio, de um evento `message.*` ou da Inbox (90 dias).',
+    hint: 'Use o `id` da resposta do envio, de um evento `message.*` ou da Inbox.',
   });
 }
 

@@ -17,7 +17,8 @@ export const SIGNED_URL_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Retenção da mídia recebida, em dias, quando a instância não diz outra (D-140: 7 dias de base;
- * 30 e 90 com add-on). É parâmetro de quem registra a mídia: a F8-02 passa o valor da instância.
+ * 30 e 90 com add-on). Desde a F8-02 vale a da instância (`instances.retention_days`); esta é a
+ * base, para instância sem retenção legível.
  */
 export const DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS = 7;
 export const DAY_MS = 24 * 60 * 60 * 1000;

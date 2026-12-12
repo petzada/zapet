@@ -218,8 +218,9 @@ export class Messages {
   }
 
   /**
-   * Mensagens guardadas na Inbox (D-15, 90 dias), da mais nova para a mais antiga. `chat_id`
-   * filtra por conversa; `since` traz só a partir de um instante. `for await` percorre todas.
+   * Mensagens guardadas na Inbox (D-15; retenção do plano, 7, 30 ou 90 dias, D-140), da mais
+   * nova para a mais antiga. `chat_id` filtra por conversa; `q` busca por trecho no texto e na
+   * legenda; `since` traz só a partir de um instante. `for await` percorre todas.
    */
   list(
     instanceId: string,
@@ -271,7 +272,7 @@ export class Chats {
     });
   }
 
-  /** Conversas com mensagem nos 90 dias da Inbox, da última mensagem para a mais antiga. */
+  /** Conversas com mensagem na retenção da Inbox, da última mensagem para a mais antiga. */
   list(
     instanceId: string,
     params: ListChatsQuery = {},

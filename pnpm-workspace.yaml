@@ -6,3 +6,4 @@ allowBuilds:
   esbuild: true
   workerd: true
   vue-demi: false
+  core-js-pure: false

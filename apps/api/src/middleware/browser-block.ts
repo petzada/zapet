@@ -28,9 +28,17 @@ export const BROWSER_BLOCKED_HINT =
   'função no lugar da API do Zapet. A key nunca pode aparecer no front nem no repositório." ' +
   'Depois, revogue em API keys qualquer key que já tenha ido para o navegador.';
 
-/** A requisição saiu de um script de página? (`Origin` ou `Sec-Fetch-Mode` de fetch.) */
+/**
+ * A requisição saiu de um script de página? (`Origin`, ou `Sec-Fetch-Mode` de fetch junto com
+ * `Sec-Fetch-Site`.)
+ *
+ * O `fetch` do Node (undici) manda `Sec-Fetch-Mode: cors` sozinho, sem `Sec-Fetch-Site` nem
+ * `Origin`; contar só o modo barraria todo servidor Node e o próprio SDK. Navegador sempre manda
+ * `Sec-Fetch-Site` junto com o modo (é cabeçalho proibido, o script não tira).
+ */
 export function isBrowserRequest(headers: Headers): boolean {
   if (headers.has('Origin')) return true;
+  if (!headers.has('Sec-Fetch-Site')) return false;
   const mode = headers.get('Sec-Fetch-Mode')?.trim().toLowerCase();
   return mode !== undefined && SCRIPT_FETCH_MODES.has(mode);
 }

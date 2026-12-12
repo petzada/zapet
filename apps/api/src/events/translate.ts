@@ -55,8 +55,8 @@ export interface TranslateInput {
    */
   readonly media?: readonly IngressMedia[];
   /**
-   * Retenção da mídia recebida desta instância, em dias (D-140). Sem ela, a padrão (7 dias) até
-   * a F8-02 passar o valor de cada instância.
+   * Retenção da mídia recebida, em dias (D-140). Sem ela, a da instância (`instances.
+   * retention_days`, F8-02), lida no registro da mídia.
    */
   readonly mediaRetentionDays?: number;
   /**

@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_TURNSTILE_SITE_KEY?: string;
   /** Só em desenvolvimento: `sandbox` ou `live` abre a casca com dados falsos; `entrada`, a Entrada; `primeiro-acesso`, as duas perguntas. */
   readonly VITE_FAKE_SESSION?: string;
+  /** Só com `VITE_FAKE_SESSION`: `producao` abre o Início no passo 5 (número real já conectado). */
+  readonly VITE_FAKE_INICIO?: string;
 }
 
 interface ImportMeta {
