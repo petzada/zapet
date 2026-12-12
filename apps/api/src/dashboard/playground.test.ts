@@ -381,6 +381,23 @@ describe('Playground pelo painel (F2-23)', () => {
     expect(response.headers.get('Access-Control-Expose-Headers')).toBe(
       'Retry-After, Zapet-Duplicate-Of',
     );
+    // O resto do `/dashboard` não expõe esses cabeçalhos.
+    const other = await call(ana, 'GET', `/dashboard/inicio/${ana.defaultProjectId}`);
+    expect(other.headers.get('Access-Control-Allow-Origin')).toBe(BASE);
+    expect(other.headers.get('Access-Control-Expose-Headers')).toBeNull();
+  });
+
+  it('a key sintética não sai na resposta nem nos cabeçalhos', async () => {
+    const response = await call(ana, 'POST', sendPath(ana, anaInstance), {
+      to: '11 99999-0430',
+      text: 'Sem key',
+    });
+    const text = await response.text();
+    const headers = [...response.headers.entries()].map(([k, v]) => `${k}: ${v}`).join('\n');
+    for (const leak of ['apiKey', 'keyId', 'zp_test_', 'zp_live_', 'Authorization']) {
+      expect(text).not.toContain(leak);
+      expect(headers).not.toContain(leak);
+    }
   });
 
   it('conversa: enviadas com status, recebida simulada; destinatário só no corpo', async () => {
