@@ -8,5 +8,6 @@ export * from './dashboard-webhooks.js';
 export * from './errors.js';
 export * from './generated/schemas.js';
 export * from './ingress.js';
+export * from './legal.js';
 export * from './pagination.js';
 export * from './webhooks.js';
