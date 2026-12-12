@@ -12,7 +12,13 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { WAITLIST_CONSENT_VERSION } from '../waitlist/routes.js';
-import { isSignupOpen, SIGNUP_FLAGS, type SignupFlagDefinitions } from './gate.js';
+import {
+  isSignupOpen,
+  SIGNUP_ERROR_HEADER,
+  SIGNUP_FLAGS,
+  type SignupFlagDefinitions,
+  type SignupRefusal,
+} from './gate.js';
 import { CLOSED_SIGNUP_FLAGS, OPEN_SIGNUP_FLAGS } from './testing.js';
 
 const BASE = 'http://localhost:8787';
@@ -84,9 +90,17 @@ describe('E2E: convites do beta (F2-14)', () => {
     return new URL(String(response.headers.get('Location')));
   }
 
+  const REASON_BY_DETAIL: Record<string, SignupRefusal> = {
+    'O cadastro do Zapet está fechado no beta: só entra quem recebeu convite.': 'invite_required',
+    'Este convite é para outro e-mail.': 'invite_email_mismatch',
+    'Este link de convite não vale mais.': 'invite_invalid',
+  };
+
   async function expectRefused(response: Response, detail: string) {
     expect(response.status).toBe(422);
     expect(response.headers.get('Content-Type')).toBe(PROBLEM_CONTENT_TYPE);
+    // O painel escolhe a tela pelo motivo no header, que o CORS do painel deixa ler.
+    expect(response.headers.get(SIGNUP_ERROR_HEADER)).toBe(REASON_BY_DETAIL[detail]);
     const body = (await response.json()) as Problem;
     expect(body.code).toBe('validation_failed');
     expect(body.detail).toBe(detail);

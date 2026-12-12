@@ -83,21 +83,38 @@ export async function canCreateUser(
   return input.open || hasOpenBetaInvite(sql, input.email);
 }
 
+/**
+ * Header com o motivo da recusa, para o painel escolher a tela sem ler o `detail` (mesmo padrão
+ * do `Zapet-Waitlist-Error` da F1-03). As rotas são internas do painel, fora da API pública: o
+ * `code` continua o `validation_failed` do catálogo fechado (D-21).
+ */
+export const SIGNUP_ERROR_HEADER = 'Zapet-Signup-Error';
+
+/** Recusa do cadastro: `422 validation_failed` (D-21), com o motivo em `Zapet-Signup-Error`. */
+export class SignupError extends ApiError {
+  readonly reason: SignupRefusal;
+
+  constructor(reason: SignupRefusal, init: { detail: string; hint: string }) {
+    super('validation_failed', init);
+    this.reason = reason;
+  }
+}
+
 /** Recusa do cadastro em problem+json (`422 validation_failed`, D-21). */
-export function signupRefused(reason: SignupRefusal): ApiError {
+export function signupRefused(reason: SignupRefusal): SignupError {
   switch (reason) {
     case 'invite_email_mismatch':
-      return new ApiError('validation_failed', {
+      return new SignupError(reason, {
         detail: 'Este convite é para outro e-mail.',
         hint: 'Use o e-mail que recebeu o convite, ou peça um convite para este e-mail.',
       });
     case 'invite_invalid':
-      return new ApiError('validation_failed', {
+      return new SignupError(reason, {
         detail: 'Este link de convite não vale mais.',
         hint: 'Abra o link do convite mais recente que você recebeu, ou peça um convite novo.',
       });
     case 'invite_required':
-      return new ApiError('validation_failed', {
+      return new SignupError(reason, {
         detail: 'O cadastro do Zapet está fechado no beta: só entra quem recebeu convite.',
         hint: 'Peça um convite: a gente avisa por e-mail quando abrir uma vaga.',
       });
