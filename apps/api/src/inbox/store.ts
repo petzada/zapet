@@ -60,7 +60,7 @@ type ChatRow = {
   updated_at: Date | string;
 };
 
-type MessageRow = {
+export type MessageRow = {
   id: string;
   chat_id: string;
   sender_chat_id: string | null;
@@ -74,7 +74,7 @@ type MessageRow = {
   deleted_at: Date | string | null;
 };
 
-const CHAT_ID_RE = /^chat_[A-Za-z0-9]{22}$/;
+export const CHAT_ID_RE = /^chat_[A-Za-z0-9]{22}$/;
 
 /** Conversas com mensagem nos 90 dias, da última mensagem para a mais antiga. */
 export async function listChats(
@@ -243,7 +243,7 @@ export async function listMessages(
 }
 
 /** Item de `GET .../messages` (schema `InboxMessage`): o conteúdo como no `message` do evento. */
-function messageBody(instanceId: string, row: MessageRow): InboxMessage {
+export function messageBody(instanceId: string, row: MessageRow): InboxMessage {
   const content = typeof row.content === 'string' ? JSON.parse(row.content) : row.content;
   const { type: _type, ...rest } = (content ?? {}) as Record<string, unknown>;
   // O conteúdo vem primeiro: uma chave dele nunca sobrescreve os campos da mensagem.
@@ -267,7 +267,11 @@ function messageBody(instanceId: string, row: MessageRow): InboxMessage {
  * A conversa e as que foram fundidas nela (D-19), em qualquer profundidade. Se o `chat_id`
  * dado é de uma conversa fundida, parte da que ficou. Vazio se a conversa não existe.
  */
-async function chatFamily(tx: TenantTx, scope: InboxScope, chatId: string): Promise<string[]> {
+export async function chatFamily(
+  tx: TenantTx,
+  scope: InboxScope,
+  chatId: string,
+): Promise<string[]> {
   const rows = await tx.query<{ id: string }>(
     `WITH RECURSIVE up(id, merged_into, depth) AS (
         SELECT id, merged_into, 0 FROM chats
