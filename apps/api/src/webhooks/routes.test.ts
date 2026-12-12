@@ -12,6 +12,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { schema } from '../test/openapi.js';
 
 const BASE = 'http://localhost:8787';
@@ -47,7 +48,7 @@ describe('Webhooks pelo painel (F2-10)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: () => {},
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
 
   let ip = 0;

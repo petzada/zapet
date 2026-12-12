@@ -19,6 +19,7 @@ import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.
 import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { recordFunnelStep } from '../metrics/funnel.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine } from '../sandbox/engine.js';
@@ -100,7 +101,7 @@ describe('Início pelo painel (F2-15)', () => {
       capture: (error, report) => logs.push({ error: String(error), report }),
     },
     logger: (entry) => logs.push(entry),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
     inicio: { sandbox, webhookQueue: fila.queue },
   });
 

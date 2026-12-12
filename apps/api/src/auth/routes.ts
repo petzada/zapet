@@ -6,6 +6,9 @@
 //   (o hook do Better Auth já tenta no login; aqui é a garantia).
 // - `POST /auth/terms`: aceite dado já logado (versão nova dos termos ou login sem cadastro).
 // - `POST /auth/sign-in/magic-link`: login de quem já tem conta, também com Turnstile.
+// - Beta fechado (F2-14, D-97): o cadastro aceita `invite_token` (o link do convite) e recusa quem
+//   não tem convite; `GET /auth/signup/status` e `POST /auth/signup/request-invite` ficam em
+//   `../invites/`.
 // - O resto de `/auth/*` é do Better Auth (verify do link, callback do Google, sessão, sair).
 //
 // Erros das nossas rotas saem em problem+json pelo `onError` do app (D-21). As respostas do
@@ -23,6 +26,13 @@ import postgres from 'postgres';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { toPublicId } from '../ids.js';
+import {
+  checkSignup,
+  isSignupOpen,
+  type SignupFlagDefinitions,
+  signupRefused,
+} from '../invites/gate.js';
+import { type InviteRouteDeps, requestInvite, signupStatus } from '../invites/routes.js';
 import { type Auth, CONSENT_COOKIE, createAuth, readCookie } from './better-auth.js';
 import { type AuthConfig, authConfigFromEnv } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
@@ -37,12 +47,19 @@ export interface AuthDeps {
   readonly validateSchema?: boolean;
   /** Erro ao criar a conta durante o login (só metadados vão para log). */
   readonly onProvisionError?: (error: unknown) => void;
+  /**
+   * Flag `signup.open` (F2-14). Padrão: o catálogo da fatia, com o cadastro fechado no beta.
+   * Nos testes, um catálogo com o cadastro aberto ou fechado.
+   */
+  readonly signupFlags?: SignupFlagDefinitions;
 }
 
 interface AuthVariables {
   requestId: string;
   auth: Auth;
   db: Db;
+  sql: postgres.Sql;
+  signupOpen: boolean;
   authConfig: AuthConfig;
 }
 
@@ -71,8 +88,11 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
       },
     }) as unknown as postgres.Sql;
     const db = createDb({ sql });
+    const signupOpen = isSignupOpen(deps.signupFlags);
     c.set('authConfig', config);
     c.set('db', db);
+    c.set('sql', sql);
+    c.set('signupOpen', signupOpen);
     c.set(
       'auth',
       createAuth({
@@ -80,6 +100,7 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
         sql,
         db,
         mailer: deps.mailer,
+        signupOpen,
         ...(deps.onProvisionError && { onProvisionError: deps.onProvisionError }),
         ...(deps.validateSchema !== undefined && { validateSchema: deps.validateSchema }),
       }),
@@ -105,6 +126,13 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
     const termsVersion = requireTerms(body);
     const email = requireEmail(body);
     const callbackURL = optionalUrl(body, 'callback_url');
+    // Beta fechado (F2-14): sem convite para este e-mail, nem manda o link mágico.
+    const check = await checkSignup(c.get('sql'), {
+      open: c.get('signupOpen'),
+      email,
+      inviteToken: stringField(body, 'invite_token'),
+    });
+    if (!check.ok) throw signupRefused(check.reason);
 
     await c.get('db').recordSignupConsent({
       email,
@@ -131,6 +159,14 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
         hint: 'Use o link mágico por e-mail.',
       });
     }
+    // Beta fechado (F2-14): o link do convite precisa valer. O e-mail só aparece depois do
+    // OAuth; a trava dele fica na criação da conta (hook do Better Auth).
+    const check = await checkSignup(c.get('sql'), {
+      open: c.get('signupOpen'),
+      email: null,
+      inviteToken: stringField(body, 'invite_token'),
+    });
+    if (!check.ok) throw signupRefused(check.reason);
     const callbackURL = optionalUrl(body, 'callback_url');
     const consentId = await c.get('db').recordSignupConsent({
       email: null,
@@ -159,6 +195,19 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
       deps.fetch,
     );
     return c.get('auth').handler(c.req.raw);
+  });
+
+  app.get('/signup/status', (c) => signupStatus(c, inviteDeps(c)));
+  app.post('/signup/request-invite', (c) => requestInvite(c, inviteDeps(c)));
+
+  const inviteDeps = (c: {
+    get<K extends keyof AuthVariables>(key: K): AuthVariables[K];
+  }): InviteRouteDeps => ({
+    sql: c.get('sql'),
+    db: c.get('db'),
+    open: c.get('signupOpen'),
+    turnstileSecret: c.get('authConfig').turnstileSecret,
+    fetch: deps.fetch,
   });
 
   app.get('/me', async (c) => {

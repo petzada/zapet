@@ -16,6 +16,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { schema } from '../test/openapi.js';
 import { liveInstancesEnabled, whatsMiauFromEnv } from './live.js';
 import { instancesRoutes } from './routes.js';
@@ -108,7 +109,7 @@ describe('instâncias de produção (F3-04)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (line) => logs.push(line),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
   app.route(
     LIVE,

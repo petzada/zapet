@@ -45,6 +45,13 @@ describe('CORS do painel em /auth e /dashboard', () => {
     expect(response.headers.get('Vary')).toContain('Origin');
   });
 
+  it('em /auth, o painel pode ler o motivo da recusa do cadastro (F2-14)', async () => {
+    const response = await setup()('/auth/me', { headers: { Origin: PANEL } });
+    expect(response.headers.get('Access-Control-Expose-Headers')).toContain('Zapet-Signup-Error');
+    const dashboard = await setup()('/dashboard/projects', { headers: { Origin: PANEL } });
+    expect(dashboard.headers.get('Access-Control-Expose-Headers')).toBeNull();
+  });
+
   it('origem fora da lista não recebe nenhum Access-Control-*', async () => {
     const request = setup();
     for (const response of [

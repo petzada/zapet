@@ -24,6 +24,7 @@ import type { Env } from '../env.js';
 import { outgoingRecorder } from '../events/outgoing.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { sandboxPhone } from '../instances/store.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine, type SandboxTarget } from '../sandbox/engine.js';
@@ -182,7 +183,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (entry) => logs.push(entry),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
   app.route(SLOW, messagesRoutes({ sandbox: sandboxClient, waitMs: FAST_WAIT_MS }));
   // Fila dos webhooks (F2-10): uma que grava o que recebe e outra fora do ar.
