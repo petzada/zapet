@@ -34,6 +34,8 @@ export const ERROR_CATALOG = {
   // Link de conexão (F3-05, D-14): a página pública diz qual dos dois aconteceu.
   connect_link_expired: { status: 410, title: 'Link de conexão expirado' },
   connect_link_revoked: { status: 410, title: 'Link de conexão cancelado' },
+  // Linha Agentes (F8-03, D-135): o recurso pedido é de outro degrau; o `hint` diz qual.
+  plan_upgrade_required: { status: 402, title: 'Recurso fora do plano' },
 } as const satisfies Record<ErrorCode, ErrorCatalogEntry>;
 
 /** Todos os `code` do catálogo, na ordem da OpenAPI. */

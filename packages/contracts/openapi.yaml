@@ -59,6 +59,16 @@ tags:
       no envio, ou mande `url` ou `base64` direto no corpo da mensagem. Upload fica 24 h.
       A mídia recebida fica pelo prazo de retenção da instância (D-140) e é baixada por uma
       URL assinada que vale 24 h, pedida em `GET /v1/media/{media_id}`.
+  - name: Agentes
+    description: |
+      Agentes de IA que respondem o WhatsApp de um número (D-132), nos planos Agentes. Cada
+      agente é do projeto e do modo da key, responde numa instância e nasce desligado
+      (`draft`), pronto para testar. O que cada degrau libera é conferido no servidor
+      (D-135): o plano API não tem agente (`402 plan_upgrade_required`); o Agentes 1 tem um
+      agente por número, com base de conhecimento e transbordo; do Agentes 3 em diante, vários
+      agentes por número (roteamento por horário ou assunto) e as ferramentas de integração.
+      Ao voltar para o plano API, os agentes são desligados e a configuração fica guardada
+      (`kept`, D-137). O agente só começa conversa por gatilho seu, nunca sozinho (D-138).
 
 paths:
   /v1/health:
@@ -849,6 +859,187 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/agents:
+    get:
+      operationId: listAgents
+      tags: [Agentes]
+      summary: Listar agentes
+      description: |
+        Agentes do projeto da key, no modo da key, do mais novo para o mais antigo (D-50,
+        D-93.14). `instance_id` filtra pelos agentes de um número. Funciona em qualquer plano:
+        no API, mostra os agentes guardados (`kept`).
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/StartingAfter"
+        - $ref: "#/components/parameters/EndingBefore"
+        - $ref: "#/components/parameters/Since"
+        - name: instance_id
+          in: query
+          required: false
+          description: Só os agentes desta instância (`inst_...`).
+          schema:
+            type: string
+            pattern: "^inst_[A-Za-z0-9]+$"
+      responses:
+        "200":
+          description: Uma página de agentes.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentList"
+              examples:
+                list:
+                  $ref: "#/components/examples/AgentListExample"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createAgent
+      tags: [Agentes]
+      summary: Criar agente
+      description: |
+        Cria um agente numa instância do projeto e do modo da key, a partir de um modelo
+        (`template`), que já traz nome, instruções e ferramentas; o que vier no corpo
+        substitui o do modelo. O agente nasce desligado (`draft`): ligue com
+        `PATCH /v1/agents/{agent_id}` e `{"enabled": true}` depois de testar.
+
+        **Limites do degrau (D-135), conferidos aqui:** no plano API (ou sem plano),
+        `402 plan_upgrade_required`. No Agentes 1, um agente por número: o segundo no mesmo
+        número, o roteamento (`routing`) e as ferramentas `customer_api`, `google_calendar`,
+        `save_lead` e `labels` (e os modelos que dependem delas) também respondem
+        `402 plan_upgrade_required`, com o plano que libera no `hint`.
+
+        Instância de outro projeto: `404 not_found`; de outro modo: `409 instance_mode_mismatch`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentCreateRequest"
+      responses:
+        "201":
+          description: Agente criado, desligado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+              examples:
+                draft:
+                  $ref: "#/components/examples/AgentDraft"
+        "402":
+          description: O plano da conta não libera o que foi pedido (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgent
+      tags: [Agentes]
+      summary: Ler agente
+      description: |
+        Um agente do projeto e do modo da key. De outro projeto, de outro modo ou excluído:
+        `404 not_found`.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      responses:
+        "200":
+          description: O agente.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+              examples:
+                enabled:
+                  $ref: "#/components/examples/AgentEnabled"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateAgent
+      tags: [Agentes]
+      summary: Ajustar, ligar ou desligar agente
+      description: |
+        Muda só os campos enviados. `enabled: true` liga (precisa de número e de instruções;
+        senão `422 validation_failed`) e `enabled: false` desliga na hora. As mudanças valem
+        a partir da próxima mensagem. O modelo (`template`) não muda depois de criado.
+
+        Os limites do degrau valem aqui também (D-135): no plano API, `402
+        plan_upgrade_required` (os agentes guardados continuam guardados); no Agentes 1,
+        trocar para um número que já tem agente, `routing` e as ferramentas de integração
+        respondem `402`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentUpdateRequest"
+      responses:
+        "200":
+          description: O agente atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+              examples:
+                enabled:
+                  $ref: "#/components/examples/AgentEnabled"
+        "402":
+          description: O plano da conta não libera o que foi pedido (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteAgent
+      tags: [Agentes]
+      summary: Excluir agente
+      description: |
+        Exclui o agente e a configuração dele, em qualquer plano. As conversas que ele teve
+        continuam na Inbox. Não dá para desfazer.
+      responses:
+        "204":
+          description: Agente excluído.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
 webhooks:
   event:
     post:
@@ -938,6 +1129,14 @@ components:
       schema:
         type: string
         pattern: "^med_[A-Za-z0-9]+$"
+    AgentId:
+      name: agent_id
+      in: path
+      required: true
+      description: Id imutável do agente (`agt_...`).
+      schema:
+        type: string
+        pattern: "^agt_[A-Za-z0-9]+$"
     InstanceId:
       name: instance_id
       in: path
@@ -1074,6 +1273,7 @@ components:
         - provider_unavailable
         - connect_link_expired
         - connect_link_revoked
+        - plan_upgrade_required
 
     Problem:
       title: Problem
@@ -1517,6 +1717,268 @@ components:
           type: string
           format: date-time
           pattern: "Z$"
+
+    AgentTemplate:
+      title: AgentTemplate
+      description: |
+        Modelo de partida do agente, por tipo de atendimento. Cada um já vem com nome,
+        instruções e ferramentas:
+        - `support`: atendimento e dúvidas (base de conhecimento e transbordo);
+        - `scheduling`: agendamento na Google Agenda (Agentes 3+);
+        - `reminders`: cobrança e lembretes, falando só quando o seu sistema chama (Agentes 3+);
+        - `lead_qualification`: qualificar contatos, salvar lead e etiquetas (Agentes 3+);
+        - `post_sale`: pós-venda consultando o seu sistema (Agentes 3+);
+        - `blank`: do zero, sem instruções nem ferramentas.
+      type: string
+      enum: [support, scheduling, reminders, lead_qualification, post_sale, blank]
+
+    AgentTool:
+      title: AgentTool
+      description: |
+        Ferramenta que o agente pode pedir (D-138; o LLM pede, o servidor decide, D-37).
+        Em todo plano Agentes: `knowledge_base` (base de conhecimento) e `handoff` (passar
+        para uma pessoa). Do Agentes 3 em diante: `customer_api` (chamar o seu sistema),
+        `google_calendar`, `save_lead` e `labels` (D-135).
+      type: string
+      enum: [knowledge_base, handoff, customer_api, google_calendar, save_lead, labels]
+
+    AgentStatus:
+      title: AgentStatus
+      description: |
+        - `draft`: criado e nunca ligado;
+        - `enabled`: ligado, respondendo no número;
+        - `disabled`: desligado por você;
+        - `kept`: desligado pelo plano (voltou para o API, ou desceu para um degrau com menos
+          agentes por número). A configuração fica guardada (D-137); ligue de novo num plano
+          Agentes.
+        Novos valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+      type: string
+      enum: [draft, enabled, disabled, kept]
+
+    AgentWeekday:
+      title: AgentWeekday
+      type: string
+      enum: [mon, tue, wed, thu, fri, sat, sun]
+
+    AgentScheduleWindow:
+      title: AgentScheduleWindow
+      description: Uma faixa de horário nos dias dados. Para passar da meia-noite, use duas faixas.
+      type: object
+      additionalProperties: false
+      required: [days, start, end]
+      properties:
+        days:
+          description: De 1 a 7 dias, sem repetir.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentWeekday"
+        start:
+          description: Início, `HH:MM` (24 h).
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+        end:
+          description: Fim, `HH:MM` (24 h), depois do início. `24:00` vale até o fim do dia.
+          type: string
+          pattern: '^(([01]\d|2[0-3]):[0-5]\d|24:00)$'
+
+    AgentSchedule:
+      title: AgentSchedule
+      description: Quando o agente responde. Fora das faixas, ele não responde.
+      type: object
+      additionalProperties: false
+      required: [timezone, windows]
+      properties:
+        timezone:
+          description: "Fuso IANA das faixas, por exemplo `America/Sao_Paulo`."
+          type: string
+          minLength: 1
+          maxLength: 64
+        windows:
+          description: De 1 a 14 faixas.
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentScheduleWindow"
+
+    AgentRouting:
+      title: AgentRouting
+      description: |
+        Como o número é dividido entre os agentes dele (Agentes 3+, D-135). Todos os agentes
+        do mesmo número dividem do mesmo jeito (`by`):
+        - `schedule`: cada agente responde no próprio horário (`schedule`);
+        - `topic`: cada agente responde os assuntos de `topics`.
+        `fallback: true` marca o agente que responde o resto (fora do horário dos outros, ou
+        assunto que ninguém cobre). No máximo um por número.
+      type: object
+      additionalProperties: false
+      required: [by, fallback]
+      properties:
+        by:
+          type: string
+          enum: [schedule, topic]
+        topics:
+          description: "Até 20 assuntos deste agente (com `by` = `topic`), por exemplo vendas ou segunda via de boleto."
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        fallback:
+          type: boolean
+
+    Agent:
+      title: Agent
+      description: Um agente de IA do projeto (D-132).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - project_id
+        - mode
+        - instance_id
+        - name
+        - template
+        - instructions
+        - schedule
+        - tools
+        - routing
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          description: Id imutável do agente.
+          type: string
+          pattern: "^agt_[A-Za-z0-9]+$"
+        project_id:
+          type: string
+          pattern: "^proj_[A-Za-z0-9]+$"
+        mode:
+          $ref: "#/components/schemas/InstanceMode"
+        instance_id:
+          description: Número onde o agente responde. `null` se a instância foi excluída.
+          type: [string, "null"]
+          pattern: "^inst_[A-Za-z0-9]+$"
+        name:
+          description: Nome para você. O cliente não vê.
+          type: string
+          minLength: 1
+          maxLength: 100
+        template:
+          $ref: "#/components/schemas/AgentTemplate"
+        instructions:
+          description: O que o agente faz e como fala, em português comum.
+          type: string
+          maxLength: 20000
+        schedule:
+          description: Horário em que responde. `null` é o tempo todo.
+          oneOf:
+            - $ref: "#/components/schemas/AgentSchedule"
+            - type: "null"
+        tools:
+          description: Ferramentas ligadas.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentTool"
+        routing:
+          description: Divisão do número com outros agentes (Agentes 3+). `null` é atender sozinho.
+          oneOf:
+            - $ref: "#/components/schemas/AgentRouting"
+            - type: "null"
+        status:
+          $ref: "#/components/schemas/AgentStatus"
+        created_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+        updated_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentList:
+      title: AgentList
+      description: Página de agentes no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Agent"
+        has_more:
+          description: "`true` se existem mais itens depois desta página."
+          type: boolean
+
+    AgentCreateRequest:
+      title: AgentCreateRequest
+      description: |
+        Corpo da criação. `instance_id` e `template` são obrigatórios; o resto, quando
+        omitido, vem do modelo.
+      type: object
+      additionalProperties: false
+      required: [instance_id, template]
+      properties:
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        template:
+          $ref: "#/components/schemas/AgentTemplate"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        instructions:
+          type: string
+          maxLength: 20000
+        schedule:
+          oneOf:
+            - $ref: "#/components/schemas/AgentSchedule"
+            - type: "null"
+        tools:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentTool"
+        routing:
+          oneOf:
+            - $ref: "#/components/schemas/AgentRouting"
+            - type: "null"
+
+    AgentUpdateRequest:
+      title: AgentUpdateRequest
+      description: Campos a mudar. `enabled` liga (`true`) ou desliga (`false`) o agente.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        instructions:
+          type: string
+          maxLength: 20000
+        schedule:
+          oneOf:
+            - $ref: "#/components/schemas/AgentSchedule"
+            - type: "null"
+        tools:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentTool"
+        routing:
+          oneOf:
+            - $ref: "#/components/schemas/AgentRouting"
+            - type: "null"
+        enabled:
+          type: boolean
 
     MessageSendRequest:
       title: MessageSendRequest
@@ -2000,6 +2462,71 @@ components:
         expires_at: "2026-12-17T09:00:00Z"
         created_at: "2026-12-10T09:00:00Z"
 
+    AgentDraft:
+      summary: Agente recém-criado pelo modelo de atendimento, desligado
+      value:
+        id: agt_2Qw8LrT5xP1nVk7ZcM3sYb
+        project_id: proj_9Tr4
+        mode: live
+        instance_id: inst_Lc4n7R
+        name: Atendimento e dúvidas
+        template: support
+        instructions: Você atende os clientes pelo WhatsApp. Responda dúvidas usando a base de conhecimento.
+        schedule: null
+        tools: [knowledge_base, handoff]
+        routing: null
+        status: draft
+        created_at: "2026-12-12T10:00:00Z"
+        updated_at: "2026-12-12T10:00:00Z"
+
+    AgentEnabled:
+      summary: Agente ligado, dividindo o número por horário (Agentes 3)
+      value:
+        id: agt_2Qw8LrT5xP1nVk7ZcM3sYb
+        project_id: proj_9Tr4
+        mode: live
+        instance_id: inst_Lc4n7R
+        name: Recepção
+        template: scheduling
+        instructions: Você atende a recepção da clínica. Para marcar consulta, use a Google Agenda.
+        schedule:
+          timezone: America/Sao_Paulo
+          windows:
+            - days: [mon, tue, wed, thu, fri]
+              start: "08:00"
+              end: "19:00"
+            - days: [sat]
+              start: "08:00"
+              end: "12:00"
+        tools: [knowledge_base, handoff, google_calendar, labels]
+        routing:
+          by: schedule
+          fallback: false
+        status: enabled
+        created_at: "2026-12-02T10:00:00Z"
+        updated_at: "2026-12-12T10:05:00Z"
+
+    AgentListExample:
+      summary: Agentes do projeto
+      value:
+        data:
+          - id: agt_2Qw8LrT5xP1nVk7ZcM3sYb
+            project_id: proj_9Tr4
+            mode: live
+            instance_id: inst_Lc4n7R
+            name: Fora do horário
+            template: support
+            instructions: Avise que estamos fechados e diga quando abrimos.
+            schedule: null
+            tools: [knowledge_base, handoff]
+            routing:
+              by: schedule
+              fallback: true
+            status: kept
+            created_at: "2026-12-02T10:00:00Z"
+            updated_at: "2026-12-12T10:05:00Z"
+        has_more: false
+
     HealthOk:
       summary: API no ar
       value:
@@ -2066,6 +2593,18 @@ components:
         code: quota_exceeded
         hint: "Confirme um número extra no painel, em Instâncias, pelo unitário do plano API: R$ 37,00/mês, pró-rata (D-134). Pela API, nenhuma instância é criada acima da franquia."
         request_id: req_3Kp7Yd
+
+    ProblemPlanUpgradeRequired:
+      summary: Agente no plano API (D-135)
+      value:
+        type: https://docs.zapet.dev/errors/plan_upgrade_required
+        title: Recurso fora do plano
+        status: 402
+        detail: O plano API não tem agente de IA.
+        instance: /v1/agents
+        code: plan_upgrade_required
+        hint: "Mude para um plano Agentes no painel, em Plano: a partir de R$ 97/mês com 1 número. Os agentes guardados voltam desligados."
+        request_id: req_8Hq2Zt
 
     ProblemIdempotencyKeyReused:
       summary: Mesma Idempotency-Key com corpo diferente (D-93.4)
