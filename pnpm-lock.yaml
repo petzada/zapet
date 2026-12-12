@@ -510,7 +510,11 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
-  packages/emails: {}
+  packages/emails:
+    dependencies:
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../pricing
 
   packages/flags: {}
 

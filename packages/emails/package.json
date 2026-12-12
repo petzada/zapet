@@ -18,5 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "@zapet/pricing": "workspace:*"
   }
 }

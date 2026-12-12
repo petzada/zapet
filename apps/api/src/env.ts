@@ -56,9 +56,22 @@ export interface Env extends EmailEnv {
 
   /**
    * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de
-   * webhook grandes demais para a fila (`ingress-payloads/`) e apaga depois de consumir.
+   * webhook grandes demais para a fila (`ingress-payloads/`) e apaga depois de consumir. Na F3-07,
+   * também os uploads de 24 h (`uploads/`) e a mídia recebida (`inbound-media/`), servidos por
+   * URL assinada e apagados pelo Cron no fim do prazo.
    */
   readonly MEDIA_BUCKET?: R2Bucket;
+  /**
+   * Segredo das URLs assinadas da mídia, 32+ caracteres (secret, F3-07). Sem ele, `/v1/media`
+   * responde 404 e o envio por `base64`/`media_id` fica indisponível. Trocar invalida as URLs já
+   * entregues (o `GET /v1/media/{id}` dá uma nova).
+   */
+  readonly MEDIA_URL_SECRET?: string;
+  /**
+   * Origem das URLs assinadas (ex.: `https://media.zapet.dev`, ALINHAMENTO S6), apontada para
+   * este Worker. Sem ela, a origem da requisição (`https://api.zapet.dev`).
+   */
+  readonly MEDIA_BASE_URL?: string;
 
   // Login do painel (F2-01, D-30, D-57, D-101). Sem os obrigatórios, `/auth/*` responde 404.
   /** Segredo do Better Auth, 32+ caracteres (secret, obrigatório). */

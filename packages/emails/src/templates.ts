@@ -163,9 +163,9 @@ export function welcome(data: WelcomeData, config: EmailConfig): EmailContent {
 export interface TrialReminderData {
   /** D5: faltam 2 dias. D6: último dia. */
   readonly stage: 'd5' | 'd6';
-  /** Ex.: `Solo`. */
+  /** Ex.: `API`. */
   readonly planName: string;
-  /** Ex.: `1 instância`. */
+  /** Ex.: `1 número`. */
   readonly planDetail: string;
   readonly amountCents: number;
   /** Quando a 1ª cobrança sai (D7). */
@@ -252,10 +252,10 @@ function paymentNoun(method: string): string {
 // ------------------------------------------------------------------------------------------------
 
 export interface ReceiptData {
-  /** Itens da fatura, ex.: `Plano Constructor · 10 instâncias`, `2 instâncias extras`. */
+  /** Itens da fatura, ex.: `Plano Agentes 10 · 10 números`, `2 números extras`, `Histórico de 30 dias`. */
   readonly lines: readonly { readonly label: string; readonly amountCents: number }[];
   readonly totalCents: number;
-  /** Resumo curto para a pré-visualização, ex.: `Constructor + 2 extras · dezembro`. */
+  /** Resumo curto para a pré-visualização, ex.: `Agentes 10 + 2 extras · dezembro`. */
   readonly summary: string;
   readonly periodStart: Date;
   readonly periodEnd: Date;

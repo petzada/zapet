@@ -13,10 +13,16 @@
 //   (D-93.7); `instance.phone_changed` sai da comparação do `wuid` com o último número (D-93.12).
 //
 // Nada aqui escreve log: os dados têm telefone e conteúdo (D-40). Quem chama loga só contagens.
-import type { WebhookEvent, WebhookEventSource, WebhookEventType } from '@zapet/contracts';
+import type {
+  IngressMedia,
+  WebhookEvent,
+  WebhookEventSource,
+  WebhookEventType,
+} from '@zapet/contracts';
 import type { TenantTx } from '@zapet/db';
 import type { InboundContent, InboundEvent, InboundParty } from '@zapet/provider';
 import { toPublicId } from '../ids.js';
+import { registerReceivedMedia } from '../media/store.js';
 import { type InstanceContext, type PublicChat, resolveChat } from './chats.js';
 import { eventIdFor, messageIdFor } from './ids.js';
 
@@ -39,6 +45,16 @@ export interface TranslateInput {
   /** Quando o ingress recebeu (ISO 8601): horário dos eventos sem horário próprio. */
   readonly receivedAt: string;
   readonly events: readonly InboundEvent[];
+  /**
+   * Mídias que o ingress está copiando para o R2, na ordem do corpo (F3-07). Cada mensagem de
+   * mídia publicada leva a próxima como `media_id`, para `GET /v1/media/{id}`.
+   */
+  readonly media?: readonly IngressMedia[];
+  /**
+   * Retenção da mídia recebida desta instância, em dias (D-140). Sem ela, a padrão (7 dias) até
+   * a F8-02 passar o valor de cada instância.
+   */
+  readonly mediaRetentionDays?: number;
 }
 
 export interface TranslateResult {
@@ -66,7 +82,10 @@ export async function translate(
 ): Promise<TranslateResult> {
   const drafts: Draft[] = [];
   const disconnectCodes: number[] = [];
-  const t = new Translator(tx, ctx, input.receivedAt, drafts);
+  const t = new Translator(tx, ctx, input.receivedAt, drafts, {
+    queue: [...(input.media ?? [])].sort((a, b) => a.index - b.index),
+    ...(input.mediaRetentionDays !== undefined && { retentionDays: input.mediaRetentionDays }),
+  });
   for (const event of input.events) {
     if (event.kind === 'disconnected' && event.code !== null) disconnectCodes.push(event.code);
     await t.handle(event);
@@ -99,12 +118,20 @@ class Translator {
   readonly #ctx: InstanceContext;
   readonly #receivedAt: string;
   readonly #out: Draft[];
+  readonly #media: { queue: IngressMedia[]; retentionDays?: number };
 
-  constructor(tx: TenantTx, ctx: InstanceContext, receivedAt: string, out: Draft[]) {
+  constructor(
+    tx: TenantTx,
+    ctx: InstanceContext,
+    receivedAt: string,
+    out: Draft[],
+    media: { queue: IngressMedia[]; retentionDays?: number },
+  ) {
     this.#tx = tx;
     this.#ctx = ctx;
     this.#receivedAt = receivedAt;
     this.#out = out;
+    this.#media = media;
   }
 
   async handle(event: InboundEvent): Promise<void> {
@@ -160,7 +187,12 @@ class Translator {
       this.#emit('message.received', createdAt, false, 'phone', {
         chat,
         ...(sender && { sender }),
-        message: await this.#publicMessage(messageId, event.content, event.quotedMessageId),
+        message: await this.#publicMessage(
+          messageId,
+          event.content,
+          event.quotedMessageId,
+          createdAt,
+        ),
       });
       return;
     }
@@ -188,7 +220,12 @@ class Translator {
       status: 'sent',
       type: event.content.type,
       chat,
-      message: await this.#publicMessage(messageId, event.content, event.quotedMessageId),
+      message: await this.#publicMessage(
+        messageId,
+        event.content,
+        event.quotedMessageId,
+        createdAt,
+      ),
     });
   }
 
@@ -246,7 +283,15 @@ class Translator {
       event.timestamp ?? this.#receivedAt,
       event.fromMe,
       event.fromMe ? (row?.source ?? 'phone') : 'phone',
-      { chat, message: await this.#publicMessage(messageId, event.content, null) },
+      {
+        chat,
+        message: await this.#publicMessage(
+          messageId,
+          event.content,
+          null,
+          event.timestamp ?? this.#receivedAt,
+        ),
+      },
     );
   }
 
@@ -435,6 +480,7 @@ class Translator {
     messageId: string,
     content: InboundContent,
     quotedProviderId: string | null,
+    createdAt: string,
   ): Promise<Record<string, unknown>> {
     const message: Record<string, unknown> = { id: messageId, type: content.type };
     switch (content.type) {
@@ -447,6 +493,8 @@ class Translator {
       case 'document':
       case 'sticker':
         message[content.type] = compact({
+          // Cópia no R2 que o ingress anunciou (F3-07): o cliente baixa por GET /v1/media/{id}.
+          media_id: await this.#mediaId(content, createdAt),
           mime_type: content.mimeType,
           caption: content.caption,
           filename: content.filename,
@@ -480,6 +528,29 @@ class Translator {
     }
     if (quotedProviderId) message.reply_to = await this.#messageId(quotedProviderId);
     return message;
+  }
+
+  /**
+   * `med_...` da próxima mídia anunciada pelo ingress (F3-07), registrada com o prazo da
+   * instância. Sem cópia anunciada (URL do fornecedor inválida ou grande demais), sem `media_id`.
+   */
+  async #mediaId(
+    content: Extract<
+      InboundContent,
+      { type: 'image' | 'video' | 'audio' | 'document' | 'sticker' }
+    >,
+    createdAt: string,
+  ): Promise<string | null> {
+    const next = this.#media.queue.shift();
+    if (!next) return null;
+    return registerReceivedMedia(this.#tx, this.#ctx, {
+      key: next.key,
+      kind: content.type,
+      mimeType: content.mimeType ?? next.mime_type ?? null,
+      filename: content.filename,
+      receivedAt: createdAt,
+      ...(this.#media.retentionDays !== undefined && { retentionDays: this.#media.retentionDays }),
+    });
   }
 }
 

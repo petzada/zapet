@@ -274,7 +274,7 @@ async function releaseReservation(db: Db, auth: ApiKeyAuth, instanceId: string):
   );
 }
 
-/** `402 quota_exceeded` (D-76): a API e o MCP nunca criam acima da franquia. */
+/** `402 quota_exceeded` (D-76): a API e o MCP nunca criam acima da franquia. O extra custa o unitário do plano (D-134). */
 function quotaExceeded(decision: Exclude<NewInstanceDecision, { kind: 'included' }>): ApiError {
   const detail = `A franquia da conta é de ${decision.allowance} ${
     decision.allowance === 1 ? 'instância' : 'instâncias'
@@ -283,7 +283,7 @@ function quotaExceeded(decision: Exclude<NewInstanceDecision, { kind: 'included'
     case 'extra_required':
       return new ApiError('quota_exceeded', {
         detail,
-        hint: `Confirme uma instância extra (${brl(decision.extraCents)}/mês, pró-rata) no painel, em Instâncias. Pela API, nenhuma instância é criada acima da franquia.`,
+        hint: `Confirme um número extra no painel, em Instâncias, pelo unitário do plano ${decision.planName}: ${brl(decision.extraCents)}/mês, pró-rata (D-134). Pela API, nenhuma instância é criada acima da franquia.`,
       });
     case 'extras_limit_reached':
       return new ApiError('quota_exceeded', {
@@ -305,7 +305,7 @@ function brl(cents: number): string {
 function accountSuspended(): ApiError {
   return new ApiError('account_suspended', {
     detail: 'A conta está suspensa: instâncias de produção não podem ser criadas nem conectadas.',
-    hint: 'Regularize a conta no painel. O sandbox (keys zp_test_) segue funcionando.',
+    hint: 'Fale com o suporte pelo painel para revisar a conta. O sandbox (keys zp_test_) segue funcionando.',
   });
 }
 

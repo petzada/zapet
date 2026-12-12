@@ -3,10 +3,10 @@ import { clampNumbers, recommendedBadge } from './Pricing.tsx';
 
 // A conta do recomendador é testada no @zapet/pricing; aqui só o que é da tela.
 describe('contador e selo da seção de preços', () => {
-  it('fica entre 1 e 50', () => {
+  it('fica entre 1 e 16 (Agência a partir daí, D-86)', () => {
     expect(clampNumbers(0)).toBe(1);
     expect(clampNumbers(-3)).toBe(1);
-    expect(clampNumbers(51)).toBe(50);
+    expect(clampNumbers(51)).toBe(16);
     expect(clampNumbers(Number.NaN)).toBe(1);
   });
 

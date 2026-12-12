@@ -1,4 +1,5 @@
-// Plano da conta, franquia e extras no banco (D-09, D-10, D-45, D-86). As regras são as de
+// Plano da conta, franquia, extras e add-on de retenção no banco (D-133, D-134, D-140, D-45,
+// D-86). As regras são as de
 // `@zapet/billing` (funções puras sobre `@zapet/pricing`); aqui fica a leitura com a linha da
 // assinatura travada, para duas criações ou duas compras ao mesmo tempo não passarem do teto.
 // Tudo dentro de `withTenant`, com a RLS valendo (D-56, D-121).
@@ -12,7 +13,12 @@ import {
   type PlanState,
   type PlanUsage,
 } from '@zapet/billing';
-import type { PlanId } from '@zapet/pricing';
+import {
+  BASE_RETENTION_DAYS,
+  isRetentionDays,
+  type PlanId,
+  type RetentionDays,
+} from '@zapet/pricing';
 import { type Db, isUuid, type TenantTx } from './client.js';
 
 export type ExtraPurchaseStatus = 'pending' | 'paid' | 'canceled';
@@ -37,13 +43,17 @@ export interface CreateSubscriptionInput {
   plan: PlanId;
   /** Obrigatório no Agência (D-85). */
   agency?: AgencyContract | null;
+  /** Obrigatório no API: números contratados, em quantidade livre (D-133). */
+  quantity?: number | null;
+  /** Dias de histórico (D-140). Padrão: a base de 7. */
+  retentionDays?: RetentionDays;
   /** Extras já ativos (downgrade, D-45). Padrão 0. */
   extras?: number;
 }
 
 export interface RequestExtraInput {
   method: 'card' | 'pix';
-  /** Pró-rata de `proratedExtraCents` (@zapet/billing). */
+  /** Pró-rata do unitário do plano, de `proratedExtraCents` (@zapet/billing). */
   amountCents: number;
   /** `chargeKey({ purpose: 'extra', ... })`, gravada antes de enviar ao gateway (D-126). */
   chargeKey: string;
@@ -69,8 +79,10 @@ interface SubscriptionRow {
   plan: PlanId;
   agency_included: number | null;
   agency_monthly_cents: number | null;
+  quantity: number | null;
   extras: number;
   extras_limit: number;
+  retention_days: number;
   [key: string]: unknown;
 }
 
@@ -86,6 +98,9 @@ interface PurchaseRow {
   [key: string]: unknown;
 }
 
+const SUBSCRIPTION_COLUMNS =
+  'plan, agency_included, agency_monthly_cents, quantity, extras, extras_limit, retention_days';
+
 const PURCHASE_COLUMNS =
   'id, tenant_id, status, method, amount_cents, charge_key, expires_at, paid_at';
 
@@ -96,19 +111,25 @@ export async function createSubscription(
   input: CreateSubscriptionInput,
 ): Promise<PlanState> {
   const agency = input.plan === 'agency' ? (input.agency ?? null) : null;
+  const quantity = input.plan === 'api' ? (input.quantity ?? null) : null;
+  const retentionDays = input.retentionDays ?? BASE_RETENTION_DAYS;
+  if (!isRetentionDays(retentionDays)) throw new RangeError('retenção inválida');
   return db.withTenant(tenantId, async (tx) => {
     const [row] = await tx.query<SubscriptionRow>(
       `INSERT INTO subscriptions
-         (tenant_id, plan, agency_included, agency_monthly_cents, extras, extras_limit)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING plan, agency_included, agency_monthly_cents, extras, extras_limit`,
+         (tenant_id, plan, agency_included, agency_monthly_cents, quantity, extras, extras_limit,
+          retention_days)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING ${SUBSCRIPTION_COLUMNS}`,
       [
         tenantId,
         input.plan,
         agency?.included ?? null,
         agency?.monthlyCents ?? null,
+        quantity,
         input.extras ?? 0,
         MAX_EXTRAS_WITHOUT_REVIEW,
+        retentionDays,
       ],
     );
     if (!row) throw new Error('db: assinatura não criada');
@@ -130,7 +151,7 @@ async function readPlan(
   lock: boolean,
 ): Promise<PlanSnapshot | null> {
   const [row] = await tx.query<SubscriptionRow>(
-    `SELECT plan, agency_included, agency_monthly_cents, extras, extras_limit
+    `SELECT ${SUBSCRIPTION_COLUMNS}
        FROM subscriptions WHERE tenant_id = $1${lock ? ' FOR UPDATE' : ''}`,
     [tenantId],
   );
@@ -249,6 +270,27 @@ export async function setExtrasLimit(db: Db, tenantId: string, limit: number): P
   );
 }
 
+/**
+ * Add-on de retenção do plano (D-140): 7 (base), 30 ou 90 dias, para todos os números. O preço
+ * entra no total do mês por `monthlyTotalCents` (@zapet/billing). Devolve o estado novo, ou
+ * `null` sem assinatura.
+ */
+export async function setRetentionDays(
+  db: Db,
+  tenantId: string,
+  days: RetentionDays,
+): Promise<PlanState | null> {
+  if (!isRetentionDays(days)) throw new RangeError('retenção inválida');
+  const [row] = await db.withTenant(tenantId, (tx) =>
+    tx.query<SubscriptionRow>(
+      `UPDATE subscriptions SET retention_days = $2, updated_at = now()
+        WHERE tenant_id = $1 RETURNING ${SUBSCRIPTION_COLUMNS}`,
+      [tenantId, days],
+    ),
+  );
+  return row ? toState(row) : null;
+}
+
 async function findPurchase(
   tx: TenantTx,
   tenantId: string,
@@ -269,8 +311,10 @@ function toState(row: SubscriptionRow): PlanState {
       row.plan === 'agency'
         ? { included: Number(row.agency_included), monthlyCents: Number(row.agency_monthly_cents) }
         : null,
+    quantity: row.plan === 'api' ? Number(row.quantity) : null,
     extras: Number(row.extras),
     extrasLimit: Number(row.extras_limit),
+    retentionDays: Number(row.retention_days) as RetentionDays,
   };
 }
 

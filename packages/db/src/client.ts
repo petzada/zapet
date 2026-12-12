@@ -91,6 +91,13 @@ export interface InboxMaintenanceResult {
   purgedProviderMessages: number;
 }
 
+/** Mídia vencida (F3-07), para o expurgo apagar o objeto no R2 e depois a linha. */
+export interface ExpiredMedia {
+  mediaId: string;
+  tenantId: string;
+  r2Key: string;
+}
+
 export interface Db {
   /**
    * Abre uma transação curta, faz `SET LOCAL app.tenant_id` e roda `fn` nela (D-56, D-121).
@@ -128,6 +135,12 @@ export interface Db {
    * pela função `SECURITY DEFINER` do banco; rodar uma vez por dia (Cron).
    */
   maintainInbox(): Promise<InboxMaintenanceResult>;
+  /**
+   * Mídia hospedada que passou do prazo (F3-07, D-23, D-140), dos tenants todos, as que venceram
+   * primeiro, até `limit` (1 a 1000). Não apaga: quem chama apaga o objeto no R2 e depois a linha
+   * dentro de `withTenant`. Pela função `SECURITY DEFINER` do banco (Cron diário).
+   */
+  expiredMedia(limit: number): Promise<ExpiredMedia[]>;
   /** `SELECT 1` fora de transação: linha de base para medir o custo da transação de tenant. */
   ping(): Promise<void>;
   /** Confere se a role conectada é segura para a RLS valer (D-121). */
@@ -349,6 +362,18 @@ export function createDb(options: DbOptions): Db {
         purgedMessages: Number(row?.purged_messages ?? 0),
         purgedProviderMessages: Number(row?.purged_provider_messages ?? 0),
       };
+    },
+
+    async expiredMedia(limit: number): Promise<ExpiredMedia[]> {
+      const rows = await sql.unsafe(
+        'SELECT media_id, tenant_id, r2_key FROM app.expired_media($1)',
+        [Math.trunc(limit)],
+      );
+      return rows.map((row) => ({
+        mediaId: String(row.media_id),
+        tenantId: String(row.tenant_id),
+        r2Key: String(row.r2_key),
+      }));
     },
 
     async ping(): Promise<void> {
