@@ -5,6 +5,7 @@ import { buildProblem, type ErrorCode, type HealthResponse, type Problem } from 
 import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/flags';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { agentsRoutes } from './agents/routes.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import { connectCors } from './connect/cors.js';
 import { connectLinksRoutes } from './connect/dashboard.js';
@@ -232,6 +233,9 @@ export function createApp(
   app.route('/v1/media', mediaRoutes(deps.media?.now ? { now: deps.media.now } : {}));
   // O arquivo pela URL assinada, fora de `/v1` (sem key; quem baixa pode ser um navegador).
   app.route('/media', mediaDownloadRoutes(deps.media));
+
+  // Agentes (F8-03): cadastro do agente de IA, com os limites do degrau no servidor (D-135).
+  app.route('/v1/agents', agentsRoutes());
 
   app.route(
     WAITLIST_PATH,

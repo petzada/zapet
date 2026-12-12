@@ -3,6 +3,9 @@
 // que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
 import type { HttpClient, RequestOptions } from './core.js';
 import type {
+  Agent,
+  AgentCreateRequest,
+  AgentUpdateRequest,
   CommunityCreateRequest,
   CommunityGroupCreateRequest,
   CommunityJoinRequestList,
@@ -30,6 +33,7 @@ import type {
   InstanceCreateRequest,
   InstanceQr,
   InstanceUpdateRequest,
+  ListAgentsQuery,
   ListChatsQuery,
   ListContactsQuery,
   ListInstancesQuery,
@@ -494,6 +498,40 @@ export class Communities {
   }
 }
 
+export class Agents {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Agentes do projeto da key, do mais novo para o mais antigo. `instance_id` filtra por número. */
+  list(
+    params: ListAgentsQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<Agent, ListAgentsQuery> {
+    return new PagePromise(
+      (query) => this.http.call<Page<Agent>>('listAgents', { query, options }),
+      params,
+    );
+  }
+
+  /** Cria um agente num número, a partir de um modelo. Nasce desligado (`draft`). */
+  create(body: AgentCreateRequest, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('createAgent', { body, options });
+  }
+
+  get(agentId: string, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('getAgent', { path: { agent_id: agentId }, options });
+  }
+
+  /** Ajusta campos; `{ enabled: true }` liga e `{ enabled: false }` desliga. */
+  update(agentId: string, body: AgentUpdateRequest, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('updateAgent', { path: { agent_id: agentId }, body, options });
+  }
+
+  /** Exclui o agente. As conversas continuam na Inbox. */
+  delete(agentId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteAgent', { path: { agent_id: agentId }, options });
+  }
+}
+
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
 export const RESOURCE_OPERATIONS = {
   getHealth: 'zapet.health()',
@@ -535,4 +573,9 @@ export const RESOURCE_OPERATIONS = {
   unlinkCommunityGroup: 'zapet.communities.unlinkGroup()',
   listCommunityJoinRequests: 'zapet.communities.joinRequests()',
   answerCommunityJoinRequests: 'zapet.communities.answerJoinRequests()',
+  listAgents: 'zapet.agents.list()',
+  createAgent: 'zapet.agents.create()',
+  getAgent: 'zapet.agents.get()',
+  updateAgent: 'zapet.agents.update()',
+  deleteAgent: 'zapet.agents.delete()',
 } as const satisfies Record<OperationId, string>;

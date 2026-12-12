@@ -10,6 +10,16 @@ export {
   ZapetWebhookVerificationError,
 } from './errors.js';
 export type {
+  Agent,
+  AgentCreateRequest,
+  AgentList,
+  AgentRouting,
+  AgentSchedule,
+  AgentScheduleWindow,
+  AgentStatus,
+  AgentTemplate,
+  AgentTool,
+  AgentUpdateRequest,
   Chat,
   CommunityCreateRequest,
   CommunityGroupCreateRequest,
@@ -54,6 +64,7 @@ export type {
   InstanceQr,
   InstanceStatus,
   InstanceUpdateRequest,
+  ListAgentsQuery,
   ListChatsQuery,
   ListContactsQuery,
   ListInstancesQuery,
@@ -71,6 +82,9 @@ export type {
   WebhookEventType,
 } from './generated/openapi.js';
 export {
+  AgentStatusValues,
+  AgentTemplateValues,
+  AgentToolValues,
   ErrorCodeValues,
   InstanceModeValues,
   InstanceStatusValues,
@@ -82,6 +96,7 @@ export {
 } from './generated/openapi.js';
 export type { CursorParams, Page, PagePromise } from './pagination.js';
 export type {
+  Agents,
   Chats,
   Communities,
   Contacts,
