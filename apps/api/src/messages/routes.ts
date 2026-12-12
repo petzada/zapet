@@ -9,6 +9,7 @@
 // passa pelo kill-switch (F6-05, D-142): sinais e, passou do limiar, a conta pausa sozinha e o
 // próximo envio de produção já recebe `403 account_suspended`.
 // Erros em problem+json pelo `onError` do app (D-21).
+import { connectionStringFromEnv, createDb, type DbEnv, openSql } from '@zapet/db';
 import { type Context, Hono } from 'hono';
 import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
 import { executionContext } from '../dashboard/session.js';
@@ -147,14 +148,31 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     await guard.complete(sent);
     const killSwitch = options.killSwitch === undefined ? defaultKillSwitch : options.killSwitch;
     if (instance.mode === 'live' && killSwitch) {
-      // Nunca lança: o envio já aconteceu e a resposta não muda (D-142).
-      await killSwitch.afterSend(c.get('db'), {
+      // Nunca lança: o envio já aconteceu e a resposta não muda (D-142). No Worker roda depois
+      // da resposta (`waitUntil`), com conexão própria e curta: a da requisição fecha quando a
+      // resposta sai. Fora do Worker (testes), roda antes, no banco da requisição.
+      const signal = {
         tenantId: key.tenantId,
         instanceId: instance.id,
         chat: sent.body.chat,
         content: parsed.content,
         source: 'api',
-      });
+      } as const;
+      if (ctx) {
+        const env = (c.env ?? {}) as DbEnv;
+        ctx.waitUntil(
+          (async () => {
+            const db = createDb({ sql: openSql(connectionStringFromEnv(env), 1) });
+            try {
+              await killSwitch.afterSend(db, signal);
+            } finally {
+              await db.end().catch(() => undefined);
+            }
+          })().catch(() => undefined),
+        );
+      } else {
+        await killSwitch.afterSend(c.get('db'), signal);
+      }
     }
     if (instance.mode === 'test') {
       const queue =
