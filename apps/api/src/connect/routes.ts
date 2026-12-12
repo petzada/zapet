@@ -201,6 +201,15 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
     return settle(c, page, current);
   };
 
+  /**
+   * O link de novo, depois da chamada ao fornecedor: cancelado ou vencido enquanto ela rodava,
+   * o QR ou código já gerado não sai (o `settle` com o link relido responde `410`).
+   */
+  const reread = (c: Context<ConnectEnv>, page: PublicLink): Promise<PublicLink> =>
+    findPublicLink(c.get('db'), c.req.param('token') ?? '').then((fresh) =>
+      fresh.link.id === page.link.id ? fresh : Promise.reject(linkRevoked()),
+    );
+
   // Rate limit por IP e banco da requisição.
   app.use(async (c, next) => {
     const ip = c.req.header('cf-connecting-ip') ?? 'unknown';
@@ -267,7 +276,7 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
     if (!view || (view.qrCode === null && view.instance.status !== 'connected')) {
       view = await connectInstance(db, auth, page.link.instanceId, undefined, live);
     }
-    return done(view.qrCode, await settle(c, page, view.instance));
+    return done(view.qrCode, await settle(c, await reread(c, page), view.instance));
   });
 
   app.post('/:token/pairing-code', async (c) => {
@@ -298,7 +307,7 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
       phone,
       liveFor(c, page),
     );
-    return done(view.pairingCode, await settle(c, page, view.instance));
+    return done(view.pairingCode, await settle(c, await reread(c, page), view.instance));
   });
 
   app.get('/:token/live', async (c) => {

@@ -25,6 +25,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import {
   LIVE_CLOSE_DONE,
   LIVE_CLOSE_HEADER,
@@ -76,14 +77,17 @@ describe('link de conexão (F3-05)', () => {
   /** O fake com refs no formato do fornecedor real (`zp_...`, o `CHECK` da coluna). */
   const raw = (ref: string) => ref.replace(/^zp_/, '');
   let providerCalls = 0;
+  /** Roda no meio da chamada `connect` ao fornecedor (corrida com o cancelamento). */
+  let duringConnect: (() => Promise<void>) | null = null;
   const provider = {
     name: 'fake',
     create: async () => {
       const created = await fake.create();
       return { ...created, ref: `zp_${created.ref}` };
     },
-    connect: (ref: string, options?: { phone?: string }) => {
+    connect: async (ref: string, options?: { phone?: string }) => {
       providerCalls += 1;
+      await duringConnect?.();
       return fake.connect(raw(ref), options);
     },
     qr: (ref: string) => {
@@ -115,7 +119,7 @@ describe('link de conexão (F3-05)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (line) => logs.push(line),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
     connect: { live: () => provider, rateLimit },
   });
 
@@ -566,6 +570,31 @@ describe('link de conexão (F3-05)', () => {
       });
       // Número do pareamento nunca vai para log (D-40).
       expect(JSON.stringify(logs)).not.toMatch(/98765|4321/);
+    });
+
+    it('cancelado durante a chamada ao fornecedor: o QR e o código não saem (410)', async () => {
+      const instanceId = await liveInstance(ana);
+      const link = await createLink(ana, instanceId);
+      duringConnect = async () => {
+        duringConnect = null;
+        await panel(ana, 'POST', `/dashboard/connect-links/${link.id}/revoke`);
+      };
+      await expectProblem(
+        await page('POST', `/connect/${link.token}/qr`),
+        410,
+        'connect_link_revoked',
+      );
+
+      const other = await createLink(ana, await liveInstance(ana));
+      duringConnect = async () => {
+        duringConnect = null;
+        await panel(ana, 'POST', `/dashboard/connect-links/${other.id}/revoke`);
+      };
+      await expectProblem(
+        await page('POST', `/connect/${other.token}/pairing-code`, { phone: PHONE }),
+        410,
+        'connect_link_revoked',
+      );
     });
 
     it('link vencido: 410 connect_link_expired em todas as rotas', async () => {
