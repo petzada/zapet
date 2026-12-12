@@ -42,6 +42,7 @@ function open(
     turnstileFails?: boolean;
     whatsapp?: WhatsappVerifier;
     invite?: Invite;
+    acceptInvite?: EntradaServices['acceptInvite'];
     advanceTimers?: (ms: number) => void;
   } = {},
 ) {
@@ -59,6 +60,7 @@ function open(
     redirect: (url) => redirects.push(url),
     ...(options.whatsapp && { whatsapp: options.whatsapp }),
     ...(invite && { invites: async () => invite }),
+    ...(options.acceptInvite && { acceptInvite: options.acceptInvite }),
   };
   const router = createMemoryRouter(
     shellRoutes({
@@ -313,6 +315,38 @@ describe('entrar', () => {
     expect(screen.getByText('Papel: desenvolvedor · convite vale até 17/12')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Entre para aceitar o convite' })).toBeTruthy();
     expect((await emailInput()).value).toBe('');
+  });
+});
+
+describe('convite para o time (F7-02)', () => {
+  it('quem entra pelo convite pula as perguntas e aceita o convite com os termos', async () => {
+    const invite: Invite = {
+      inviterName: 'Bruno Tavares',
+      organizationName: 'Agência Pixel',
+      roleLabel: 'membro',
+      expiresLabel: '14/12',
+    };
+    const accepted: [string, string][] = [];
+    const first = open({ at: '/entrar?convite=TokConvite', invite });
+    await askLink(first.user, EMAIL);
+    const back = pathOf(first.server.openLink(first.server.outbox[0]?.url ?? ''));
+    expect(back).toBe('/entrar?convite=TokConvite');
+    cleanup();
+    const second = open({
+      server: first.server,
+      at: back,
+      invite,
+      acceptInvite: async (token, version) => {
+        accepted.push([token, version]);
+      },
+    });
+    expect(await screen.findByRole('heading', { name: 'Entrar em Agência Pixel' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Agente de IA/ })).toBeNull();
+    await second.user.click(screen.getByRole('checkbox', { name: /Li e aceito os termos de uso/ }));
+    await second.user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await waitFor(() => expect(accepted).toEqual([['TokConvite', FAKE_TERMS_VERSION]]));
+    // O aceite do convite não cria conta própria (a conta é a de quem convidou).
+    expect(first.server.currentUser()?.accepted).toBeNull();
   });
 });
 

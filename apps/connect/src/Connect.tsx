@@ -2,8 +2,15 @@
 // Uma coluna central, mobile-first (390 px). No celular, código de pareamento; no computador,
 // QR; troca manual entre os dois. Status ao vivo pelo WebSocket da API. Problema do link troca o
 // cartão inteiro; problema do QR ou do código fica nele.
-import type { ConnectLiveMessage } from '@zapet/contracts';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { BRAND_COLOR_PATTERN, type ConnectBrand, type ConnectLiveMessage } from '@zapet/contracts';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { type ConnectApi, type ConnectPageBody, ConnectRequestError } from './api';
 import { CodePanel } from './CodePanel';
 import { clock, systemOf, whoAsked } from './copy';
@@ -147,10 +154,12 @@ export function Connect({ token, api, phoneDevice, socket }: ConnectProps) {
   const left = waiting && page ? remaining(page.expires_at, now) : null;
   const inviter = page?.inviter_name ?? null;
 
+  const brand = page?.brand ?? null;
+
   return (
-    <div className="cn">
+    <div className="cn" style={brandStyle(brand)}>
       <header className="cn-top">
-        <span className="wm">zapet</span>
+        <BrandMark brand={brand} />
         {left && (
           <span className="valid">
             <Icon name="lock" />
@@ -389,4 +398,43 @@ function Gone({
       </p>
     </Result>
   );
+}
+
+/**
+ * Marca de quem gerou o link (F7-02, Agentes 3+): logo e nome no topo. Os valores chegam já
+ * validados pela API; a página ainda confere antes de usar (nada de CSS ou HTML livre).
+ */
+function BrandMark({ brand }: { readonly brand: ConnectBrand | null }) {
+  const logo = brand?.logo_url && safeImageUrl(brand.logo_url) ? brand.logo_url : null;
+  if (!brand || (!brand.name && !logo)) return <span className="wm">zapet</span>;
+  return (
+    <span className="brand">
+      {logo && <img src={logo} alt={brand.name ? '' : 'Logo'} />}
+      {brand.name && <span className="bn">{brand.name}</span>}
+    </span>
+  );
+}
+
+function safeImageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+/** Cor de destaque da conta nos botões, só se for um hex válido (o contraste a API já garantiu). */
+function brandStyle(brand: ConnectBrand | null): CSSProperties | undefined {
+  const color = brand?.accent_color;
+  const on = brand?.accent_on;
+  if (!color || !on || !BRAND_COLOR_PATTERN.test(color) || !BRAND_COLOR_PATTERN.test(on)) {
+    return undefined;
+  }
+  return {
+    '--color-primary': color,
+    '--color-primary-hover': `color-mix(in srgb, ${color} 88%, ${on})`,
+    '--color-primary-pressed': `color-mix(in srgb, ${color} 78%, ${on})`,
+    '--color-on-primary': on,
+  } as CSSProperties;
 }

@@ -402,3 +402,45 @@ describe('peças', () => {
     expect(isPhoneDevice({ userAgent: 'qualquer', userAgentData: { mobile: true } })).toBe(true);
   });
 });
+
+describe('marca de quem gerou o link (F7-02)', () => {
+  it('mostra logo, nome e a cor da conta no lugar do Zapet', async () => {
+    const brand = {
+      name: 'Agência Pixel',
+      logo_url: `${FAKE_API}/connect/${FAKE_TOKEN}/logo?v=1`,
+      accent_color: '#0e7c66',
+      accent_on: '#ffffff',
+    };
+    open(createFakeApi({ page: [json(200, pageBody({ brand }))] }));
+    expect(await screen.findByText('Agência Pixel')).toBeTruthy();
+    expect(screen.queryByText('zapet')).toBeNull();
+    const root = document.querySelector('.cn') as HTMLElement;
+    expect(root.style.getPropertyValue('--color-primary')).toBe('#0e7c66');
+    expect(root.style.getPropertyValue('--color-on-primary')).toBe('#ffffff');
+    expect(document.querySelector('.cn-top img')?.getAttribute('src')).toBe(brand.logo_url);
+  });
+
+  it('cor fora do formato e logo fora de https não entram', async () => {
+    open(
+      createFakeApi({
+        page: [
+          json(
+            200,
+            pageBody({
+              brand: {
+                name: null,
+                logo_url: 'javascript:alert(1)',
+                accent_color: 'red;}body{display:none',
+                accent_on: '#ffffff',
+              },
+            }),
+          ),
+        ],
+      }),
+    );
+    expect(await screen.findByText('zapet')).toBeTruthy();
+    const root = document.querySelector('.cn') as HTMLElement;
+    expect(root.style.getPropertyValue('--color-primary')).toBe('');
+    expect(document.querySelector('.cn-top img')).toBeNull();
+  });
+});

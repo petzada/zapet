@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_FAKE_AGENTES?: string;
   /** Só com `VITE_FAKE_SESSION`: cenário da Inbox (`7`, histórico de 7 dias; `vazio`). */
   readonly VITE_FAKE_INBOX?: string;
+  /** Só no dev: cenário de Time e marca (`member`, `brand` ou `none`). */
+  readonly VITE_FAKE_TIME?: string;
 }
 
 interface ImportMeta {

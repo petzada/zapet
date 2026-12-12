@@ -33,6 +33,7 @@ describe('quadros de emails.html', () => {
       '07a-um-numero-caiu',
       '08a-franquia-ia-80',
       '08b-franquia-ia-100',
+      '09a-convite-de-time',
       's1-fim-do-teste-recusado',
     ]);
   });

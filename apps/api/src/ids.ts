@@ -19,6 +19,9 @@ export const ID_PREFIXES = [
   'arun',
   'kdoc',
   'lead',
+  // Membros de time e convites (F7-02).
+  'usr',
+  'tinv',
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

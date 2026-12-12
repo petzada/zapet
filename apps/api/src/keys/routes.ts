@@ -38,6 +38,7 @@ export function keysRoutes(): Hono<KeysEnv> {
       projectId: body.project_id,
       mode: body.mode,
       name: body.name,
+      createdBy: c.get('userId'),
     });
     // A key em claro sai só aqui. `no-store` impede que um cache intermediário a guarde.
     const response: ApiKeyCreatedBody = { ...apiKeyBody(created.apiKey), key: created.secret };

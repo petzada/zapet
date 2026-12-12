@@ -1,0 +1,360 @@
+/* Time e marca (F7-02). Tudo sob `.time`; cores e medidas só por token. A cor da conta entra só
+   pela variável `--brand-accent` da prévia, já validada como hex. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: os estados vêm depois da base de cada peça, como no kit. */
+
+.time {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+.time .head .grow {
+  flex: 1;
+  min-width: 0;
+}
+.time .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Abas ── */
+.time .ttabs {
+  display: flex;
+  gap: var(--space-5);
+  margin: var(--space-3) 0 calc(var(--space-4) * -1);
+}
+.time .ttab {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  padding: var(--space-2) 0;
+  border-bottom: 2px solid transparent;
+}
+.time .ttab:hover,
+.time .ttab.s {
+  color: var(--color-text);
+}
+.time .ttab.s {
+  border-bottom-color: var(--color-primary);
+}
+.time .ttab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.time .tpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.time .tcenter {
+  display: flex;
+  justify-content: center;
+}
+.time .tlist {
+  min-height: 120px;
+}
+.time .card h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 800;
+}
+
+/* ── Campos digitáveis com a cara de `.inp` ── */
+.time input.inp,
+.time select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.time select.inp {
+  padding-right: var(--space-8);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+.time input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.time .inp:hover:not(:focus-visible, .e) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.time .inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.time .inp:disabled {
+  box-shadow: none;
+  color: var(--color-text-disabled);
+}
+
+/* ── Convite ── */
+.time .tfields {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.time .field.grow {
+  flex: 1;
+  min-width: 220px;
+  width: auto;
+}
+.time .tfields .field:not(.grow) {
+  width: 180px;
+}
+.time .tnote {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.time .tnote code,
+.time .tlink code {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.time .tinvite > .hint.err,
+.time form > .hint.err {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+.time .tcreated p {
+  margin: 0 0 var(--space-2);
+}
+.time .tlink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.time .tlink code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+}
+
+/* ── Linhas de membros e convites ── */
+.time .trows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.time .trow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px 112px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.time .trow:first-child {
+  border-top: 0;
+}
+.time .twho {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.time .twho b,
+.time .twho span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time .twho span {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.time .trow .chip,
+.time .trow .status {
+  justify-self: start;
+}
+.time .trow .btn {
+  justify-self: end;
+}
+
+/* ── Marca ── */
+.time .tbrandgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-6);
+  align-items: start;
+}
+.time .tfieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.time .tfieldset .field {
+  width: 100%;
+}
+.time .tcolor {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.time .tcolor input[type="color"] {
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+  flex: none;
+}
+.time .tlogo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.time .tlogo img,
+.time .tlogo-empty {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+.time .tacts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.time .tsaved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--color-success-text);
+}
+.time .tdomain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ── Prévia do topo da página de conexão ── */
+.time .tpreview {
+  margin: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  overflow: hidden;
+}
+.time .tpreview-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.time .tpreview-top img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.time .tpreview-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+.time .tpreview-btn {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--text-caption);
+}
+.time .tpreview-btn.branded {
+  background: var(--brand-accent);
+  color: var(--brand-on);
+}
+
+@media (max-width: 900px) {
+  .time .tbrandgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .time .trow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .time .trow .tgap {
+    display: none;
+  }
+}
+
+/* ── Avisos (como nas outras telas) ── */
+.time .note-warn,
+.time .note-info {
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.time .note-warn {
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.time .note-info {
+  color: var(--color-text);
+  background: var(--color-fill-1);
+}
+.time .panel-err {
+  text-align: center;
+  padding: var(--space-6);
+}
+.time .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.time .tcreated {
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+}
+.time .tcreated.note-warn {
+  background: var(--color-warn-bg);
+}

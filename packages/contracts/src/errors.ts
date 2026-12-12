@@ -36,6 +36,8 @@ export const ERROR_CATALOG = {
   connect_link_revoked: { status: 410, title: 'Link de conexão cancelado' },
   // Linha Agentes (F8-03, D-135): o recurso pedido é de outro degrau; o `hint` diz qual.
   plan_upgrade_required: { status: 402, title: 'Recurso fora do plano' },
+  // Membros de time (F7-02, D-135): o papel de quem está na sessão não permite a ação.
+  permission_denied: { status: 403, title: 'Sem permissão para esta ação' },
 } as const satisfies Record<ErrorCode, ErrorCatalogEntry>;
 
 /** Todos os `code` do catálogo, na ordem da OpenAPI. */

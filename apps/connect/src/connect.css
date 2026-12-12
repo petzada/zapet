@@ -33,6 +33,26 @@ body {
   font-size: 18px;
   letter-spacing: var(--tracking-tight);
 }
+.cn-top .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cn-top .brand img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  flex: none;
+}
+.cn-top .brand .bn {
+  font-weight: var(--weight-heavy);
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cn-top .valid {
   margin-left: auto;
   display: inline-flex;

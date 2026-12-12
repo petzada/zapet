@@ -120,6 +120,53 @@ export function magicLink(data: MagicLinkData, _config: EmailConfig): EmailConte
   };
 }
 
+// Convite de time (F7-02, D-135): o mesmo caminho de envio do link mágico. O link é de uso único e
+// vale pouco; quem recebe entra com o e-mail convidado e aceita os termos.
+export interface TeamInviteData {
+  readonly email: string;
+  readonly inviterName: string;
+  readonly organization: string;
+  /** Papel já em texto de tela ("administrador", "membro"). */
+  readonly roleLabel: string;
+  /** Link de uso único. É uma credencial: nunca vai para log. */
+  readonly url: string;
+  readonly expiresAt: Date;
+}
+
+export function teamInvite(data: TeamInviteData, _config: EmailConfig): EmailContent {
+  return {
+    subject: `${data.inviterName} te convidou para ${data.organization} no Zapet`,
+    preheader: `Papel: ${data.roleLabel}. O convite vale até ${dayMonthTime(data.expiresAt)} e funciona uma vez.`,
+    blocks: [
+      { type: 'title', text: 'Você foi convidado para um time' },
+      {
+        type: 'paragraph',
+        parts: [
+          { b: data.inviterName },
+          ' te convidou para ',
+          { b: data.organization },
+          ` no Zapet, como ${data.roleLabel}. Entre com `,
+          { b: data.email },
+          '.',
+        ],
+      },
+      { type: 'button', label: 'Aceitar o convite', href: data.url },
+      { type: 'fallback', href: data.url },
+      {
+        type: 'paragraph',
+        muted: true,
+        parts: [
+          `O convite vale até ${dayMonthTime(data.expiresAt)} e funciona uma vez. Não esperava? Ignore este e-mail: ninguém entra sem clicar no link.`,
+        ],
+      },
+      {
+        type: 'footer',
+        lines: [[`Zapet · convite enviado para ${data.email}.`], [SUPPORT_LINE]],
+      },
+    ],
+  };
+}
+
 export interface WelcomeData {
   readonly email: string;
   readonly firstName?: string;

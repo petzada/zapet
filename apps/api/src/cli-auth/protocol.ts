@@ -117,6 +117,11 @@ export interface CliGrant {
   readonly projectId: string;
   readonly mode: CliMode;
   readonly email: string;
+  /**
+   * Membro que aprovou (`public.users.id`, F7-02): a key do CLI fica presa a ele e cai quando ele
+   * sai do time. Opcional só para pedidos aprovados antes desta versão.
+   */
+  readonly userId?: string;
 }
 
 /** Situação do pedido vista de fora (o CLI e o painel). */

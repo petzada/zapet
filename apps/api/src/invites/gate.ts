@@ -15,6 +15,7 @@
 import { checkBetaInvite, hasOpenBetaInvite, type InviteSql } from '@zapet/db';
 import { createFlags, type FlagDefinitions } from '@zapet/flags';
 import { ApiError } from '../errors.js';
+import { hasOpenTeamInvite } from '../team/store.js';
 
 /** Flag global que abre o cadastro para todos (F7-06). */
 export const SIGNUP_OPEN_FLAG = 'signup.open';
@@ -75,12 +76,16 @@ export async function checkSignup(
   return { ok: false, reason: 'invite_required' };
 }
 
-/** A identidade de login com este e-mail pode ser criada agora? */
+/**
+ * A identidade de login com este e-mail pode ser criada agora? Também quem tem convite de time em
+ * aberto (F7-02): a pessoa entra na conta de quem convidou, sem criar a própria.
+ */
 export async function canCreateUser(
   sql: InviteSql,
   input: { open: boolean; email: string },
 ): Promise<boolean> {
-  return input.open || hasOpenBetaInvite(sql, input.email);
+  if (input.open || (await hasOpenBetaInvite(sql, input.email))) return true;
+  return hasOpenTeamInvite(sql, input.email);
 }
 
 /**

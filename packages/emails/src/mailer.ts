@@ -33,6 +33,8 @@ export interface AccountEmails {
   readonly data_deletion: t.DataDeletionData;
   /** Franquia de IA (D-136): avisos de 80% e 100%, para donos e admins. */
   readonly ai_allowance: t.AiAllowanceData;
+  /** Convite de time (F7-02): link de uso único para entrar na conta com o papel dado. */
+  readonly team_invite: t.TeamInviteData;
 }
 
 /** Avisos (D-83): respeitam as preferências; o link de desligar é montado aqui. */
@@ -68,6 +70,7 @@ const accountTemplates: {
   numbers_disconnected: t.numbersDisconnected,
   data_deletion: t.dataDeletion,
   ai_allowance: t.aiAllowance,
+  team_invite: t.teamInvite,
 };
 
 type NoticeData = {

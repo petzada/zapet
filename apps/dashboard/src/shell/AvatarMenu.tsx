@@ -1,5 +1,5 @@
 // Menu do avatar (conta.html, quadro 08): abre pelo card do rodapé da barra lateral.
-// Em cima, quem está logado; depois Conta, Perfil e Notificações; no meio, o tema;
+// Em cima, quem está logado; depois Conta, Perfil, Notificações e Time e marca (F7-02); no meio, o tema;
 // embaixo, ajuda, documentação, status e Sair (sem confirmação).
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '@zapet/ui';
 import { type RefObject, useState } from 'react';
@@ -61,6 +61,10 @@ export function AvatarMenu({ id, user, invoiceOpen, anchor, onClose, onSignOut }
       <Link className="mi" role="menuitem" to={paths.notificacoes} onClick={onClose}>
         <Icon name="alert" />
         Notificações
+      </Link>
+      <Link className="mi" role="menuitem" to={paths.time} onClick={onClose}>
+        <Icon name="users" />
+        Time e marca
       </Link>
       <div className="mlabel">Tema</div>
       <div className="theme">

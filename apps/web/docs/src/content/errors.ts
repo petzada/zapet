@@ -364,6 +364,23 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
       hint: `Mude para um plano Agentes no painel, em Plano: a partir de ${formatBRL(getPlan('agents_1').monthlyCents)}/mês com 1 número. Os agentes guardados voltam desligados.`,
     },
   },
+  permission_denied: {
+    summary: 'O seu papel no time não permite esta ação no painel.',
+    causes: [
+      'Você entrou como membro de um time e tentou mudar algo (criar, editar ou apagar). O papel membro só consulta.',
+      'Você é administrador e tentou mexer em quem é dono, ou convidar outro administrador. Só o dono faz isso.',
+    ],
+    fixes: [
+      'Peça a quem é dono ou administrador da conta para fazer a mudança.',
+      'Ou peça um papel com mais permissões, em Time e marca, no painel.',
+    ],
+    retry: 'Não com o mesmo papel. Depois que o dono mudar o seu papel, a mesma ação funciona.',
+    example: {
+      detail: 'O seu papel no time (membro) só consulta: não muda nada na conta.',
+      instance: '/dashboard/keys',
+      hint: 'Peça a quem é dono ou administrador da conta para fazer esta mudança.',
+    },
+  },
 };
 
 /** O problem+json de exemplo de um `code`, igual ao que a API devolve. */

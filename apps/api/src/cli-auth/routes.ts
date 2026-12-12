@@ -31,6 +31,7 @@ import { createApiKey, MAX_KEY_NAME_LENGTH } from '../keys/store.js';
 import { getProject } from '../projects/store.js';
 import type { RateLimitPolicy } from '../ratelimit/bucket.js';
 import { type RateLimitClient, rateLimitFromEnv } from '../ratelimit/client.js';
+import { isActiveMember } from '../team/store.js';
 import {
   CLI_LOGIN_ORIGIN,
   type CliLoginNamespace,
@@ -153,11 +154,17 @@ export function cliAuthRoutes(options: CliAuthRoutesOptions = {}): Hono<CliEnv> 
     const db = createDb({ sql: openSql(connectionStringFromEnv(c.env ?? {}), MAX_CONNECTIONS) });
     try {
       const project = await getProject(db, grant.tenantId, grant.projectId);
+      // Quem aprovou saiu do time entre a aprovação e a busca (F7-02): a key não nasce.
+      if (grant.userId && !(await isActiveMember(db, grant.tenantId, grant.userId))) {
+        c.header('Cache-Control', 'no-store');
+        return c.json({ status: 'denied' } satisfies CliLoginTokenBody);
+      }
       const created = await createApiKey(db, grant.tenantId, {
         projectId: toPublicId('proj', grant.projectId),
         mode: grant.mode,
         name: keyName(deviceName),
         source: 'cli',
+        ...(grant.userId ? { createdBy: grant.userId } : {}),
       });
       c.header('Cache-Control', 'no-store');
       return c.json({

@@ -474,6 +474,7 @@ describe('link de conexão (F3-05)', () => {
         mode: 'live',
         connected_phone_masked: null,
         connected_at: null,
+        brand: null,
       });
       // Nada de id interno, e-mail ou nome da conta na página.
       expect(JSON.stringify(body)).not.toMatch(/inst_|proj_|exemplo\.test/);

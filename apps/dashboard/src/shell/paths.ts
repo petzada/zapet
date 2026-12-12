@@ -13,6 +13,8 @@ export const paths = {
   conta: '/conta',
   perfil: '/conta/perfil',
   notificacoes: '/conta/notificacoes',
+  /** Membros de time e marca do link de conexão (F7-02), pelo menu do avatar. */
+  time: '/time',
   entrar: '/entrar',
   /** Autorização das ferramentas de IA (MCP, F5-08), fora da casca como a Entrada. */
   autorizar: '/autorizar',
@@ -46,6 +48,7 @@ export const pageTitles: Record<PageKey, string> = {
   conta: 'Conta e faturas',
   perfil: 'Perfil',
   notificacoes: 'Notificações',
+  time: 'Time e marca',
 };
 
 export interface NavItem {

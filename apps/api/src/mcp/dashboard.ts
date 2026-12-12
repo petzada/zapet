@@ -15,13 +15,14 @@ import type {
   McpAuthorizeRequest,
   McpAuthorizeResultBody,
 } from '@zapet/contracts';
-import type { Db, ResolvedAuthUser } from '@zapet/db';
+import { type Db, loadPlan, type ResolvedAuthUser } from '@zapet/db';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import type { Auth } from '../auth/better-auth.js';
 import { executionContext } from '../dashboard/session.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { requirePermission, requireTeamPlan } from '../team/roles.js';
 import { openAuthInstance } from './auth-instance.js';
 import {
   createPendingAuthorization,
@@ -192,6 +193,12 @@ function session(): MiddlewareHandler<McpDashboardEnv> {
           hint: 'Abra o painel e aceite os termos de uso para criar a conta.',
         });
       }
+      // Papel no servidor (F7-02): autorizar ou desconectar ferramenta é mudar a conta.
+      if (account.role !== 'owner') {
+        const plan = await loadPlan(instance.db, account.tenantId);
+        requireTeamPlan(plan?.state.plan ?? null, account.role);
+      }
+      if (MUTATING.has(c.req.method)) requirePermission(account.role, 'operate');
       c.set('db', instance.db);
       c.set('auth', instance.auth);
       c.set('account', account);

@@ -36,6 +36,8 @@ const TABLES = [
   'agent_knowledge_chunks',
   'agent_integrations',
   'agent_leads',
+  'team_invites',
+  'connect_brands',
 ] as const;
 
 interface Seed {
@@ -198,6 +200,16 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO agent_leads (tenant_id, instance_id, chat_id, agent_id, name)
        VALUES ($1, $2, $3, $4, 'Maria')`,
       [tenantId, instance?.id, agentChatId, agent?.id],
+    );
+    // Extras de agência (F7-02): convite de time e marca do link.
+    await tx.query(
+      `INSERT INTO team_invites (tenant_id, email, role, token_hash, invited_by, expires_at)
+       VALUES ($1, $2, 'member', $3, $4, now() + interval '2 days')`,
+      [tenantId, `convidado@${name}.test`, hash(`convite-${tenantId}`), user?.id],
+    );
+    await tx.query(
+      "INSERT INTO connect_brands (tenant_id, display_name, accent_color) VALUES ($1, $2, '#0e7c66')",
+      [tenantId, name],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });
