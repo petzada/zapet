@@ -55,6 +55,7 @@ import {
   type ModelRequest,
   modelFor,
 } from './model.js';
+import { pauseAgentConversation, resumeAgentConversation } from './pause.js';
 import {
   AGENT_HISTORY_LIMIT,
   AGENT_MAX_MODEL_CALLS,
@@ -64,7 +65,6 @@ import {
 } from './prompt.js';
 import { type AgentQueueMessage, isAgentQueueMessage } from './queue.js';
 import { allowedTools, inSchedule, pickAgent, type RuntimeAgent } from './routing.js';
-import { AGENT_HANDOFF_PAUSE_HOURS } from './signals.js';
 import {
   type ModelTokens,
   nextMonthStart,
@@ -779,15 +779,7 @@ async function prepareSend(
     if (latest && latest.id !== run.trigger_key) return done('superseded');
   }
   if (input.handoff) {
-    await tx.query(
-      `INSERT INTO agent_conversations
-         (tenant_id, instance_id, chat_id, paused_until, paused_reason)
-       VALUES ($1, $2, $3, now() + make_interval(hours => $4), 'handoff')
-       ON CONFLICT (instance_id, chat_id) DO UPDATE
-         SET paused_until = EXCLUDED.paused_until, paused_reason = 'handoff',
-             paused_message_id = NULL, updated_at = now()`,
-      [ctx.tenantId, ctx.instanceId, run.chat_id, AGENT_HANDOFF_PAUSE_HOURS],
-    );
+    await pauseAgentConversation(tx, ctx, run.chat_id, { reason: 'handoff' });
   }
   if (input.refused) return done('refusal', !input.handoff);
   if (input.truncated) return done('max_tokens', !input.handoff);
@@ -841,19 +833,9 @@ async function recordReply(
   });
   if (echoed) {
     // O eco chegou antes e foi lido como resposta do celular: não é transbordo, desfaz a pausa.
-    await tx.query(
-      `UPDATE agent_conversations
-          SET paused_until = NULL, paused_reason = NULL, paused_message_id = NULL,
-              updated_at = now()
-        WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3
-          AND paused_reason = 'phone' AND paused_message_id = $4`,
-      [
-        ctx.tenantId,
-        ctx.instanceId,
-        run.chat_id,
-        await messageIdFor(ctx.instanceId, input.providerMessageId),
-      ],
-    );
+    await resumeAgentConversation(tx, ctx, [run.chat_id], {
+      onlyPhoneMessageId: await messageIdFor(ctx.instanceId, input.providerMessageId),
+    });
   }
   if (input.inbox) {
     // O eco do envio da API chega sem o conteúdo: quem envia grava (inbox/record.ts).

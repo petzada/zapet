@@ -1,0 +1,634 @@
+/* Inbox (F3-21, design/telas/inbox.html com os quadros da F8-00). Requer tokens.css,
+   components.css e shell.css do @zapet/ui, mais o shell.css da casca.
+   - o que o quadro traz no <style> e em linha vem para cá com os mesmos valores, por token;
+   - os estados que o kit desenha como classe (`.h`, `.f`) viram :hover e :focus-visible;
+   - campos, botões e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: os estados (hover, foco) vêm depois da base de cada peça, como no kit. */
+
+/* A página entra direto na coluna `.main` da casca. */
+.inbox {
+  display: contents;
+}
+.inbox img {
+  height: auto;
+}
+
+/* ── Três colunas: conversas | conversa | contato (quadro 01) ── */
+.inbox .ibx {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr) 270px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap-panels);
+}
+.inbox .ibx.two {
+  grid-template-columns: 330px minmax(0, 1fr);
+}
+.inbox .col {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.inbox .col.center,
+.inbox .center {
+  display: grid;
+  place-items: center;
+}
+.inbox .pick {
+  flex: 1;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.inbox .empty.flat,
+.inbox .empty.inl {
+  box-shadow: none;
+}
+.inbox .empty.inl {
+  padding: var(--space-4) var(--space-4);
+}
+.inbox .empty.istate {
+  flex: 1;
+}
+
+/* ── Lista: filtro, busca, contagem e "Só individuais" ── */
+.inbox .lh {
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.inbox .lh .inp {
+  height: 36px;
+  width: 100%;
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+}
+.inbox .lh .inp.on {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.inbox .lh input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.inbox .lh .inp:hover:not(:focus-visible, .on, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.inbox .lh .inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.inbox .lh .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.inbox button.sw {
+  white-space: nowrap;
+  flex: none;
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-caption);
+  color: inherit;
+  cursor: pointer;
+}
+.inbox button.sw:focus-visible i {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.inbox .lb {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.inbox .chats {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+.inbox .ch {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  align-items: center;
+}
+.inbox .ch.s {
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.inbox .ch:hover:not(.s) {
+  background: var(--color-fill-1);
+}
+.inbox .ch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.inbox .av {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-fill-2);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  flex: none;
+}
+.inbox .cb {
+  min-width: 0;
+  display: block;
+}
+.inbox .ch .nm {
+  display: block;
+  font-weight: 700;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox .ch .pv {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.inbox .hit .ch .pv {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.inbox .ch .rt {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  align-self: start;
+  padding-top: 2px;
+}
+.inbox .itag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-right: 4px;
+}
+.inbox .ch.s .itag {
+  background: var(--color-surface);
+}
+.inbox mark {
+  background: var(--color-warn-bg);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.inbox .more {
+  margin: 0 var(--space-4) var(--space-3);
+  justify-self: start;
+  align-self: flex-start;
+}
+.inbox .busy {
+  margin: var(--space-3) var(--space-4);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.inbox .note-info {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-caption);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+  margin: var(--space-3) var(--space-4);
+}
+.inbox .note-info .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+/* ── Conversa: cabeçalho, faixas e bolhas ── */
+.inbox .ct {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.inbox .ct .grow {
+  flex: 1;
+  min-width: 0;
+}
+.inbox .ct b {
+  display: block;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox .ct .m {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.inbox .strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  padding: var(--space-2) var(--space-4);
+}
+.inbox .strip.warn {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+.inbox .strip.err {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.inbox .strip .grow {
+  flex: 1;
+}
+.inbox .strip .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.inbox .convo {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.inbox .convo .chat {
+  margin-top: auto;
+}
+.inbox .msg {
+  display: contents;
+}
+.inbox .day.start a,
+.inbox .note-info a {
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+}
+.inbox .older {
+  align-self: center;
+}
+.inbox .bub {
+  white-space: pre-wrap;
+}
+.inbox .bub.del {
+  font-style: italic;
+  color: var(--color-text-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.inbox .bub.del .ic {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.inbox .bub .exp {
+  width: 220px;
+  min-height: 90px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  margin: -2px -6px 6px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: var(--space-2);
+  white-space: normal;
+}
+.inbox .bub .iimg,
+.inbox .bub .ivid {
+  display: block;
+  max-width: 260px;
+  max-height: 260px;
+  border-radius: 10px;
+  margin: -2px -6px 6px;
+}
+.inbox .bub .iaud {
+  display: block;
+  max-width: 240px;
+  margin-bottom: 4px;
+}
+.inbox .bub .aud {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 200px;
+}
+.inbox .bub .aud i {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.inbox .bub .aud .ic,
+.inbox .bub .doc .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.inbox .bub .doc {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 10px;
+  padding: var(--space-2);
+  margin-bottom: 4px;
+  white-space: normal;
+}
+.inbox .bub .doc .dn {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox .bub .doc .dl {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+}
+.inbox .bub .ed {
+  font-size: 11px;
+  opacity: 0.72;
+}
+/* Quem mandou a resposta: o agente ou o dono pelo celular (D-138). */
+.inbox .agt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.72;
+  margin-bottom: 2px;
+}
+.inbox .agt .ic {
+  width: 11px;
+  height: 11px;
+}
+
+/* ── Ver na API (quadro 02) ── */
+.inbox .apiv {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.inbox .apin {
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.inbox .apiv .resp {
+  margin: 0 var(--space-4) var(--space-4);
+}
+.inbox .apiv .http {
+  white-space: nowrap;
+  flex: none;
+}
+.inbox .apiv .rp {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox .apiv pre {
+  margin: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  font: 500 12px / 1.6 var(--font-mono);
+  color: var(--color-code-text);
+}
+
+/* ── Contato (coluna da direita) ── */
+.inbox .side2 {
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  overflow-y: auto;
+}
+.inbox .side2 .who {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.inbox .side2 .who .av {
+  width: 56px;
+  height: 56px;
+  font-size: 18px;
+}
+.inbox .side2 .who b {
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.inbox .side2 .who span {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.inbox .facts2 {
+  display: grid;
+  margin: 0;
+  font-size: var(--text-caption);
+}
+.inbox .facts2 div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.inbox .facts2 dt {
+  color: var(--color-text-muted);
+}
+.inbox .facts2 dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox .facts2 code {
+  font: 600 11px / 1 var(--font-mono);
+}
+.inbox .side2 h4 {
+  margin: 0;
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.inbox .side2 .acts3 {
+  display: grid;
+  gap: var(--space-2);
+}
+.inbox .side2 .acts3 .btn {
+  justify-content: flex-start;
+}
+.inbox .copyid {
+  justify-self: start;
+}
+.inbox .btn.danger {
+  color: var(--color-danger-text);
+}
+
+/* ── Esqueletos (quadro 05) ── */
+.inbox .skc {
+  padding: var(--space-4);
+}
+.inbox .skc.end {
+  justify-content: flex-end;
+}
+.inbox .skr {
+  align-self: flex-end;
+}
+
+/* ── Modais (S2) ── */
+.scrim.inbox-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  border-radius: 0;
+}
+.inbox-modal {
+  width: 520px;
+  max-width: 100%;
+}
+.inbox-modal fieldset.chips {
+  border: 0;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  min-width: 0;
+}
+.inbox-modal label.chip {
+  position: relative;
+  cursor: pointer;
+}
+.inbox-modal label.chip:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  color: var(--color-text);
+}
+.inbox-modal label.chip:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.inbox-modal input.inp {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+}
+.inbox-modal input.inp.mono {
+  font-family: var(--font-mono);
+}
+.inbox-modal input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.inbox-modal input.inp:hover:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.inbox-modal input.inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.inbox-modal .ierr {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-danger-text);
+}
+
+/* ── Toast: no canto da casca ── */
+.inbox .toasts {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.inbox .toast .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+/* ── Botões e links ── */
+:is(.inbox, .inbox-modal) a.btn {
+  color: var(--color-text);
+  text-decoration: none;
+}
+:is(.inbox, .inbox-modal) a.btn.pri {
+  color: var(--color-on-primary);
+}
+:is(.inbox, .inbox-modal) .btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ── Celular (390 px): uma coluna por vez, a lista primeiro ── */
+@media (max-width: 760px) {
+  .inbox .ibx,
+  .inbox .ibx.two {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    overflow-y: auto;
+  }
+  .inbox .col {
+    min-height: 320px;
+  }
+}

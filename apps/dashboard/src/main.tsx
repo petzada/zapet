@@ -10,6 +10,7 @@ import './keys/keys.css';
 import './playground/playground.css';
 import './agentes/agentes.css';
 import './ferramentas/ferramentas.css';
+import './inbox/inbox.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -23,6 +24,7 @@ import {
   type FerramentasApi,
   Terminal,
 } from './ferramentas';
+import { createInboxApi, Inbox, type InboxApi } from './inbox';
 import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import { createInstanciasApi, Instancias, type InstanciasApi } from './instancias';
 import { createKeysApi, Keys, type KeysApi } from './keys';
@@ -52,6 +54,8 @@ interface Services {
   readonly playground?: { readonly api: PlaygroundApi; readonly apiOrigin: string };
   /** Agentes (F8-08): rotas `/dashboard/agents` da API (F8-03, F8-04), ou o fake no dev. */
   readonly agentes?: AgentesApi;
+  /** Inbox (F3-21): rotas `/dashboard/inbox/*` da API (F3-06, F3-08, F8-02), ou o fake no dev. */
+  readonly inbox?: InboxApi;
   /**
    * Ferramentas de IA (F5-08): rotas `/dashboard/mcp/*` da API (F5-03), ou o fake no dev. A
    * página `/autorizar` usa o mesmo cliente. `redirect` só no fake: lá não há ferramenta esperando.
@@ -96,6 +100,7 @@ async function services(): Promise<Services> {
     const playgroundFakes = await import('./playground/testing/fakes');
     const agentesFakes = await import('./agentes/testing/fakes');
     const ferramentasFakes = await import('./ferramentas/testing/fakes');
+    const inboxFakes = await import('./inbox/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -145,6 +150,9 @@ async function services(): Promise<Services> {
       // `80` (faixa dos 80%), `folga` (passou do incluído), `parado` (120%), `api` (plano só
       // API, quadro 09), `guardados` (voltou para o plano API), `vazio` (nenhum agente).
       agentes: agentesFakes.fakeScenario(import.meta.env.VITE_FAKE_AGENTES),
+      // Quadro 01 em produção (no modo teste, nenhuma conversa). `VITE_FAKE_INBOX`: `7` (histórico
+      // de 7 dias, folha S3) ou `vazio` (quadro 04).
+      inbox: inboxFakes.fakeScenario(import.meta.env.VITE_FAKE_INBOX),
       // Produção já com as ferramentas do quadro 01; o sandbox começa sem nenhuma (quadro 02).
       // Em `/autorizar`, abra com `?client_id=...` (ex.: o FAKE_OAUTH_QUERY dos fakes).
       ferramentas: {
@@ -185,6 +193,7 @@ async function services(): Promise<Services> {
     keys: createKeysApi({ baseUrl: apiUrl }),
     playground: { api: createPlaygroundApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
     agentes: createAgentesApi({ baseUrl: apiUrl }),
+    inbox: createInboxApi({ baseUrl: apiUrl }),
     ferramentas: { api: createFerramentasApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
     terminal: {
       api: createCliLoginApi({ baseUrl: apiUrl }),
@@ -205,6 +214,7 @@ const {
   keys,
   playground,
   agentes,
+  inbox,
   ferramentas,
   terminal,
 } = await services();
@@ -244,6 +254,7 @@ const router = createBrowserRouter(
         playground: <Playground api={playground.api} apiOrigin={playground.apiOrigin} />,
       }),
       ...(agentes && { agentes: <Agentes api={agentes} /> }),
+      ...(inbox && { inbox: <Inbox api={inbox} /> }),
     },
   }),
 );

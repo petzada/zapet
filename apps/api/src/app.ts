@@ -15,6 +15,7 @@ import { connectCors } from './connect/cors.js';
 import { connectLinksRoutes } from './connect/dashboard.js';
 import { type ConnectRoutesOptions, connectRoutes } from './connect/routes.js';
 import { type DashboardAgentsRoutesOptions, dashboardAgentsRoutes } from './dashboard/agents.js';
+import { type DashboardInboxRoutesOptions, dashboardInboxRoutes } from './dashboard/inbox.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import {
   type DashboardInstancesRoutesOptions,
@@ -74,6 +75,8 @@ export interface AppDeps {
   readonly instances?: DashboardInstancesRoutesOptions;
   /** Agentes do painel (F8-08). Nos testes, o relógio do mês da franquia. */
   readonly agents?: DashboardAgentsRoutesOptions;
+  /** Inbox do painel (F3-21). Nos testes, a mídia em memória e o relógio da URL assinada. */
+  readonly inbox?: DashboardInboxRoutesOptions;
   /** Playground do painel (F2-23). Nos testes, sandbox, fila e receptor do webhook falsos. */
   readonly playground?: PlaygroundRoutesOptions;
   /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
@@ -173,6 +176,8 @@ export function createApp(
   app.route('/dashboard/instances', dashboardInstancesRoutes(deps.instances));
   // Agentes do painel (F8-08): as mesmas regras da `/v1/agents`, pela sessão do painel.
   app.route('/dashboard/agents', dashboardAgentsRoutes(deps.agents));
+  // Inbox do painel (F3-21): os stores da Inbox pública (retenção, busca, LGPD), pela sessão.
+  app.route('/dashboard/inbox', dashboardInboxRoutes(deps.inbox));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
   // CLI (F5-02, D-27, D-94): página "Autorizar o terminal" pela sessão; login por código e túnel
