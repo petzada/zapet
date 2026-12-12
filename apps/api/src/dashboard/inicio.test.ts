@@ -11,6 +11,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
 } from '@zapet/contracts';
 import { createDb, type Db } from '@zapet/db';
+import { FakeProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
@@ -19,7 +20,10 @@ import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.
 import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
+import { outgoingRecorder } from '../events/outgoing.js';
+import { fromPublicId, toPublicId } from '../ids.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
+import { messagesRoutes } from '../messages/routes.js';
 import { recordFunnelStep } from '../metrics/funnel.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine } from '../sandbox/engine.js';
@@ -27,11 +31,14 @@ import { handleSandboxRequest } from '../sandbox/protocol.js';
 import { schema } from '../test/openapi.js';
 import { processWebhookMessages, type QueueMessageLike } from '../webhooks/consumer.js';
 import type { WebhookQueue, WebhookQueueMessage } from '../webhooks/queue.js';
-import { SIMULATED_INBOUND_TEXT } from './inicio.js';
+import { LIVE_KEY_NAME, SIMULATED_INBOUND_TEXT } from './inicio.js';
 
 const BASE = 'http://localhost:8787';
 const INICIO = '/dashboard/inicio';
 const HOOK_URL = 'https://abc.supabase.co/functions/v1/zapet-webhook';
+/** Envio de produção (F2-07) com o `FakeProvider`: a "1ª chamada real com zp_live_" do passo 5. */
+const LIVE = '/v1/_live/instances';
+const NO_PRODUCTION = { instance_id: null, key_prefix: null, webhook_url: null };
 
 interface Session {
   cookie: string;
@@ -95,6 +102,20 @@ describe('Início pelo painel (F2-15)', () => {
       logs.push(args);
     });
   }
+  /** Produção com o `FakeProvider`: cada instância de produção aponta para uma do fake. */
+  const fakeProvider = new FakeProvider({ autoConnect: { phone: '+5511987650000' } });
+  const refs = new Map<string, string>();
+  const real = (ref: string) => refs.get(ref) ?? 'desconhecida';
+  const provider: Provider = {
+    name: 'fake',
+    create: () => fakeProvider.create(),
+    connect: (ref, options) => fakeProvider.connect(real(ref), options),
+    qr: (ref) => fakeProvider.qr(real(ref)),
+    status: (ref) => fakeProvider.status(real(ref)),
+    send: (ref, message) => fakeProvider.send(real(ref), message),
+    disconnect: (ref) => fakeProvider.disconnect(real(ref)),
+    delete: (ref) => fakeProvider.delete(real(ref)),
+  };
   const app = createApp({
     reporter: {
       bindRequest: () => {},
@@ -104,6 +125,13 @@ describe('Início pelo painel (F2-15)', () => {
     auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
     inicio: { sandbox, webhookQueue: fila.queue },
   });
+  app.route(
+    LIVE,
+    messagesRoutes({
+      live: { provider: () => provider, registerOutgoing: outgoingRecorder(() => db) },
+      killSwitch: null,
+    }),
+  );
 
   let ip = 0;
   const request = (path: string, init?: RequestInit, envOverride?: Env) => {
@@ -253,6 +281,7 @@ describe('Início pelo painel (F2-15)', () => {
       instance_limit: 5,
       webhook_url: null,
       first_message_delivery: null,
+      production: NO_PRODUCTION,
     });
     expect(Date.now() - Date.parse(snapshot.started_at)).toBeLessThan(5 * 60_000);
   });
@@ -472,5 +501,145 @@ describe('Início pelo painel (F2-15)', () => {
       'validation_failed',
     );
     expect(problem.hint).toContain('instância');
+  });
+
+  describe('passo 5: levar o app para produção (F3-22, D-81)', () => {
+    let cris: Session;
+    let liveKey: string;
+    let liveSecret: string;
+    let liveInstance: string;
+
+    /** Instância de produção direto no banco (o QR é da F3-05), ligada a um fake conectado. */
+    async function addLiveInstance(session: Session): Promise<string> {
+      const created = await fakeProvider.create();
+      await fakeProvider.connect(created.ref);
+      const providerRef = `zp_${crypto.randomUUID().replace(/-/g, '').slice(0, 26)}`;
+      refs.set(providerRef, created.ref);
+      const [row] = await db.withTenant(session.tenantId, (tx) =>
+        tx.query<{ id: string }>(
+          `INSERT INTO instances (tenant_id, project_id, mode, name, status, provider_instance_name)
+           VALUES ($1, $2, 'live', 'Loja de verdade', 'connected', $3) RETURNING id`,
+          [session.tenantId, fromPublicId('proj', session.defaultProjectId), providerRef],
+        ),
+      );
+      return toPublicId('inst', String(row?.id));
+    }
+
+    const inicio = (session: Session, path = '') => `${INICIO}/${session.defaultProjectId}${path}`;
+
+    beforeAll(async () => {
+      cris = await signIn('cris@exemplo.test');
+    }, 60_000);
+
+    it('copiar o webhook sem webhook de teste: 422 com o caminho', async () => {
+      const problem = await expectProblem(
+        await call(cris, 'POST', inicio(cris, '/live-webhook')),
+        422,
+        'validation_failed',
+      );
+      expect(problem.hint).toContain('webhook de teste');
+    });
+
+    it('cria a key de produção ali mesmo: zp_live_ em claro só na resposta, depois só o prefixo', async () => {
+      const created = await snapshotOf(await call(cris, 'POST', inicio(cris, '/live-key')), 201);
+      liveKey = String(created.live_key);
+      expect(liveKey).toMatch(/^zp_live_/);
+      expect(created.production.key_prefix).not.toBeNull();
+      expect(liveKey.startsWith(String(created.production.key_prefix))).toBe(true);
+      expect(created.steps.production).toBeUndefined();
+
+      const loaded = await snapshotOf(await call(cris, 'GET', inicio(cris)));
+      expect(loaded).not.toHaveProperty('live_key');
+      expect(loaded.production.key_prefix).toBe(created.production.key_prefix);
+
+      // É uma key de produção comum: aparece em API keys, com o nome do passo.
+      const list = (await (await call(cris, 'GET', '/dashboard/keys?mode=live')).json()) as {
+        data: { name: string; prefix: string; mode: string }[];
+      };
+      expect(list.data).toEqual([
+        expect.objectContaining({
+          name: LIVE_KEY_NAME,
+          mode: 'live',
+          prefix: created.production.key_prefix,
+        }),
+      ]);
+    });
+
+    it('copia o webhook de teste para produção com 1 clique: segredo novo só ao criar', async () => {
+      await snapshotOf(await call(cris, 'PUT', inicio(cris, '/webhook'), { url: HOOK_URL }));
+      const copied = await snapshotOf(await call(cris, 'POST', inicio(cris, '/live-webhook')));
+      expect(copied.production.webhook_url).toBe(HOOK_URL);
+      expect(copied.webhook_url).toBe(HOOK_URL);
+      liveSecret = String(copied.live_webhook_secret);
+      expect(liveSecret).toMatch(/^whsec_/);
+      expect(copied).not.toHaveProperty('webhook_secret');
+
+      // Trocou a URL do teste: copiar de novo só troca a de produção, sem segredo novo.
+      await snapshotOf(
+        await call(cris, 'PUT', inicio(cris, '/webhook'), { url: `${HOOK_URL}?v=3` }),
+      );
+      const again = await snapshotOf(await call(cris, 'POST', inicio(cris, '/live-webhook')));
+      expect(again.production.webhook_url).toBe(`${HOOK_URL}?v=3`);
+      expect(again).not.toHaveProperty('live_webhook_secret');
+
+      // O mesmo endpoint da F2-10: um de teste e um de produção.
+      const list = (await (await call(cris, 'GET', '/dashboard/webhooks')).json()) as {
+        data: { mode: string; url: string }[];
+      };
+      expect(list.data.map((w) => [w.mode, w.url]).sort()).toEqual([
+        ['live', `${HOOK_URL}?v=3`],
+        ['test', `${HOOK_URL}?v=3`],
+      ]);
+    });
+
+    it('com o número conectado, o retrato traz a instância de produção e o passo segue aberto', async () => {
+      liveInstance = await addLiveInstance(cris);
+      const loaded = await snapshotOf(await call(cris, 'GET', inicio(cris)));
+      expect(loaded.steps.real_number).toBeDefined();
+      expect(loaded.production.instance_id).toBe(liveInstance);
+      expect(loaded.steps.production).toBeUndefined();
+    });
+
+    it('E2E: a 1ª chamada real com zp_live_ fecha o passo 5 (5 de 5)', async () => {
+      // Os passos de teste, pelo funil (já cobertos acima para a Ana).
+      for (const step of ['test_instance', 'first_message', 'first_webhook'] as const) {
+        await recordFunnelStep(db, { tenantId: cris.tenantId, step, via: 'api' });
+      }
+      const sent = await request(`${LIVE}/${liveInstance}/messages`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${liveKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: '11 95555-4444', text: 'Pedido saiu' }),
+      });
+      expect(sent.status).toBe(201);
+
+      const loaded = await snapshotOf(await call(cris, 'GET', inicio(cris)));
+      expect(loaded.steps.production).toMatchObject({ via: 'api' });
+      expect(Object.keys(loaded.steps).sort()).toEqual([
+        'first_message',
+        'first_webhook',
+        'instance',
+        'production',
+        'real_number',
+      ]);
+    });
+
+    it('a key de produção e o segredo do webhook nunca vão para log', () => {
+      const text = JSON.stringify(logs);
+      expect(text).not.toContain(liveKey);
+      expect(text).not.toContain(liveSecret);
+    });
+
+    it('o tenant B não cria key nem copia webhook no projeto de outra conta', async () => {
+      await expectProblem(await call(bia, 'POST', inicio(cris, '/live-key')), 404, 'not_found');
+      await expectProblem(await call(bia, 'POST', inicio(cris, '/live-webhook')), 404, 'not_found');
+      const own = await snapshotOf(await call(bia, 'GET', inicio(bia)));
+      expect(own.production).toEqual(NO_PRODUCTION);
+      expect(own.steps.production).toBeUndefined();
+      // E a key da Cris segue sendo a única de produção dela.
+      const keys = (await (await call(cris, 'GET', '/dashboard/keys?mode=live')).json()) as {
+        data: unknown[];
+      };
+      expect(keys.data).toHaveLength(1);
+    });
   });
 });

@@ -1,0 +1,26 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:50:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "120363000000000001@g.us",
+      "participant": "5511900003333@s.whatsapp.net",
+      "fromMe": false,
+      "id": "3EB0EXEMPLOMENCAOOUT1"
+    },
+    "pushName": "Participante Exemplo",
+    "status": "received",
+    "message": {
+      "extendedTextMessage": {
+        "text": "@100000000000002 você viu?",
+        "contextInfo": {
+          "mentionedJid": ["100000000000002@lid"]
+        }
+      }
+    },
+    "messageType": "extendedTextMessage",
+    "messageTimestamp": 1743349800,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

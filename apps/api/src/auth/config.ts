@@ -16,6 +16,8 @@ export interface AuthConfig {
   readonly connectionString: string;
   /** Domínio do cookie de sessão, para dividir entre `api.` e o painel. Opcional. */
   readonly cookieDomain: string | undefined;
+  /** Página de autorização do MCP (F5-03), se `MCP_AUTHORIZE_URL` vier configurado. */
+  readonly mcpAuthorizeUrl: string | undefined;
   /** Google só liga com os dois secrets. */
   readonly google: { readonly clientId: string; readonly clientSecret: string } | undefined;
 }
@@ -45,6 +47,7 @@ export function authConfigFromEnv(env: Env | undefined, requestUrl: string): Aut
     turnstileSecret,
     connectionString,
     cookieDomain: env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
+    mcpAuthorizeUrl: env.MCP_AUTHORIZE_URL?.trim() || undefined,
     google:
       googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret } : undefined,
   };

@@ -6,13 +6,21 @@
 // - `POST /dashboard/inicio/:project_id/instances`         → cria a instância de teste (D-26).
 // - `PUT  /dashboard/inicio/:project_id/webhook`           → salva a URL do webhook de teste.
 // - `POST /dashboard/inicio/:project_id/simulate-inbound`  → "Simular mensagem recebida".
+// - `POST /dashboard/inicio/:project_id/live-key`          → passo 5 (F3-22, D-81): cria a key
+//                                                            `zp_live_` do projeto; a key em
+//                                                            claro vai só nesta resposta.
+// - `POST /dashboard/inicio/:project_id/live-webhook`      → passo 5: copia a URL do webhook de
+//                                                            teste para o de produção.
 //
 // O andamento dos passos sai do funil da F2-13 (`funnel_events`): a 1ª mensagem é gravada pelo
 // envio (F2-07, `via: api`; o MCP grava `via: mcp` com o agente), e o 1º webhook pela entrega
-// (F2-10) quando o app responde 2xx. Projeto de outra conta: `404 not_found`, igual a um id que
+// (F2-10) quando o app responde 2xx. O passo 5 conclui só com a 1ª chamada real com `zp_live_`
+// (o 1º envio por instância de produção grava `live_message`, F2-13): nada na tela o conclui.
+// Projeto de outra conta: `404 not_found`, igual a um id que
 // não existe. Erros em problem+json pelo `onError` do app (D-21).
 import type {
   InicioInstanceBody,
+  InicioProductionBody,
   InicioSnapshotBody,
   InicioStepBody,
   InicioStepId,
@@ -28,6 +36,7 @@ import {
   type SandboxProviderFactory,
   sandboxPhone,
 } from '../instances/store.js';
+import { createApiKey } from '../keys/store.js';
 import { consoleLogger, type Logger } from '../log.js';
 import { inicioProgress, loadFunnel } from '../metrics/funnel.js';
 import { recordFunnelOnce } from '../metrics/track.js';
@@ -42,6 +51,8 @@ import { type DashboardEnv, dashboardSession, executionContext } from './session
 export const SIMULATED_INBOUND_FROM = '+5511988880001';
 export const SIMULATED_INBOUND_NAME = 'Contato de teste';
 export const SIMULATED_INBOUND_TEXT = 'Oi! Esta é uma mensagem de teste do sandbox do Zapet.';
+/** Nome da key criada pelo passo 5 do Início, como aparece em API keys. */
+export const LIVE_KEY_NAME = 'Produção (Início)';
 
 export interface InicioRoutesOptions {
   /** Provider do sandbox na criação da instância. Padrão: o mesmo da API (`fakeSandbox`). */
@@ -148,6 +159,53 @@ export function inicioRoutes(options: InicioRoutesOptions = {}): Hono<DashboardE
     return send(c, await inicioSnapshot(db, tenantId, projectId));
   });
 
+  // Passo 5 (D-81): a key de produção nasce aqui mesmo. A key em claro sai só nesta resposta,
+  // como em `POST /dashboard/keys`; nunca vai para log nem fica guardada.
+  app.post('/:projectId/live-key', async (c) => {
+    const projectId = await projectParam(c);
+    const tenantId = c.get('tenantId');
+    const db = c.get('db');
+    const created = await createApiKey(db, tenantId, {
+      projectId: toPublicId('proj', projectId),
+      mode: 'live',
+      name: LIVE_KEY_NAME,
+    });
+    const snapshot = await inicioSnapshot(db, tenantId, projectId);
+    return send(c, { ...snapshot, live_key: created.secret }, 201);
+  });
+
+  // Passo 5: "Copiar webhook do teste" com 1 clique. O webhook de produção recebe a mesma URL; se
+  // ainda não existe, nasce com segredo próprio, mostrado uma vez.
+  app.post('/:projectId/live-webhook', async (c) => {
+    const secretsKey = usableSecretsKey(c.env?.WEBHOOK_SECRETS_KEY);
+    if (!secretsKey) throw routeNotFound(c.req.method, c.req.path);
+    const projectId = await projectParam(c);
+    const tenantId = c.get('tenantId');
+    const db = c.get('db');
+    const publicProjectId = toPublicId('proj', projectId);
+    const [test] = await listEndpoints(db, tenantId, { projectId: publicProjectId, mode: 'test' });
+    if (!test) {
+      throw new ApiError('validation_failed', {
+        detail: 'O projeto ainda não tem webhook de teste para copiar.',
+        hint: 'Salve o webhook de teste no Início, ou configure o de produção em Webhooks.',
+      });
+    }
+    const [live] = await listEndpoints(db, tenantId, { projectId: publicProjectId, mode: 'live' });
+    let secret: string | undefined;
+    if (live) {
+      if (live.url !== test.url) await updateEndpoint(db, tenantId, live.id, { url: test.url });
+    } else {
+      const created = await createEndpoint(db, tenantId, secretsKey, {
+        projectId: publicProjectId,
+        mode: 'live',
+        url: test.url,
+      });
+      secret = created.secret;
+    }
+    const snapshot = await inicioSnapshot(db, tenantId, projectId);
+    return send(c, secret === undefined ? snapshot : { ...snapshot, live_webhook_secret: secret });
+  });
+
   return app;
 }
 
@@ -168,17 +226,39 @@ export async function inicioSnapshot(
           ORDER BY created_at ASC, id ASC`,
       [tenantId, projectId],
     );
-    const [webhook] = await tx.query<{ url: string }>(
-      `SELECT url FROM webhook_endpoints
-          WHERE tenant_id = $1 AND project_id = $2 AND mode = 'test'`,
+    const webhooks = await tx.query<{ mode: string; url: string }>(
+      `SELECT mode, url FROM webhook_endpoints WHERE tenant_id = $1 AND project_id = $2`,
       [tenantId, projectId],
     );
+    // Passo 5: a instância de produção que o app passa a usar (a conectada mais nova) e a key
+    // `zp_live_` ativa mais nova, só pelo prefixo visível.
+    const [liveInstance] = await tx.query<{ id: string }>(
+      `SELECT id FROM instances
+          WHERE tenant_id = $1 AND project_id = $2 AND mode = 'live'
+          ORDER BY (status = 'connected') DESC, created_at DESC, id DESC
+          LIMIT 1`,
+      [tenantId, projectId],
+    );
+    const [liveKey] = await tx.query<{ prefix: string }>(
+      `SELECT prefix FROM api_keys
+          WHERE tenant_id = $1 AND project_id = $2 AND mode = 'live' AND revoked_at IS NULL
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1`,
+      [tenantId, projectId],
+    );
+    const webhook = webhooks.find((row) => row.mode === 'test');
+    const liveWebhook = webhooks.find((row) => row.mode === 'live');
+    const production: InicioProductionBody = {
+      instance_id: liveInstance ? toPublicId('inst', String(liveInstance.id)) : null,
+      key_prefix: liveKey?.prefix ?? null,
+      webhook_url: liveWebhook?.url ?? null,
+    };
     // Conta de antes do funil (sem o marco `signup`): o projeto mais antigo é do cadastro.
     const [first] = await tx.query<{ created_at: Date | string }>(
       'SELECT min(created_at) AS created_at FROM projects WHERE tenant_id = $1',
       [tenantId],
     );
-    return { instances, webhook, first };
+    return { instances, webhook, first, production };
   });
   const progress = inicioProgress(funnel);
   const steps: Partial<Record<InicioStepId, InicioStepBody>> = progress.steps;
@@ -190,6 +270,7 @@ export async function inicioSnapshot(
     instance_limit: MAX_TEST_INSTANCES_PER_PROJECT,
     webhook_url: rows.webhook?.url ?? null,
     first_message_delivery: progress.firstMessageDelivery ?? null,
+    production: rows.production,
   };
 }
 
@@ -255,7 +336,7 @@ async function projectParam(c: Context<DashboardEnv>): Promise<string> {
 }
 
 function send(c: Context<DashboardEnv>, body: InicioSnapshotBody, status: 200 | 201 = 200) {
-  // A resposta do webhook criado traz o segredo: nenhum cache intermediário pode guardá-la.
+  // As respostas que criam webhook ou key trazem o segredo: nenhum cache intermediário pode guardá-la.
   c.header('Cache-Control', 'no-store');
   return c.json(body, status);
 }

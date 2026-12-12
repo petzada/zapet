@@ -6,7 +6,17 @@
 // malformada ou de outro recurso vira `null`, e quem chama responde `404 not_found`.
 
 /** Prefixos dos recursos públicos. Prefixo novo entra aqui. */
-export const ID_PREFIXES = ['proj', 'inst', 'key', 'wh', 'dlv', 'clink', 'med', 'agt'] as const;
+export const ID_PREFIXES = [
+  'proj',
+  'inst',
+  'key',
+  'wh',
+  'dlv',
+  'clink',
+  'mcpa',
+  'med',
+  'agt',
+] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
