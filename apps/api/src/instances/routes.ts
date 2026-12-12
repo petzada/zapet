@@ -21,7 +21,8 @@
 // - `GET    /v1/instances/:id/settings`       → recusar ligações, ignorar grupos, sempre online,
 //   ler sozinho (guardadas pelo Zapet: o fornecedor não tem leitura).
 // - `PATCH  /v1/instances/:id/settings`       → muda só o que vier; produção vale no WhatsApp.
-// - `POST   /v1/instances/:id/numbers/check`  → quais números têm WhatsApp (até 50).
+// - `POST   /v1/instances/:id/numbers/check`  → quais números têm WhatsApp (até 20, uma ficha
+//   do limite de envio por número distinto).
 //
 // Leituras (`GET`) passam pelo rate limit de leitura (F2-09, D-49): 50 req/s por key, com os
 // headers `RateLimit-*` em toda resposta depois da key. As escritas não gastam esse balde.
@@ -43,6 +44,7 @@ import {
 } from './live.js';
 import { liveOperation, type OperationsOptions } from './operations.js';
 import {
+  checkCost,
   checkNumbers,
   parseCheckBody,
   parseSettingsBody,
@@ -216,8 +218,9 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
     const items = parseCheckBody(await readJson(c.req.raw, false));
     const live = instance.mode === 'live' ? liveOp(c, instance.providerRef) : null;
     if (live) {
-      // Consulta ao WhatsApp: gasta ficha do limite de envio da instância (D-49).
-      const limited = await limitSend(c, instance.id);
+      // Consulta ao WhatsApp: uma ficha do limite de envio por número distinto (D-49). Contar por
+      // chamada deixaria varrer 20× mais números que mensagens.
+      const limited = await limitSend(c, instance.id, options.rateLimit, checkCost(items));
       if (limited) return limited;
     }
     return send(c, { data: await checkNumbers(items, live) });

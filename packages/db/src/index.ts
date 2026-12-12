@@ -12,6 +12,8 @@ export {
   provisionAccount,
   recordTermsAcceptance,
 } from './accounts.js';
+export type { AgentPlanSync } from './agents.js';
+export { syncAgentsWithPlan } from './agents.js';
 export type { LatencyStats, TenantLatencyReport } from './bench.js';
 export { measureTenantLatency } from './bench.js';
 export type {
@@ -54,6 +56,8 @@ export {
 export type { Migration, MigrationResult } from './migrate.js';
 export { runMigrations } from './migrate.js';
 export type {
+  ChangePlanInput,
+  ChangePlanResult,
   ConfirmExtraResult,
   CreateSubscriptionInput,
   ExtraPurchase,
@@ -64,6 +68,7 @@ export type {
 } from './plans.js';
 export {
   cancelExtraPurchase,
+  changePlan,
   checkNewInstance,
   confirmExtraPurchase,
   createSubscription,

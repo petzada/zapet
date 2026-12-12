@@ -3,21 +3,24 @@
 // - `GET   /v1/instances/:id/settings` → opções guardadas pelo Zapet (o fornecedor não tem leitura).
 // - `PATCH /v1/instances/:id/settings` → muda só os campos enviados. Em produção, manda ao
 //   fornecedor primeiro e só grava depois do 2xx: o que o `GET` devolve é o que vale no WhatsApp.
-// - `POST  /v1/instances/:id/numbers/check` → quais números têm WhatsApp, até 50 por chamada.
+// - `POST  /v1/instances/:id/numbers/check` → quais números têm WhatsApp, até 20 por chamada.
+//   Cada número distinto gasta uma ficha do limite de envio da instância (D-49): varrer lista
+//   custa o mesmo que mandar mensagem, e o teto por chamada é a rajada do balde.
 //
 // Tudo no tenant da key, com `tenant_id` em toda consulta e a RLS como segunda barreira (PLANO
 // §1.2 regra 3). A mensagem de ligação recusada é texto do cliente: nunca vai para log (D-40).
 import type { Db } from '@zapet/db';
 import {
   type InstanceOptions,
-  MAX_NUMBERS_PER_CHECK,
   MAX_REJECT_CALL_MESSAGE,
   type NumberCheck,
+  MAX_NUMBERS_PER_CHECK as PROVIDER_MAX_NUMBERS,
 } from '@zapet/provider';
 import { ApiError } from '../errors.js';
 import type { ApiKeyAuth } from '../keys/middleware.js';
 import { normalizePhone } from '../messages/recipient.js';
 import { findInstanceForSend, type SendTarget } from '../messages/store.js';
+import { SEND_POLICY } from '../ratelimit/bucket.js';
 import { callProvider, type LiveOperation } from './operations.js';
 
 /** Corpo público das opções (schema `InstanceSettings`). */
@@ -157,6 +160,17 @@ export async function updateSettings(
 }
 
 // ---- Verificação de números ----
+
+/**
+ * Até quantos números por chamada: a rajada do balde de envio (cada número gasta uma ficha, e
+ * um custo maior que o balde nunca passaria). Constante no código (D-110).
+ */
+export const MAX_NUMBERS_PER_CHECK = Math.min(SEND_POLICY.burst, PROVIDER_MAX_NUMBERS);
+
+/** Fichas do limite de envio que a verificação gasta: uma por número distinto. */
+export function checkCost(items: readonly { phone: string }[]): number {
+  return new Set(items.map((item) => item.phone)).size;
+}
 
 export interface NumberCheckItem {
   input: string;

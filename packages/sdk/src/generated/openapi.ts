@@ -24,6 +24,7 @@ export type ErrorCode =
   | 'provider_unavailable'
   | 'connect_link_expired'
   | 'connect_link_revoked'
+  | 'plan_upgrade_required'
   | (string & {});
 /**
  * Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
@@ -103,6 +104,49 @@ export type MediaInput1 =
  * Tipo de mídia, o mesmo nome da chave no corpo do envio (D-22).
  */
 export type MediaType = 'image' | 'video' | 'audio' | 'document' | 'sticker' | (string & {});
+/**
+ * Modelo de partida do agente, por tipo de atendimento. Cada um já vem com nome,
+ * instruções e ferramentas:
+ * - `support`: atendimento e dúvidas (base de conhecimento e transbordo);
+ * - `scheduling`: agendamento na Google Agenda (Agentes 3+);
+ * - `reminders`: cobrança e lembretes, falando só quando o seu sistema chama (Agentes 3+);
+ * - `lead_qualification`: qualificar contatos, salvar lead e etiquetas (Agentes 3+);
+ * - `post_sale`: pós-venda consultando o seu sistema (Agentes 3+);
+ * - `blank`: do zero, sem instruções nem ferramentas.
+ */
+export type AgentTemplate =
+  | 'support'
+  | 'scheduling'
+  | 'reminders'
+  | 'lead_qualification'
+  | 'post_sale'
+  | 'blank'
+  | (string & {});
+/**
+ * Ferramenta que o agente pode pedir (D-138; o LLM pede, o servidor decide, D-37).
+ * Em todo plano Agentes: `knowledge_base` (base de conhecimento) e `handoff` (passar
+ * para uma pessoa). Do Agentes 3 em diante: `customer_api` (chamar o seu sistema),
+ * `google_calendar`, `save_lead` e `labels` (D-135).
+ */
+export type AgentTool =
+  | 'knowledge_base'
+  | 'handoff'
+  | 'customer_api'
+  | 'google_calendar'
+  | 'save_lead'
+  | 'labels'
+  | (string & {});
+/**
+ * - `draft`: criado e nunca ligado;
+ * - `enabled`: ligado, respondendo no número;
+ * - `disabled`: desligado por você;
+ * - `kept`: desligado pelo plano (voltou para o API, ou desceu para um degrau com menos
+ *   agentes por número). A configuração fica guardada (D-137); ligue de novo num plano
+ *   Agentes.
+ * Novos valores podem surgir dentro da v1: trate os desconhecidos (D-48).
+ */
+export type AgentStatus = 'draft' | 'enabled' | 'disabled' | 'kept' | (string & {});
+export type AgentWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun' | (string & {});
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -387,6 +431,126 @@ export interface Media {
   created_at: string;
 }
 /**
+ * Uma faixa de horário nos dias dados. Para passar da meia-noite, use duas faixas.
+ */
+export interface AgentScheduleWindow {
+  /**
+   * De 1 a 7 dias, sem repetir.
+   */
+  days: AgentWeekday[];
+  /**
+   * Início, `HH:MM` (24 h).
+   */
+  start: string;
+  /**
+   * Fim, `HH:MM` (24 h), depois do início. `24:00` vale até o fim do dia.
+   */
+  end: string;
+}
+/**
+ * Quando o agente responde. Fora das faixas, ele não responde.
+ */
+export interface AgentSchedule {
+  /**
+   * Fuso IANA das faixas, por exemplo `America/Sao_Paulo`.
+   */
+  timezone: string;
+  /**
+   * De 1 a 14 faixas.
+   */
+  windows: AgentScheduleWindow[];
+}
+/**
+ * Como o número é dividido entre os agentes dele (Agentes 3+, D-135). Todos os agentes
+ * do mesmo número dividem do mesmo jeito (`by`):
+ * - `schedule`: cada agente responde no próprio horário (`schedule`);
+ * - `topic`: cada agente responde os assuntos de `topics`.
+ * `fallback: true` marca o agente que responde o resto (fora do horário dos outros, ou
+ * assunto que ninguém cobre). No máximo um por número.
+ */
+export interface AgentRouting {
+  by: 'schedule' | 'topic' | (string & {});
+  /**
+   * Até 20 assuntos deste agente (com `by` = `topic`), por exemplo vendas ou segunda via de boleto.
+   */
+  topics?: string[];
+  fallback: boolean;
+}
+/**
+ * Um agente de IA do projeto (D-132).
+ */
+export interface Agent {
+  /**
+   * Id imutável do agente.
+   */
+  id: string;
+  project_id: string;
+  mode: InstanceMode;
+  /**
+   * Número onde o agente responde. `null` se a instância foi excluída.
+   */
+  instance_id: string | null;
+  /**
+   * Nome para você. O cliente não vê.
+   */
+  name: string;
+  template: AgentTemplate;
+  /**
+   * O que o agente faz e como fala, em português comum.
+   */
+  instructions: string;
+  /**
+   * Horário em que responde. `null` é o tempo todo.
+   */
+  schedule: AgentSchedule | null;
+  /**
+   * Ferramentas ligadas.
+   */
+  tools: AgentTool[];
+  /**
+   * Divisão do número com outros agentes (Agentes 3+). `null` é atender sozinho.
+   */
+  routing: AgentRouting | null;
+  status: AgentStatus;
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * Página de agentes no formato do `ListEnvelope` (D-50).
+ */
+export interface AgentList {
+  data: Agent[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
+ * Corpo da criação. `instance_id` e `template` são obrigatórios; o resto, quando
+ * omitido, vem do modelo.
+ */
+export interface AgentCreateRequest {
+  instance_id: string;
+  template: AgentTemplate;
+  name?: string;
+  instructions?: string;
+  schedule?: AgentSchedule | null;
+  tools?: AgentTool[];
+  routing?: AgentRouting | null;
+}
+/**
+ * Campos a mudar. `enabled` liga (`true`) ou desliga (`false`) o agente.
+ */
+export interface AgentUpdateRequest {
+  instance_id?: string;
+  name?: string;
+  instructions?: string;
+  schedule?: AgentSchedule | null;
+  tools?: AgentTool[];
+  routing?: AgentRouting | null;
+  enabled?: boolean;
+}
+/**
  * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
  * `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
  * Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
@@ -603,6 +767,107 @@ export interface InboxMessageList {
    */
   has_more: boolean;
 }
+/**
+ * Exportação dos dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatExport {
+  chat: InboxChatExportChat;
+  /**
+   * `chat_id`s fundidos nesta conversa (LID + telefone do mesmo contato, D-19).
+   */
+  merged_chat_ids: string[];
+  /**
+   * As mensagens guardadas, da mais antiga para a mais nova.
+   */
+  messages: InboxMessage[];
+  /**
+   * `true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram.
+   */
+  truncated: boolean;
+  /**
+   * Quando a exportação foi gerada (ISO 8601, UTC).
+   */
+  exported_at: string;
+}
+/**
+ * A conversa exportada, com o que a Inbox sabe do contato ou do grupo.
+ */
+export interface InboxChatExportChat {
+  /**
+   * `chat_id` estável da conversa.
+   */
+  id: string;
+  type: 'user' | 'group' | (string & {});
+  /**
+   * Telefone do contato (E.164); `null` em grupos ou enquanto não é conhecido.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato ou do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Data da última mensagem guardada (ISO 8601, UTC), ou `null`.
+   */
+  last_message_at: string | null;
+  /**
+   * Quando o Zapet conheceu a conversa (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última mudança de nome ou telefone (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Resultado de apagar os dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatDeletion {
+  /**
+   * O `chat_id` pedido.
+   */
+  chat_id: string;
+  deleted: true;
+  /**
+   * A conversa e as fundidas nela (D-19), todas apagadas.
+   */
+  deleted_chat_ids: string[];
+  /**
+   * Quantas mensagens saíram da Inbox.
+   */
+  deleted_messages: number;
+  /**
+   * Quantas mídias recebidas da conversa (e, em grupo, mandadas pelo contato) saíram.
+   * O `media_id` delas responde 404 na hora; o arquivo sai do armazenamento junto.
+   */
+  deleted_media: number;
+  /**
+   * Quantas entregas de webhook já terminadas tiveram o `data` mascarado no log.
+   */
+  masked_deliveries: number;
+}
+/**
+ * Configuração da Inbox da instância (D-63).
+ */
+export interface InboxSettings {
+  instance_id: string;
+  /**
+   * `false` no modo só relay: nada é guardado e o log de entregas mascara o `data`.
+   */
+  enabled: boolean;
+}
+export interface InboxSettingsUpdateRequest {
+  /**
+   * `false` desliga a Inbox (modo só relay); `true` volta a guardar.
+   */
+  enabled: boolean;
+  /**
+   * Ao desligar, o que fazer com o que já está guardado: `expire` (padrão) deixa sair
+   * na retenção normal; `delete` apaga agora as mensagens e as mídias recebidas e
+   * mascara o log de entregas já terminadas. Ignorado com `enabled: true`.
+   */
+  existing_data?: 'expire' | 'delete' | (string & {});
+}
 export interface MessageEditRequest {
   /**
    * Texto novo, de 1 a 4096 caracteres.
@@ -639,12 +904,185 @@ export interface ChatPicture {
 }
 export interface NumberCheckRequest {
   /**
-   * De 1 a 50 telefones, em qualquer formato aceito no `to` do envio (D-19).
+   * De 1 a 20 telefones, em qualquer formato aceito no `to` do envio (D-19).
    *
    * @minItems 1
-   * @maxItems 50
+   * @maxItems 20
    */
-  phones: [string, ...string[]];
+  phones:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
 }
 export interface NumberCheck {
   /**
@@ -726,6 +1164,7 @@ export const ErrorCodeValues = [
   'provider_unavailable',
   'connect_link_expired',
   'connect_link_revoked',
+  'plan_upgrade_required',
 ] as const;
 /** Valores de `WebhookEventType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
 export const WebhookEventTypeValues = [
@@ -762,6 +1201,28 @@ export const MessageTypeValues = [
 export const MessageStatusValues = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
 /** Valores de `MediaType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
 export const MediaTypeValues = ['image', 'video', 'audio', 'document', 'sticker'] as const;
+/** Valores de `AgentTemplate` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const AgentTemplateValues = [
+  'support',
+  'scheduling',
+  'reminders',
+  'lead_qualification',
+  'post_sale',
+  'blank',
+] as const;
+/** Valores de `AgentTool` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const AgentToolValues = [
+  'knowledge_base',
+  'handoff',
+  'customer_api',
+  'google_calendar',
+  'save_lead',
+  'labels',
+] as const;
+/** Valores de `AgentStatus` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const AgentStatusValues = ['draft', 'enabled', 'disabled', 'kept'] as const;
+/** Valores de `AgentWeekday` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const AgentWeekdayValues = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /** Parâmetros de query de `listInstances`. */
 export interface ListInstancesQuery {
@@ -808,6 +1269,24 @@ export interface ListContactsQuery {
   ending_before?: string;
   /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
   since?: string;
+}
+/** Parâmetros de query de `exportChatData`. */
+export interface ExportChatDataQuery {
+  /** `json` (padrão) ou `csv`. */
+  format?: string;
+}
+/** Parâmetros de query de `listAgents`. */
+export interface ListAgentsQuery {
+  /** Quantos itens devolver, de 1 a 100. */
+  limit?: number;
+  /** Cursor para a próxima página: o `id` do último item recebido. A lista vem em ordem decrescente, então traz itens mais antigos que o cursor. Não combine com `ending_before`. */
+  starting_after?: string;
+  /** Cursor para a página anterior: o `id` do primeiro item recebido. Traz itens mais novos que o cursor. Não combine com `starting_after`. */
+  ending_before?: string;
+  /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
+  since?: string;
+  /** Só os agentes desta instância (`inst_...`). */
+  instance_id?: string;
 }
 
 /** Cada operação da API v1, como está na OpenAPI. */
@@ -898,6 +1377,34 @@ export const OPERATIONS = {
     query: ['limit', 'starting_after', 'ending_before', 'since'],
     headers: [],
   },
+  exportChatData: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/chats/{chat_id}/data',
+    pathParams: ['instance_id', 'chat_id'],
+    query: ['format'],
+    headers: [],
+  },
+  deleteChatData: {
+    method: 'DELETE',
+    path: '/v1/instances/{instance_id}/chats/{chat_id}/data',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  getInboxSettings: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/inbox',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  updateInboxSettings: {
+    method: 'PATCH',
+    path: '/v1/instances/{instance_id}/inbox',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
   editMessage: {
     method: 'PATCH',
     path: '/v1/instances/{instance_id}/messages/{message_id}',
@@ -962,6 +1469,35 @@ export const OPERATIONS = {
     query: [],
     headers: [],
   },
+  listAgents: {
+    method: 'GET',
+    path: '/v1/agents',
+    pathParams: [],
+    query: ['limit', 'starting_after', 'ending_before', 'since', 'instance_id'],
+    headers: [],
+  },
+  createAgent: { method: 'POST', path: '/v1/agents', pathParams: [], query: [], headers: [] },
+  getAgent: {
+    method: 'GET',
+    path: '/v1/agents/{agent_id}',
+    pathParams: ['agent_id'],
+    query: [],
+    headers: [],
+  },
+  updateAgent: {
+    method: 'PATCH',
+    path: '/v1/agents/{agent_id}',
+    pathParams: ['agent_id'],
+    query: [],
+    headers: [],
+  },
+  deleteAgent: {
+    method: 'DELETE',
+    path: '/v1/agents/{agent_id}',
+    pathParams: ['agent_id'],
+    query: [],
+    headers: [],
+  },
 } as const;
 
 export type OperationId = keyof typeof OPERATIONS;
@@ -1012,6 +1548,20 @@ export interface OperationTypes {
     bodyRequired: false;
     response: InboxContactList;
   };
+  exportChatData: {
+    query: ExportChatDataQuery;
+    body: never;
+    bodyRequired: false;
+    response: InboxChatExport;
+  };
+  deleteChatData: { query: never; body: never; bodyRequired: false; response: InboxChatDeletion };
+  getInboxSettings: { query: never; body: never; bodyRequired: false; response: InboxSettings };
+  updateInboxSettings: {
+    query: never;
+    body: InboxSettingsUpdateRequest;
+    bodyRequired: true;
+    response: InboxSettings;
+  };
   editMessage: {
     query: never;
     body: MessageEditRequest;
@@ -1047,4 +1597,9 @@ export interface OperationTypes {
   };
   uploadMedia: { query: never; body: never; bodyRequired: true; response: Media };
   getMedia: { query: never; body: never; bodyRequired: false; response: Media };
+  listAgents: { query: ListAgentsQuery; body: never; bodyRequired: false; response: AgentList };
+  createAgent: { query: never; body: AgentCreateRequest; bodyRequired: true; response: Agent };
+  getAgent: { query: never; body: never; bodyRequired: false; response: Agent };
+  updateAgent: { query: never; body: AgentUpdateRequest; bodyRequired: true; response: Agent };
+  deleteAgent: { query: never; body: never; bodyRequired: false; response: undefined };
 }

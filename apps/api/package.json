@@ -16,6 +16,7 @@
     "@zapet/db": "workspace:*",
     "@zapet/emails": "workspace:*",
     "@zapet/flags": "workspace:*",
+    "@zapet/pricing": "workspace:*",
     "@zapet/provider": "workspace:*",
     "better-auth": "^1.7.30",
     "hono": "^4.13.24",

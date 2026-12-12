@@ -2,8 +2,9 @@
 // telefone, texto ou corpo da requisição.
 //
 // O balde começa cheio (`burst` fichas) e reabastece `rate` fichas por segundo até o teto. Cada
-// requisição gasta uma ficha; sem ficha, `429` com o tempo até a próxima. Assim o envio aceita
-// uma rajada de 20 e, sustentado, 10 por segundo.
+// requisição gasta uma ficha (ou `cost` fichas, como a verificação de números, que gasta uma por
+// número); sem fichas suficientes, `429` com o tempo até haver. Assim o envio aceita uma rajada
+// de 20 e, sustentado, 10 por segundo.
 
 export interface RateLimitPolicy {
   /** Fichas repostas por segundo (o ritmo sustentado). */
@@ -45,12 +46,13 @@ export class TokenBucket {
     this.#updatedAt = now;
   }
 
-  /** Gasta uma ficha, se houver. `now` em ms. */
-  consume(now: number): RateLimitDecision {
+  /** Gasta `cost` fichas (padrão 1), se houver todas; senão, nenhuma. `now` em ms. */
+  consume(now: number, cost = 1): RateLimitDecision {
+    if (!isValidCost(cost, this.policy)) throw new RangeError('ratelimit: custo inválido');
     this.#refill(now);
     const { rate, burst } = this.policy;
-    const allowed = this.#tokens + EPSILON >= 1;
-    if (allowed) this.#tokens = Math.max(0, this.#tokens - 1);
+    const allowed = this.#tokens + EPSILON >= cost;
+    if (allowed) this.#tokens = Math.max(0, this.#tokens - cost);
     const tokens = this.#tokens;
     const decision = {
       allowed,
@@ -59,7 +61,7 @@ export class TokenBucket {
       reset: Math.max(0, Math.ceil((burst - tokens) / rate - EPSILON)),
     };
     if (allowed) return decision;
-    return { ...decision, retryAfter: Math.max(1, Math.ceil((1 - tokens) / rate - EPSILON)) };
+    return { ...decision, retryAfter: Math.max(1, Math.ceil((cost - tokens) / rate - EPSILON)) };
   }
 
   #refill(now: number): void {
@@ -67,6 +69,11 @@ export class TokenBucket {
     this.#tokens = Math.min(this.policy.burst, this.#tokens + elapsed * this.policy.rate);
     this.#updatedAt = Math.max(this.#updatedAt, now);
   }
+}
+
+/** Custo de uma requisição: inteiro de 1 ao tamanho do balde (mais que isso nunca passaria). */
+export function isValidCost(cost: unknown, policy: RateLimitPolicy): cost is number {
+  return typeof cost === 'number' && Number.isInteger(cost) && cost >= 1 && cost <= policy.burst;
 }
 
 export function isRateLimitPolicy(value: unknown): value is RateLimitPolicy {

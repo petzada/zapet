@@ -3,11 +3,19 @@
 // que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
 import type { HttpClient, RequestOptions } from './core.js';
 import type {
+  Agent,
+  AgentCreateRequest,
+  AgentUpdateRequest,
   ChatPicture,
   ChatPresenceRequest,
+  ExportChatDataQuery,
   InboxChat,
+  InboxChatDeletion,
+  InboxChatExport,
   InboxContact,
   InboxMessage,
+  InboxSettings,
+  InboxSettingsUpdateRequest,
   Instance,
   InstanceConnect,
   InstanceConnectRequest,
@@ -16,6 +24,7 @@ import type {
   InstanceSettings,
   InstanceSettingsPatch,
   InstanceUpdateRequest,
+  ListAgentsQuery,
   ListChatsQuery,
   ListContactsQuery,
   ListInstancesQuery,
@@ -93,7 +102,28 @@ export class Instances {
     return this.http.call('disconnectInstance', { path: { instance_id: instanceId }, options });
   }
 
-  /** Quais números têm WhatsApp, até 50, na ordem pedida (D-120). */
+  /** Se a instância guarda mensagens na Inbox ou está no modo "só relay" (D-63). */
+  inbox(instanceId: string, options?: RequestOptions): Promise<InboxSettings> {
+    return this.http.call('getInboxSettings', { path: { instance_id: instanceId }, options });
+  }
+
+  /**
+   * Liga ou desliga a Inbox. Desligada, nada é guardado e o log de entregas mascara o `data`;
+   * `existing_data: 'delete'` apaga agora o que já estava guardado (sem volta).
+   */
+  updateInbox(
+    instanceId: string,
+    body: InboxSettingsUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<InboxSettings> {
+    return this.http.call('updateInboxSettings', {
+      path: { instance_id: instanceId },
+      body,
+      options,
+    });
+  }
+
+  /** Quais números têm WhatsApp, até 20, na ordem pedida (D-120). */
   checkNumbers(
     instanceId: string,
     body: NumberCheckRequest,
@@ -244,6 +274,32 @@ export class Chats {
       params,
     );
   }
+
+  /** Tudo o que a Inbox guarda de uma conversa (LGPD, D-63), em JSON. */
+  exportData(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<InboxChatExport> {
+    const query: ExportChatDataQuery = { format: 'json' };
+    return this.http.call('exportChatData', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      query,
+      options,
+    });
+  }
+
+  /** Apaga de vez os dados de uma conversa (LGPD, D-63). Não tem volta. */
+  deleteData(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<InboxChatDeletion> {
+    return this.http.call('deleteChatData', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
 }
 
 export class Contacts {
@@ -296,6 +352,40 @@ export class Media {
   }
 }
 
+export class Agents {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Agentes do projeto da key, do mais novo para o mais antigo. `instance_id` filtra por número. */
+  list(
+    params: ListAgentsQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<Agent, ListAgentsQuery> {
+    return new PagePromise(
+      (query) => this.http.call<Page<Agent>>('listAgents', { query, options }),
+      params,
+    );
+  }
+
+  /** Cria um agente num número, a partir de um modelo. Nasce desligado (`draft`). */
+  create(body: AgentCreateRequest, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('createAgent', { body, options });
+  }
+
+  get(agentId: string, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('getAgent', { path: { agent_id: agentId }, options });
+  }
+
+  /** Ajusta campos; `{ enabled: true }` liga e `{ enabled: false }` desliga. */
+  update(agentId: string, body: AgentUpdateRequest, options?: RequestOptions): Promise<Agent> {
+    return this.http.call('updateAgent', { path: { agent_id: agentId }, body, options });
+  }
+
+  /** Exclui o agente. As conversas continuam na Inbox. */
+  delete(agentId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteAgent', { path: { agent_id: agentId }, options });
+  }
+}
+
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
 export const RESOURCE_OPERATIONS = {
   getHealth: 'zapet.health()',
@@ -320,6 +410,15 @@ export const RESOURCE_OPERATIONS = {
   getInstanceSettings: 'zapet.instances.settings()',
   updateInstanceSettings: 'zapet.instances.updateSettings()',
   listContacts: 'zapet.contacts.list()',
+  exportChatData: 'zapet.chats.exportData()',
+  deleteChatData: 'zapet.chats.deleteData()',
+  getInboxSettings: 'zapet.instances.inbox()',
+  updateInboxSettings: 'zapet.instances.updateInbox()',
   uploadMedia: 'zapet.media.upload()',
   getMedia: 'zapet.media.get()',
+  listAgents: 'zapet.agents.list()',
+  createAgent: 'zapet.agents.create()',
+  getAgent: 'zapet.agents.get()',
+  updateAgent: 'zapet.agents.update()',
+  deleteAgent: 'zapet.agents.delete()',
 } as const satisfies Record<OperationId, string>;

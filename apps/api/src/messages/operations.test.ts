@@ -18,6 +18,8 @@ import { fromPublicId, toPublicId } from '../ids.js';
 import { instancesRoutes } from '../instances/routes.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
+import { RateLimitClient, type RateLimitNamespace } from '../ratelimit/client.js';
+import { handleRateLimitRequest, RateLimitState } from '../ratelimit/durable-object.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, randomId, SandboxEngine } from '../sandbox/engine.js';
 import { handleSandboxRequest } from '../sandbox/protocol.js';
@@ -25,6 +27,25 @@ import { schema } from '../test/openapi.js';
 import { messagesRoutes } from './routes.js';
 
 const BASE = 'http://localhost:8787';
+/** Produção como `OPS`, com o rate limit de verdade (DO em memória). */
+const LIMITED = '/v1/_rl/instances';
+
+function rateLimitNamespace(): RateLimitNamespace {
+  const states = new Map<string, RateLimitState>();
+  return {
+    idFromName: (name: string) => name,
+    get: (id: never) => {
+      const name = id as unknown as string;
+      let state = states.get(name);
+      if (!state) {
+        state = new RateLimitState();
+        states.set(name, state);
+      }
+      const current = state;
+      return { fetch: (request: Request) => handleRateLimitRequest(current, request) };
+    },
+  };
+}
 /** Produção com o `FakeProvider` e a flag `instances.operations` ligada. */
 const OPS = '/v1/_ops/instances';
 /** Sandbox com o relógio 16 min à frente (janela de edição). */
@@ -90,6 +111,14 @@ describe('operações além do envio (F3-11, D-120)', () => {
   const operations = { provider: () => provider, enabled: () => true };
   app.route(OPS, instancesRoutes({ live: () => provider, operations }));
   app.route(OPS, messagesRoutes({ operations }));
+  app.route(
+    LIMITED,
+    instancesRoutes({
+      live: () => provider,
+      operations,
+      rateLimit: { client: new RateLimitClient(rateLimitNamespace()) },
+    }),
+  );
   app.route(
     LATE,
     messagesRoutes({
@@ -524,7 +553,7 @@ describe('operações além do envio (F3-11, D-120)', () => {
         'validation_failed',
       );
       await expectProblem(
-        await api(anaTest, 'POST', path, { phones: Array(51).fill('11 95555-4444') }),
+        await api(anaTest, 'POST', path, { phones: Array(21).fill('11 95555-4444') }),
         422,
         'validation_failed',
       );
@@ -704,6 +733,26 @@ describe('operações além do envio (F3-11, D-120)', () => {
           whatsapp_phone: '+558188887777',
         },
       ]);
+    });
+
+    it('verificar números gasta uma ficha de envio por número distinto, não por chamada', async () => {
+      const path = `${LIMITED}/${world.instanceId}/numbers/check`;
+      const first = await api(anaLive, 'POST', path, {
+        phones: ['11 95555-4441', '11 95555-4442', '11 95555-4443', '(11) 95555-4441'],
+      });
+      await expectBody(first, 200, 'NumberCheckList');
+      // Rajada de 20: três números distintos deixam 17.
+      expect(first.headers.get('RateLimit-Remaining')).toBe('17');
+      const before = providerCalls;
+      const phones = Array.from({ length: 20 }, (_, i) => `11 9${String(5000_0000 + i)}`);
+      const limited = await expectProblem(
+        await api(anaLive, 'POST', path, { phones }),
+        429,
+        'rate_limited',
+      );
+      expect(limited.retry_after).toBeGreaterThanOrEqual(1);
+      // Recusada antes do fornecedor: nenhum número foi verificado.
+      expect(providerCalls).toBe(before);
     });
 
     it('opções: vão ao fornecedor e só ficam gravadas se ele aceitar', async () => {
