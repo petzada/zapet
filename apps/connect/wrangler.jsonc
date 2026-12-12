@@ -1,0 +1,26 @@
+// Página de conexão (D-14, F3-05): Worker `zapet-connect` só com assets, o build do Vite (`dist`).
+// Publicado pelo CI no merge (D-109), via .github/scripts/deploy-workers.sh, depois do
+// `turbo run build`. Sem secrets: a configuração da página é pública e vai no bundle (a origem
+// da API está em vite.config.ts, PRODUCTION_ENV).
+//
+// - conectar.zapet.dev é custom domain deste Worker, ligado pela API da Cloudflare, fora do deploy
+//   do CI (o token do CI pode não ter permissão de DNS e quebraria o main). Por isso não há
+//   `routes` aqui: sem `custom_domain` no arquivo, o `wrangler deploy` não chama a API de
+//   domínios e não remove os já ligados.
+// - SPA: `/<token>` não é arquivo e devolve o index.html com 200; a página lê o token do caminho.
+// - A página chama api.zapet.dev sem cookie (o token é a credencial): a API só responde às
+//   origens de CONNECT_ORIGINS, que precisa ter https://conectar.zapet.dev.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "zapet-connect",
+  // Mantenha <= a data do workerd da versão do wrangler usada no deploy.
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "send_metrics": false
+}
