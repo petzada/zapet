@@ -75,3 +75,26 @@ export function liveInstancesEnabled(env: LiveEnv, tenantId: string): boolean {
     definitions: LIVE_FLAGS,
   }).isEnabled(LIVE_INSTANCES_FLAG, tenantId);
 }
+
+/**
+ * Flag da F3-11: operações além do envio nas instâncias de produção (editar, apagar para todos,
+ * marcar como lida, digitando/gravando, verificar números, foto de perfil e opções da instância,
+ * D-120). Cada uma tem prova real no tenant interno antes de abrir o alcance (D-109).
+ */
+export const LIVE_OPERATIONS_FLAG = 'instances.operations';
+
+const OPERATIONS_FLAGS = {
+  [LIVE_OPERATIONS_FLAG]: {
+    description:
+      'F3-11: editar, apagar para todos, marcar como lida, digitando/gravando, verificar números, foto de perfil e opções da instância no fornecedor real. Só tenant interno até a prova real (D-109).',
+    rollout: { mode: 'internal' },
+  },
+} as const;
+
+/** A conta pode usar as operações além do envio no fornecedor real? */
+export function liveOperationsEnabled(env: LiveEnv, tenantId: string): boolean {
+  return createFlags({
+    internalTenantIds: parseTenantIds(env.INTERNAL_TENANT_IDS),
+    definitions: OPERATIONS_FLAGS,
+  }).isEnabled(LIVE_OPERATIONS_FLAG, tenantId);
+}

@@ -47,6 +47,13 @@ export interface Env extends EmailEnv {
   readonly RATE_LIMIT?: DurableObjectNamespace;
   /** Inspetor ao vivo do painel (F2-12, D-27): Durable Object `LiveInspector`, um por projeto. */
   readonly LIVE_INSPECTOR?: DurableObjectNamespace;
+  /** Login do CLI (F5-02, D-94): Durable Object `CliLogin`, um por código de confirmação. */
+  readonly CLI_LOGIN?: DurableObjectNamespace;
+  /**
+   * Página do painel onde a pessoa confere o código do `npx zapet login` (configuração, não
+   * segredo). Sem ela, `/cli` na primeira origem de `AUTH_TRUSTED_ORIGINS`.
+   */
+  readonly CLI_VERIFY_URL?: string;
 
   // Webhooks de saída (F2-10, D-24). Sem os dois, `/dashboard/webhooks` responde 404 e a fila
   // devolve as mensagens.

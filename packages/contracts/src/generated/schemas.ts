@@ -1478,6 +1478,279 @@ export interface InboxSettingsUpdateRequest {
    */
   existing_data?: 'expire' | 'delete';
 }
+export interface MessageEditRequest {
+  /**
+   * Texto novo, de 1 a 4096 caracteres.
+   */
+  text: string;
+}
+/**
+ * Mensagem editada (D-120). O texto novo não volta na resposta.
+ */
+export interface MessageEdit {
+  id: string;
+  instance_id: string;
+  /**
+   * Quando o WhatsApp aceitou a edição (ISO 8601, UTC).
+   */
+  edited_at: string;
+}
+export interface ChatPresenceRequest {
+  /**
+   * `typing` mostra "digitando…"; `recording`, "gravando áudio…".
+   */
+  type: 'typing' | 'recording';
+  /**
+   * Quanto tempo o aviso fica, em milissegundos (de 500 a 60000).
+   */
+  duration_ms?: number;
+}
+export interface ChatPicture {
+  chat_id: string;
+  /**
+   * URL https da foto no WhatsApp, que expira em pouco tempo; `null` sem foto.
+   */
+  url: string | null;
+}
+export interface NumberCheckRequest {
+  /**
+   * De 1 a 20 telefones, em qualquer formato aceito no `to` do envio (D-19).
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  phones:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+}
+export interface NumberCheck {
+  /**
+   * O número como foi enviado.
+   */
+  input: string;
+  /**
+   * O número normalizado (E.164).
+   */
+  phone: string;
+  /**
+   * `true` se o número tem WhatsApp.
+   */
+  exists: boolean;
+  /**
+   * O número como o WhatsApp o registrou (E.164), que pode diferir de `phone` no 9º
+   * dígito; `null` se não existe.
+   */
+  whatsapp_phone: string | null;
+}
+export interface NumberCheckList {
+  data: NumberCheck[];
+}
+/**
+ * Opções de comportamento do número (D-120).
+ */
+export interface InstanceSettings {
+  /**
+   * Recusa as ligações recebidas.
+   */
+  reject_calls: boolean;
+  /**
+   * Mensagem enviada a quem ligou, quando `reject_calls` está ligado; `null` sem mensagem.
+   */
+  reject_call_message: string | null;
+  /**
+   * Ignora grupos. Eventos de grupo não chegam no webhook.
+   */
+  ignore_groups: boolean;
+  /**
+   * Mantém o número sempre "online" para os contatos.
+   */
+  always_online: boolean;
+  /**
+   * Marca como lida toda mensagem recebida, assim que chega.
+   */
+  auto_read: boolean;
+}
+/**
+ * Só os campos que mudam; pelo menos um.
+ */
+export interface InstanceSettingsPatch {
+  reject_calls?: boolean;
+  reject_call_message?: string | null;
+  ignore_groups?: boolean;
+  always_online?: boolean;
+  auto_read?: boolean;
+}
 export interface HealthResponse {
   status: 'ok';
 }

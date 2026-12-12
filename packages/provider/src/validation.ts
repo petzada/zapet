@@ -1,6 +1,17 @@
 // Validações que toda implementação faz antes de chamar o fornecedor.
 import { ProviderError } from './errors.js';
-import type { OutgoingMessage, Recipient } from './types.js';
+import {
+  type InstanceOptions,
+  MAX_MESSAGES_PER_READ,
+  MAX_NUMBERS_PER_CHECK,
+  MAX_PRESENCE_MS,
+  MAX_REJECT_CALL_MESSAGE,
+  type MessageKey,
+  MIN_PRESENCE_MS,
+  type OutgoingMessage,
+  type Presence,
+  type Recipient,
+} from './types.js';
 
 const E164 = /^\+[1-9]\d{7,14}$/;
 
@@ -63,6 +74,71 @@ export function assertOutgoingMessage(message: OutgoingMessage): void {
         throw new ProviderError('validation_failed', 'Reação sem mensagem de destino.');
       }
       return;
+  }
+}
+
+/** Chave de mensagem existente (F3-11). */
+export function assertMessageKey(message: MessageKey): void {
+  assertRecipient(message.chat);
+  if (message.sender !== undefined) assertRecipient(message.sender);
+  if (message.providerMessageId.trim() === '') {
+    throw new ProviderError('validation_failed', 'Mensagem sem id no fornecedor.');
+  }
+}
+
+/** Texto novo de uma edição. Nunca copia o texto para o erro (D-40). */
+export function assertEditText(text: string): void {
+  if (text.trim() === '') throw new ProviderError('validation_failed', 'Texto vazio.');
+}
+
+/** Apagar para todos a mensagem de outro só vale em grupo, com quem mandou. */
+export function assertDeletable(message: MessageKey): void {
+  assertMessageKey(message);
+  if (!message.fromMe && message.sender === undefined) {
+    throw new ProviderError(
+      'validation_failed',
+      'Mensagem recebida só é apagada para todos em grupo, com o remetente.',
+    );
+  }
+}
+
+export function assertReadable(messages: readonly MessageKey[]): void {
+  if (messages.length === 0 || messages.length > MAX_MESSAGES_PER_READ) {
+    throw new ProviderError('validation_failed', 'Quantidade de mensagens fora do limite.');
+  }
+  for (const message of messages) assertMessageKey(message);
+}
+
+export function assertPresence(presence: Presence): void {
+  if (presence.kind !== 'typing' && presence.kind !== 'recording') {
+    throw new ProviderError('validation_failed', 'Presença desconhecida.');
+  }
+  if (
+    !Number.isInteger(presence.durationMs) ||
+    presence.durationMs < MIN_PRESENCE_MS ||
+    presence.durationMs > MAX_PRESENCE_MS
+  ) {
+    throw new ProviderError('validation_failed', 'Duração da presença fora do limite.');
+  }
+}
+
+export function assertPhones(phones: readonly string[]): void {
+  if (phones.length === 0 || phones.length > MAX_NUMBERS_PER_CHECK) {
+    throw new ProviderError('validation_failed', 'Quantidade de números fora do limite.');
+  }
+  for (const phone of phones) {
+    if (!isE164(phone)) throw new ProviderError('invalid_phone', 'Número fora do formato E.164.');
+  }
+}
+
+export function assertOptions(options: Partial<InstanceOptions>): void {
+  const message = options.rejectCallMessage;
+  if (
+    message !== undefined &&
+    message !== null &&
+    (message.trim() === '' || message.length > MAX_REJECT_CALL_MESSAGE)
+  ) {
+    throw new ProviderError('validation_failed', 'Mensagem de ligação recusada fora do limite.');
   }
 }
 

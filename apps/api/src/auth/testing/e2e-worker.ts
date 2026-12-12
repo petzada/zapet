@@ -9,6 +9,7 @@ import { fakeSiteverify } from './siteverify.js';
 
 // Mesmo wrangler.jsonc do Worker publicado: os DOs declarados lá (sandbox, idempotência da
 // F2-08, rate limit da F2-09 e inspetor ao vivo da F2-12) precisam sair daqui também.
+export { CliLogin } from '../../cli-auth/durable-object.js';
 export { LiveInspector } from '../../live/durable-object.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';

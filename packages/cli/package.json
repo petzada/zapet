@@ -3,7 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "CLI \"npx zapet\" (D-27).",
+  "description": "CLI do Zapet: \"npx zapet login\" e \"npx zapet listen --forward\" (D-27, D-94).",
+  "license": "LicenseRef-Zapet-Proprietary",
+  "homepage": "https://docs.zapet.dev",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "zapet": "./dist/bin.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +24,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@zapet/contracts": "workspace:*",
+    "zapet": "workspace:*"
   }
 }

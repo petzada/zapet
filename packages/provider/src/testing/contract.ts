@@ -6,7 +6,13 @@
 import { isErrorCode } from '@zapet/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isProviderError, type ProviderErrorCode } from '../errors.js';
-import { INSTANCE_STATES, type OutgoingMessage, type Provider, type Recipient } from '../types.js';
+import {
+  INSTANCE_STATES,
+  type MessageKey,
+  type OutgoingMessage,
+  type Provider,
+  type Recipient,
+} from '../types.js';
 
 export interface ProviderContractHarness {
   readonly provider: Provider;
@@ -254,6 +260,133 @@ export function describeProviderContract(
       timeout,
     );
 
+    // ---- Operações além do envio (F3-11, D-120). Na rodada real, cada uma é a prova no tenant
+    // interno: a mensagem de teste chega, é editada e depois some para o destinatário.
+
+    async function sentKey(h: ProviderContractHarness, ref: string): Promise<MessageKey> {
+      const { providerMessageId } = await h.provider.send(ref, text(h, 'contrato F3-11'));
+      return { chat: h.recipient, providerMessageId, fromMe: true };
+    }
+
+    it(
+      'editText e deleteForEveryone de uma mensagem enviada pela instância',
+      async () => {
+        const h = setup();
+        const ref = await onlineInstance(h);
+        const key = await sentKey(h, ref);
+
+        await expect(h.provider.editText(ref, key, 'contrato F3-11 (editada)')).resolves.toBe(
+          undefined,
+        );
+        await expect(h.provider.deleteForEveryone(ref, key)).resolves.toBeUndefined();
+      },
+      timeout,
+    );
+
+    it(
+      'editText recusa texto vazio e mensagem recebida; apagar a recebida exige grupo',
+      async () => {
+        const h = setup();
+        const ref = await onlineInstance(h);
+        const key = await sentKey(h, ref);
+
+        await expectProviderError(h.provider.editText(ref, key, '   '), 'validation_failed');
+        await expectProviderError(
+          h.provider.editText(ref, { ...key, fromMe: false }, 'x'),
+          'validation_failed',
+        );
+        await expectProviderError(
+          h.provider.deleteForEveryone(ref, { ...key, fromMe: false }),
+          'validation_failed',
+        );
+        await expectProviderError(h.provider.markRead(ref, []), 'validation_failed');
+      },
+      timeout,
+    );
+
+    it(
+      'sendPresence mostra digitando e gravando, dentro do limite de duração',
+      async () => {
+        const h = setup();
+        const ref = await onlineInstance(h);
+
+        await h.provider.sendPresence(ref, h.recipient, { kind: 'typing', durationMs: 1_000 });
+        await h.provider.sendPresence(ref, h.recipient, { kind: 'recording', durationMs: 1_000 });
+        await expectProviderError(
+          h.provider.sendPresence(ref, h.recipient, { kind: 'typing', durationMs: 120_000 }),
+          'validation_failed',
+        );
+      },
+      timeout,
+    );
+
+    it(
+      'checkNumbers devolve um item por número, na ordem, e recusa fora de E.164',
+      async () => {
+        const h = setup();
+        const ref = await onlineInstance(h);
+        const phones = 'phone' in h.recipient ? [h.recipient.phone] : [];
+        if (phones.length > 0) {
+          const [result] = await h.provider.checkNumbers(ref, phones);
+          expect(result?.phone).toBe(phones[0]);
+          expect(result?.exists).toBe(true);
+          expect(result?.whatsappPhone).toMatch(E164);
+        }
+        await expectProviderError(h.provider.checkNumbers(ref, ['11999990000']), 'invalid_phone');
+        await expectProviderError(h.provider.checkNumbers(ref, []), 'validation_failed');
+      },
+      timeout,
+    );
+
+    it(
+      'profilePicture devolve URL https ou null',
+      async () => {
+        const h = setup();
+        const ref = await onlineInstance(h);
+        const url = await h.provider.profilePicture(ref, h.recipient);
+        if (url !== null) expect(url).toMatch(/^https:\/\//);
+      },
+      timeout,
+    );
+
+    it(
+      'updateOptions aceita mudança parcial, mesmo desconectada',
+      async () => {
+        const h = setup();
+        const ref = await newInstance(h);
+        await h.provider.updateOptions(ref, {
+          rejectCalls: true,
+          rejectCallMessage: 'Não atendemos ligações por aqui.',
+        });
+        await h.provider.updateOptions(ref, { rejectCallMessage: null, autoRead: false });
+        await expectProviderError(
+          h.provider.updateOptions(ref, { rejectCallMessage: ' ' }),
+          'validation_failed',
+        );
+      },
+      timeout,
+    );
+
+    it(
+      'operações de chat fora de connected dão instance_disconnected',
+      async () => {
+        const h = setup();
+        const ref = await newInstance(h);
+        const key: MessageKey = { chat: h.recipient, providerMessageId: 'x1', fromMe: true };
+        await expectProviderError(h.provider.editText(ref, key, 'x'), 'instance_disconnected');
+        await expectProviderError(h.provider.deleteForEveryone(ref, key), 'instance_disconnected');
+        await expectProviderError(
+          h.provider.sendPresence(ref, h.recipient, { kind: 'typing', durationMs: 1_000 }),
+          'instance_disconnected',
+        );
+        await expectProviderError(
+          h.provider.profilePicture(ref, h.recipient),
+          'instance_disconnected',
+        );
+      },
+      timeout,
+    );
+
     it(
       'ref desconhecida dá not_found em toda operação, menos delete',
       async () => {
@@ -264,6 +397,17 @@ export function describeProviderContract(
         await expectProviderError(h.provider.qr(ref), 'not_found');
         await expectProviderError(h.provider.send(ref, text(h, 'x')), 'not_found');
         await expectProviderError(h.provider.disconnect(ref), 'not_found');
+        const key: MessageKey = { chat: h.recipient, providerMessageId: 'x1', fromMe: true };
+        await expectProviderError(h.provider.editText(ref, key, 'x'), 'not_found');
+        await expectProviderError(h.provider.deleteForEveryone(ref, key), 'not_found');
+        await expectProviderError(h.provider.markRead(ref, [key]), 'not_found');
+        await expectProviderError(
+          h.provider.sendPresence(ref, h.recipient, { kind: 'typing', durationMs: 1_000 }),
+          'not_found',
+        );
+        await expectProviderError(h.provider.checkNumbers(ref, ['+5511999990000']), 'not_found');
+        await expectProviderError(h.provider.profilePicture(ref, h.recipient), 'not_found');
+        await expectProviderError(h.provider.updateOptions(ref, { autoRead: true }), 'not_found');
         await expect(h.provider.delete(ref)).resolves.toBeUndefined();
       },
       timeout,
