@@ -208,6 +208,9 @@ importers:
       '@sentry/cloudflare':
         specifier: ^11.24.0
         version: 11.24.0(@cloudflare/workers-types@5.20261202.1)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(wrangler@4.171.1(@cloudflare/workers-types@5.20261202.1)(@types/node@26.6.11)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.5.0))(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))))
+      '@zapet/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@zapet/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -312,6 +315,9 @@ importers:
       '@zapet/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../../packages/pricing
       '@zapet/ui':
         specifier: workspace:*
         version: link:../../packages/ui

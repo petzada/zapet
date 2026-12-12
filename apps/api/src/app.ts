@@ -12,6 +12,10 @@ import { connectLinksRoutes } from './connect/dashboard.js';
 import { type ConnectRoutesOptions, connectRoutes } from './connect/routes.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import {
+  type DashboardInstancesRoutesOptions,
+  dashboardInstancesRoutes,
+} from './dashboard/instances.js';
+import {
   PLAYGROUND_EXPOSED_HEADERS,
   type PlaygroundRoutesOptions,
   playgroundRoutes,
@@ -60,6 +64,8 @@ export interface AppDeps {
   readonly auth?: AuthDeps;
   /** Início do painel (F2-15). Nos testes, sandbox e fila falsos. */
   readonly inicio?: InicioRoutesOptions;
+  /** Instâncias do painel (F2-24, F3-20). Nos testes, o `FakeProvider` de produção. */
+  readonly instances?: DashboardInstancesRoutesOptions;
   /** Playground do painel (F2-23). Nos testes, sandbox, fila e receptor do webhook falsos. */
   readonly playground?: PlaygroundRoutesOptions;
   /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
@@ -151,6 +157,8 @@ export function createApp(
   app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
   // Playground (F2-23): envio pela mesma rota da API pública, conversa e simular recebida.
   app.route('/dashboard/playground', playgroundRoutes({ logger: deps.logger, ...deps.playground }));
+  // Instâncias do painel (F2-24, F3-20): as mesmas regras da API pública, pela sessão do painel.
+  app.route('/dashboard/instances', dashboardInstancesRoutes(deps.instances));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
   // Ferramentas de IA (F5-03): autorizar projeto e modo, listar e desconectar, pela sessão.

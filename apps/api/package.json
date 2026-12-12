@@ -14,6 +14,7 @@
     "@better-auth/mcp": "1.7.30",
     "@modelcontextprotocol/server": "2.4.0",
     "@sentry/cloudflare": "^11.24.0",
+    "@zapet/billing": "workspace:*",
     "@zapet/contracts": "workspace:*",
     "@zapet/db": "workspace:*",
     "@zapet/emails": "workspace:*",
