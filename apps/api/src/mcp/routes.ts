@@ -159,7 +159,17 @@ function serveMcp(
 ): Promise<Response> {
   const requestId = c.get('requestId');
   const handler = createMcpHandler(
-    () => createZapetMcpServer({ scope, db, env: c.env ?? {}, requestId }, options),
+    () =>
+      createZapetMcpServer(
+        {
+          scope,
+          db,
+          env: c.env ?? {},
+          requestId,
+          executionCtx: (executionContext(c) ?? null) as ExecutionContext | null,
+        },
+        options,
+      ),
     {
       route: MCP_PATH,
       // Clientes MCP não são navegador: sem CORS (D-79).
