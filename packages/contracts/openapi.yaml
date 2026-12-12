@@ -4120,7 +4120,7 @@ components:
       description: Exportação dos dados de uma conversa (LGPD, D-63).
       type: object
       additionalProperties: false
-      required: [chat, merged_chat_ids, messages, truncated, exported_at]
+      required: [chat, merged_chat_ids, messages, agent_leads, truncated, exported_at]
       properties:
         chat:
           $ref: "#/components/schemas/InboxChatExportChat"
@@ -4135,6 +4135,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InboxMessage"
+        agent_leads:
+          description: Lead e etiquetas que o agente de IA salvou nesta conversa (F8-05). Vazio se não há.
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentLead"
         truncated:
           description: "`true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram."
           type: boolean

@@ -2,8 +2,8 @@
 // `labels` põe ou tira etiquetas da lista fechada do agente. Um lead por conversa do número
 // (`agent_leads`, migration 0025). A leitura é `GET /v1/agents/{id}/leads` (paginação D-50).
 //
-// São dados pessoais do contato, do cliente do Zapet: nunca vão para log (D-40) e saem junto
-// quando a conversa é apagada pela LGPD.
+// São dados pessoais do contato, do cliente do Zapet: nunca vão para log (D-40), entram na
+// exportação LGPD da conversa e saem junto quando ela é apagada (inbox/lgpd.ts).
 import type { AgentLead } from '@zapet/contracts';
 import { type Db, isUuid, type TenantTx } from '@zapet/db';
 import { ApiError } from '../../errors.js';
@@ -76,7 +76,7 @@ export async function applyLabels(
   return next;
 }
 
-type LeadRow = {
+export type LeadRow = {
   id: string;
   agent_id: string | null;
   instance_id: string;
@@ -153,7 +153,7 @@ export async function listLeads(
   });
 }
 
-function leadBody(row: LeadRow): AgentLead {
+export function leadBody(row: LeadRow): AgentLead {
   return {
     id: toPublicId('lead', String(row.id)),
     agent_id: row.agent_id === null ? null : toPublicId('agt', String(row.agent_id)),

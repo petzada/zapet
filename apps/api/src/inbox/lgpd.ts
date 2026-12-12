@@ -1,7 +1,8 @@
 // LGPD por contato e Inbox desligada por instância (F3-08, D-63, D-93.11).
 //
 // - Exportar: tudo o que a Inbox guarda de uma conversa (a conversa, as fundidas nela e, num
-//   contato, as mensagens que ele mandou em grupos), em JSON ou CSV.
+//   contato, as mensagens que ele mandou em grupos) e o lead salvo pelo agente (F8-05), em JSON
+//   ou CSV (o CSV traz só as mensagens).
 // - Apagar: as mensagens dessa família de conversas, as mídias recebidas dela (linha em `media`
 //   e objeto no R2, pelo mesmo caminho do expurgo da F3-07), as linhas de `chats` (nome e
 //   telefone) e o `data` das entregas de webhook já terminadas que falam dela. Se o contato voltar, o
@@ -13,8 +14,9 @@
 //
 // Tudo numa transação do tenant, com `tenant_id` em toda consulta e a RLS como segunda barreira
 // (PLANO §1.2 regra 3). Nada aqui escreve log: são os dados pessoais que a LGPD protege (D-40).
-import type { InboxMessage } from '@zapet/contracts';
+import type { AgentLead, InboxMessage } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
+import { type LeadRow, leadBody } from '../agents/tools/leads.js';
 import { ApiError } from '../errors.js';
 import { toPublicId } from '../ids.js';
 import type { MediaBucket } from '../media/config.js';
@@ -47,6 +49,8 @@ export interface ChatExport {
   };
   merged_chat_ids: string[];
   messages: InboxMessage[];
+  /** Lead e etiquetas salvos pelo agente nesta conversa (F8-05). */
+  agent_leads: AgentLead[];
   truncated: boolean;
   exported_at: string;
 }
@@ -121,6 +125,17 @@ export async function exportChatData(
         await cutoffOf(tx, scope, now),
       ],
     );
+    const leads = await tx.query<LeadRow>(
+      `SELECT l.id, l.agent_id, l.instance_id, l.chat_id, ch.phone, l.name, l.email, l.interest,
+              l.notes, l.labels, l.created_at, l.updated_at
+         FROM agent_leads l
+         LEFT JOIN chats ch
+           ON ch.tenant_id = l.tenant_id AND ch.instance_id = l.instance_id AND ch.id = l.chat_id
+        WHERE l.tenant_id = $1 AND l.instance_id = $2
+          AND l.chat_id = ANY(string_to_array($3, ','))
+        ORDER BY l.created_at ASC, l.id ASC`,
+      [scope.tenantId, scope.instanceId, family.join(',')],
+    );
     const instanceId = toPublicId('inst', scope.instanceId);
     const lastMessageAt = chats
       .map((row) => row.last_message_at)
@@ -142,6 +157,7 @@ export async function exportChatData(
         .map((row) => row.id)
         .sort(),
       messages: rows.slice(0, EXPORT_MAX_MESSAGES).map((row) => messageBody(instanceId, row)),
+      agent_leads: leads.map(leadBody),
       truncated: rows.length > EXPORT_MAX_MESSAGES,
       exported_at: now.toISOString(),
     };

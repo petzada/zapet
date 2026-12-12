@@ -60,14 +60,23 @@ export interface CalendarApi {
 
 export interface GoogleOAuth {
   readonly clientId: string;
-  /** Troca o `code` pelo refresh token. `null` se o Google não mandou refresh token. */
-  exchangeCode(code: string, redirectUri: string): Promise<{ refreshToken: string | null }>;
+  /** Troca o `code` (com o `code_verifier` do PKCE) pelo refresh token. `null` sem refresh token. */
+  exchangeCode(
+    code: string,
+    redirectUri: string,
+    codeVerifier: string,
+  ): Promise<{ refreshToken: string | null }>;
   /** Access token de curta duração a partir do refresh token. */
   accessToken(refreshToken: string): Promise<string>;
 }
 
-/** Link de autorização do Google para a agenda (offline: devolve refresh token). */
-export function authorizeUrl(clientId: string, redirectUri: string, state: string): string {
+/** Link de autorização do Google para a agenda (offline: devolve refresh token; PKCE S256). */
+export function authorizeUrl(
+  clientId: string,
+  redirectUri: string,
+  state: string,
+  codeChallenge: string,
+): string {
   const url = new URL(GOOGLE_AUTHORIZE_URL);
   url.searchParams.set('client_id', clientId);
   url.searchParams.set('redirect_uri', redirectUri);
@@ -76,6 +85,8 @@ export function authorizeUrl(clientId: string, redirectUri: string, state: strin
   url.searchParams.set('access_type', 'offline');
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
   return url.toString();
 }
 
@@ -102,11 +113,12 @@ export function googleOAuthFromEnv(
   };
   return {
     clientId,
-    async exchangeCode(code, redirectUri) {
+    async exchangeCode(code, redirectUri, codeVerifier) {
       const body = await token({
         code,
         redirect_uri: redirectUri,
         grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
       });
       return {
         refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : null,

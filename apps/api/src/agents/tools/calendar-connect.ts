@@ -1,12 +1,19 @@
 // Conexão da Google Agenda do agente (F8-05): OAuth do Google com o `state` assinado e de uso
-// único (`oauth_nonce` em `agent_integrations`). O refresh token volta só aqui e vai direto para
+// único (`oauth_nonce` em `agent_integrations`), preso ao tenant e ao agente, com PKCE S256. O refresh token volta só aqui e vai direto para
 // a cifra (`AGENT_SECRETS_KEY`); nunca aparece em resposta, log nem URL.
 import type { AgentGoogleCalendarConnect } from '@zapet/contracts';
 import type { Db } from '@zapet/db';
 import type { ApiKeyAuth } from '../../keys/middleware.js';
 import { authorizeUrl, CALENDAR_CONNECT_TTL_SECONDS, type GoogleOAuth } from './calendar.js';
 import { type CalendarConfig, lockedAgent } from './integrations.js';
-import { randomNonce, sealSecret, signState, verifyState } from './secrets.js';
+import {
+  pkceChallenge,
+  pkceVerifier,
+  randomNonce,
+  sealSecret,
+  signState,
+  verifyState,
+} from './secrets.js';
 
 export interface ConnectDeps {
   readonly secretsKey: string;
@@ -44,7 +51,12 @@ export async function startCalendarConnect(
     expiresAt,
   });
   return {
-    authorize_url: authorizeUrl(deps.oauth.clientId, deps.redirectUri, state),
+    authorize_url: authorizeUrl(
+      deps.oauth.clientId,
+      deps.redirectUri,
+      state,
+      await pkceChallenge(await pkceVerifier(deps.secretsKey, nonce)),
+    ),
     expires_at: new Date(expiresAt * 1000).toISOString(),
   };
 }
@@ -82,7 +94,11 @@ export async function finishCalendarConnect(
   if (query.error !== undefined || !query.code) return 'denied';
   let refreshToken: string | null;
   try {
-    ({ refreshToken } = await deps.oauth.exchangeCode(query.code, deps.redirectUri));
+    ({ refreshToken } = await deps.oauth.exchangeCode(
+      query.code,
+      deps.redirectUri,
+      await pkceVerifier(deps.secretsKey, state.nonce),
+    ));
   } catch {
     return 'failed';
   }
