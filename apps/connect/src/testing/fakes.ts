@@ -24,6 +24,7 @@ export function pageBody(overrides: Partial<ConnectPageBody> = {}): ConnectPageB
     mode: 'live',
     connected_phone_masked: null,
     connected_at: null,
+    brand: null,
     ...overrides,
   };
 }

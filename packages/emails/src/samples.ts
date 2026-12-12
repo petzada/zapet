@@ -189,6 +189,19 @@ export function accountSamples(config: EmailConfig): {
         },
       ],
     ],
+    team_invite: [
+      [
+        '09a-convite-de-time',
+        {
+          email: 'joao@example.com',
+          inviterName: 'Rafaela Cristina',
+          organization: SAMPLE_ORG,
+          roleLabel: 'membro',
+          url: `${config.appUrl}/entrar?convite=Q7xVbN3mP0aLz8f2Kq`,
+          expiresAt: sp('2026-12-14T14:32'),
+        },
+      ],
+    ],
   };
 }
 

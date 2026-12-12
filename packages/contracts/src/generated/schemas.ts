@@ -24,7 +24,8 @@ export type ErrorCode =
   | 'provider_unavailable'
   | 'connect_link_expired'
   | 'connect_link_revoked'
-  | 'plan_upgrade_required';
+  | 'plan_upgrade_required'
+  | 'permission_denied';
 /**
  * Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
  * v1: ignore os que você não conhece (D-48).
@@ -1778,6 +1779,7 @@ export const ErrorCodeValues = [
   'connect_link_expired',
   'connect_link_revoked',
   'plan_upgrade_required',
+  'permission_denied',
 ] as const satisfies readonly ErrorCode[];
 
 export const WebhookEventTypeValues = [

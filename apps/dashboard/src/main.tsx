@@ -11,6 +11,7 @@ import './playground/playground.css';
 import './agentes/agentes.css';
 import './ferramentas/ferramentas.css';
 import './inbox/inbox.css';
+import './time/time.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -37,6 +38,13 @@ import {
   shellRoutes,
   workspaceFromProjects,
 } from './shell';
+import {
+  createTeamInviteLinkApi,
+  createTimeApi,
+  inviteFromPreview,
+  Time,
+  type TimeApi,
+} from './time';
 import { createWebhooksApi, Webhooks, type WebhooksApi } from './webhooks';
 
 interface Services {
@@ -67,6 +75,8 @@ interface Services {
   };
   /** Autorizar o terminal (F5-02): rotas `/dashboard/cli-login/*`, ou o fake no dev. */
   readonly terminal?: { readonly api: CliLoginApi; readonly projects: ProjectsApi };
+  /** Time e marca (F7-02): rotas `/dashboard/team` e `/dashboard/brand`, ou o fake no dev. */
+  readonly time?: TimeApi;
 }
 
 async function services(): Promise<Services> {
@@ -101,6 +111,7 @@ async function services(): Promise<Services> {
     const agentesFakes = await import('./agentes/testing/fakes');
     const ferramentasFakes = await import('./ferramentas/testing/fakes');
     const inboxFakes = await import('./inbox/testing/fakes');
+    const timeFakes = await import('./time/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -163,6 +174,17 @@ async function services(): Promise<Services> {
         // No dev não há ferramenta esperando: a página fica no "conectado".
         redirect: () => undefined,
       },
+      // Agentes 10 com dono (time e marca). `VITE_FAKE_TIME`: `member` (só vê), `brand` (Agentes 3:
+      // marca sim, time bloqueado) ou `none` (abaixo do Agentes 3: tudo bloqueado).
+      time: timeFakes.createFakeTime(
+        import.meta.env.VITE_FAKE_TIME === 'member'
+          ? { role: 'member' }
+          : import.meta.env.VITE_FAKE_TIME === 'brand'
+            ? { tier: 'brand' }
+            : import.meta.env.VITE_FAKE_TIME === 'none'
+              ? { tier: 'none' }
+              : { domainAvailable: true },
+      ),
       // `/cli?code=WDJB-MJHT` é um pedido de outra rede; `/cli?code=BCDF-GHJK`, da mesma rede.
       terminal: {
         api: ferramentasFakes.createFakeCliLogin(),
@@ -177,6 +199,7 @@ async function services(): Promise<Services> {
     throw new Error('Falta VITE_TURNSTILE_SITE_KEY na configuração do build do painel.');
   }
   const session = createSessionApi({ baseUrl: apiUrl });
+  const teamInvites = createTeamInviteLinkApi({ baseUrl: apiUrl });
   return {
     shell: {
       session,
@@ -186,6 +209,12 @@ async function services(): Promise<Services> {
       session,
       auth: createAuthApi({ baseUrl: apiUrl }),
       turnstile: createTurnstile(siteKey),
+      // Convite para o time (F7-02, quadro 07): quem entra por ele pula as perguntas.
+      invites: async (token) => {
+        const preview = await teamInvites.preview(token);
+        return preview ? inviteFromPreview(preview) : null;
+      },
+      acceptInvite: (token, termsVersion) => teamInvites.accept(token, termsVersion),
     },
     inicio: { api: createInicioApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
     instancias: createInstanciasApi({ baseUrl: apiUrl }),
@@ -199,6 +228,7 @@ async function services(): Promise<Services> {
       api: createCliLoginApi({ baseUrl: apiUrl }),
       projects: createProjectsApi({ baseUrl: apiUrl }),
     },
+    time: createTimeApi({ baseUrl: apiUrl }),
   };
 }
 
@@ -217,6 +247,7 @@ const {
   inbox,
   ferramentas,
   terminal,
+  time,
 } = await services();
 const router = createBrowserRouter(
   shellRoutes({
@@ -255,6 +286,7 @@ const router = createBrowserRouter(
       }),
       ...(agentes && { agentes: <Agentes api={agentes} /> }),
       ...(inbox && { inbox: <Inbox api={inbox} /> }),
+      ...(time && { time: <Time api={time} /> }),
     },
   }),
 );

@@ -7,6 +7,10 @@
 // - `POST /connect/:token/pairing-code` → `{ phone }`: código de pareamento (celular, D-107). A
 //                                         página pede um novo a cada 60 s, sem contador (D-128).
 // - `GET  /connect/:token/live`         → WebSocket com o status ao vivo (`ConnectLiveMessage`).
+// - `GET  /connect/:token/logo`         → logo da marca de quem gerou o link (F7-02, Agentes 3+).
+//
+// Marca própria (F7-02, D-14): do Agentes 3 em diante, a página recebe `brand` com o nome, a cor
+// (com contraste garantido) e o endereço do logo, todos validados no painel. Abaixo, `null`.
 //
 // O fornecedor só aparece pelas funções de `instances/store.ts`, pela interface `Provider` (D-02),
 // com a mesma flag por tenant das instâncias de produção (D-109). A instância de teste conecta na
@@ -46,9 +50,12 @@ import {
 } from '../instances/store.js';
 import type { ApiKeyAuth } from '../keys/middleware.js';
 import type { LiveNamespace } from '../live/protocol.js';
+import type { MediaBucket } from '../media/config.js';
 import { normalizePhone } from '../messages/recipient.js';
 import type { RateLimitPolicy } from '../ratelimit/bucket.js';
 import { type RateLimitClient, rateLimitFromEnv } from '../ratelimit/client.js';
+import { logoResponse } from '../team/brand-routes.js';
+import { brandLogo, connectBrand } from '../team/public.js';
 import { broadcastConnectStatus, maskPhone, openConnectSocket, statusMessage } from './live.js';
 import {
   findPublicLink,
@@ -251,8 +258,27 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
       connected_at:
         page.link.connectedAt?.toISOString() ??
         (state.status === 'connected' ? new Date().toISOString() : null),
+      brand: await connectBrand(c.get('db'), page.tenantId, (version) => {
+        const url = new URL(`/connect/${encodeURIComponent(c.req.param('token'))}/logo`, c.req.url);
+        url.searchParams.set('v', String(version));
+        return url.toString();
+      }),
     };
     return send(c, body);
+  });
+
+  app.get('/:token/logo', async (c) => {
+    const page = await open(c);
+    const bucket = c.env?.MEDIA_BUCKET as unknown as MediaBucket | undefined;
+    const brand = bucket ? await brandLogo(c.get('db'), page.tenantId) : null;
+    if (!bucket || !brand) {
+      throw new ApiError('not_found', {
+        detail: 'Este link não tem logo.',
+        hint: 'A página usa a marca do Zapet.',
+      });
+    }
+    // O endereço muda quando o logo muda (`?v=`): pode ficar em cache.
+    return logoResponse(bucket, brand, 'public, max-age=3600');
   });
 
   app.post('/:token/qr', async (c) => {

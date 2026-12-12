@@ -21,6 +21,8 @@ export interface QuestionsCardProps {
   readonly initial?: OnboardingAnswers | null;
   /** Os termos já foram aceitos no cadastro pelo convite do beta: só as perguntas. */
   readonly termsAccepted?: boolean;
+  /** Título e texto no lugar de "Atualizamos os termos" (ex.: o convite para um time, F7-02). */
+  readonly heading?: { readonly title: string; readonly lead: string };
   /** Grava o aceite (e as respostas, quando há perguntas). Rejeita se não deu para salvar. */
   readonly onSubmit: (answers: OnboardingAnswers | null) => Promise<void>;
 }
@@ -31,6 +33,7 @@ export function QuestionsCard({
   totalSteps,
   initial,
   termsAccepted = false,
+  heading,
   onSubmit,
 }: QuestionsCardProps) {
   const [building, setBuilding] = useState<BuildingId | null>(initial?.building ?? null);
@@ -93,8 +96,10 @@ export function QuestionsCard({
         </div>
       ) : (
         <div>
-          <h1>Atualizamos os termos de uso</h1>
-          <p className="lead">Para continuar no painel, leia e aceite a versão nova.</p>
+          <h1>{heading?.title ?? 'Atualizamos os termos de uso'}</h1>
+          <p className="lead">
+            {heading?.lead ?? 'Para continuar no painel, leia e aceite a versão nova.'}
+          </p>
         </div>
       )}
       {withQuestions && (

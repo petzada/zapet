@@ -2,8 +2,12 @@
 // Só as origens de `CONNECT_ORIGINS` (separadas por vírgula; `*` é ignorado). Sem credenciais: a
 // página não tem sessão nem cookie, a credencial é o token no caminho. Fora da lista, nenhum
 // `Access-Control-*` sai e o navegador barra a leitura.
+//
+// Domínio próprio (F7-02, D-14): a página aberta no domínio do cliente (`https://conectar.agencia...`)
+// também passa, se o domínio estiver ativo numa conta com a flag `connect.custom_domain` ligada.
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../env.js';
+import { isActiveConnectDomain } from '../team/public.js';
 
 const ALLOW_METHODS = 'GET, POST';
 const ALLOW_HEADERS = 'Content-Type, Accept';
@@ -21,7 +25,9 @@ export function connectOrigins(env: Pick<Env, 'CONNECT_ORIGINS'> | undefined): s
 export function connectCors(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
     const origin = c.req.header('Origin');
-    const allowed = origin !== undefined && connectOrigins(c.env).includes(origin);
+    const allowed =
+      origin !== undefined &&
+      (connectOrigins(c.env).includes(origin) || (await isActiveConnectDomain(c.env, origin)));
 
     if (c.req.method === 'OPTIONS' && c.req.header('Access-Control-Request-Method')) {
       if (!allowed) return new Response(null, { status: 204, headers: { Vary: 'Origin' } });

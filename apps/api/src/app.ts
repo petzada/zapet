@@ -45,6 +45,9 @@ import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
+import { type BrandRoutesOptions, brandRoutes } from './team/brand-routes.js';
+import { type TeamInviteRoutesOptions, teamInviteRoutes } from './team/invite-routes.js';
+import { type TeamRoutesOptions, teamRoutes } from './team/routes.js';
 import { tunnelRoutes } from './tunnel/routes.js';
 import {
   WAITLIST_ERROR_HEADER,
@@ -95,6 +98,8 @@ export interface AppDeps {
   readonly groups?: Pick<GroupsRoutesOptions, 'live'>;
   /** Ferramentas do agente (F8-05): nos testes, chave, OAuth do Google e flag falsos. */
   readonly agentTools?: AgentToolsOptions;
+  /** Membros de time e marca do link (F7-02): envio do convite e Cloudflare, falsos nos testes. */
+  readonly team?: TeamRoutesOptions & TeamInviteRoutesOptions & BrandRoutesOptions;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -180,6 +185,26 @@ export function createApp(
   app.route('/dashboard/inbox', dashboardInboxRoutes(deps.inbox));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
+  // Extras de agência (F7-02): membros de time (Agentes 10+), o link do convite e a marca do link
+  // de conexão (Agentes 3+), com o papel conferido no servidor.
+  app.route(
+    '/dashboard/team',
+    teamRoutes({
+      onEmailError: (errorName) =>
+        deps.logger({
+          level: 'warn',
+          event: 'team_invite_email_failed',
+          request_id: 'none',
+          method: 'POST',
+          route: '/dashboard/team/invites',
+          status: 0,
+          error_name: errorName,
+        }),
+      ...deps.team,
+    }),
+  );
+  app.route('/dashboard/team-invites', teamInviteRoutes(deps.team));
+  app.route('/dashboard/brand', brandRoutes(deps.team));
   // CLI (F5-02, D-27, D-94): página "Autorizar o terminal" pela sessão; login por código e túnel
   // do `zapet listen`, fora de `/v1` e fora do navegador.
   app.route('/dashboard/cli-login', cliLoginDashboardRoutes({ ...deps.cli }));

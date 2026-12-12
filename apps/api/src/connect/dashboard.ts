@@ -19,6 +19,9 @@ import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import type { LiveNamespace } from '../live/protocol.js';
+import { loadBrand } from '../team/brand.js';
+import { customDomainEnabled } from '../team/domain.js';
+import { brandAllowed } from '../team/public.js';
 import { broadcastConnectStatus, statusMessage } from './live.js';
 import {
   type ConnectLink,
@@ -52,7 +55,7 @@ export function connectLinksRoutes(): Hono<DashboardEnv> {
     const response: ConnectLinkCreatedBody = {
       ...connectLinkBody(created.link),
       token: created.token,
-      url: `${baseUrl(c)}/${created.token}`,
+      url: `${await linkOrigin(c)}/${created.token}`,
     };
     // O token sai só aqui. `no-store` impede que um cache intermediário o guarde.
     return send(c, response, 201);
@@ -111,6 +114,21 @@ export function connectLinkBody(link: ConnectLink, now: Date = new Date()): Conn
 /** Id do path: só `clink_...`. Malformado vira um id impossível e o store responde `404`. */
 function linkIdParam(c: Context<DashboardEnv>): string {
   return fromPublicId('clink', c.req.param('id')) ?? '';
+}
+
+/**
+ * Origem do link: o domínio próprio da conta (F7-02, D-14), quando a flag está ligada para ela, o
+ * degrau tem marca própria e o certificado já está ativo; senão, a página do Zapet.
+ */
+async function linkOrigin(c: Context<DashboardEnv>): Promise<string> {
+  const tenantId = c.get('tenantId');
+  if (customDomainEnabled(c.env, tenantId) && (await brandAllowed(c.get('db'), tenantId))) {
+    const brand = await loadBrand(c.get('db'), tenantId);
+    if (brand.custom_domain && brand.domain_status === 'active') {
+      return `https://${brand.custom_domain}`;
+    }
+  }
+  return baseUrl(c);
 }
 
 function baseUrl(c: Context<DashboardEnv>): string {

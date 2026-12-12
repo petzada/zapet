@@ -20,6 +20,7 @@
 //
 // Link vencido: `410 connect_link_expired`; cancelado: `410 connect_link_revoked`; token que não
 // existe: `404 not_found`. Campos em inglês e snake_case (D-17); datas em ISO 8601 UTC.
+import type { ConnectBrand } from './dashboard-team.js';
 
 /** Prefixo das rotas do painel. */
 export const DASHBOARD_CONNECT_LINKS_PATH = '/dashboard/connect-links';
@@ -103,6 +104,11 @@ export interface ConnectPageBody {
   readonly connected_phone_masked: string | null;
   /** Quando conectou por este link, ou `null`. */
   readonly connected_at: string | null;
+  /**
+   * Marca de quem gerou o link (F7-02, D-14): só do Agentes 3 em diante e quando a conta configurou
+   * nome, logo ou cor. `null`: a página usa a marca do Zapet.
+   */
+  readonly brand: ConnectBrand | null;
 }
 
 export interface ConnectQrBody {

@@ -54,6 +54,11 @@ export interface EntradaServices {
   readonly whatsapp?: WhatsappVerifier;
   /** Dados do convite a partir do `?convite=` do link (quadro 07). */
   readonly invites?: (token: string) => Promise<Invite | null>;
+  /**
+   * Aceita o convite para a organização (F7-02) com o aceite dos termos: a conta passa a ser a de
+   * quem convidou. Sem ele, o aceite cai no cadastro comum.
+   */
+  readonly acceptInvite?: (token: string, termsVersion: string) => Promise<void>;
   /** Leva o navegador para o Google. Padrão: `location.assign`. */
   readonly redirect?: (url: string) => void;
   /** Origem do painel, para montar o endereço de volta. Padrão: a da janela. */
@@ -186,7 +191,8 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
           navigate(destination, { replace: true });
         }
       } else {
-        setView({ kind: 'questions', me, withQuestions: !me.account });
+        // Quem entra por convite para uma organização pula as perguntas (quadro 07).
+        setView({ kind: 'questions', me, withQuestions: !me.account && !orgInvite });
       }
     },
     [services, navigate, destination, inviteToken, entryView],
@@ -309,6 +315,11 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
   }
 
   async function accept(me: Me, answers: OnboardingAnswers | null): Promise<void> {
+    if (!me.account && invite && inviteToken && services.acceptInvite) {
+      await services.acceptInvite(inviteToken, me.terms.current_version);
+      navigate(destination, { replace: true });
+      return;
+    }
     let updated = me;
     if (!me.account || me.terms.needs_acceptance) {
       updated = await services.auth.acceptTerms(me.terms.current_version);
@@ -442,6 +453,13 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
             totalSteps={services.whatsapp ? 2 : 1}
             initial={getAnswers()}
             termsAccepted={view.termsAccepted ?? false}
+            {...(invite &&
+              !view.me.account && {
+                heading: {
+                  title: `Entrar em ${invite.organizationName}`,
+                  lead: `${invite.inviterName} te convidou como ${invite.roleLabel}. Aceite os termos de uso para entrar no time.`,
+                },
+              })}
             onSubmit={(answers) => accept(view.me, answers)}
           />
         )}

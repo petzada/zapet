@@ -1,5 +1,6 @@
 // Só no `pnpm dev`: `VITE_FAKE_CONNECT` abre a página com respostas falsas, sem API.
-// `aguardando` (padrão), `conectado`, `expirado`, `cancelado` ou `inexistente`. No modo
+// `aguardando` (padrão), `conectado`, `expirado`, `cancelado`, `inexistente` ou `marca` (com o
+// nome e a cor de uma agência, F7-02). No modo
 // `aguardando`, o status ao vivo conecta 40 s depois de aberto, para ver o quadro 04.
 // `?celular` na URL força o fluxo do celular.
 import type { SocketFactory } from '../live';
@@ -47,6 +48,15 @@ export function devFetch(scenario: string): typeof fetch {
       mode: 'live',
       connected_phone_masked: connected ? MASKED : null,
       connected_at: connected ? new Date(Date.now() - 86_400_000).toISOString() : null,
+      brand:
+        scenario === 'marca'
+          ? {
+              name: 'Agência Pixel',
+              logo_url: null,
+              accent_color: '#0e7c66',
+              accent_on: '#ffffff',
+            }
+          : null,
     });
   };
 }

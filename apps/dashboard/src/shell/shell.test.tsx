@@ -218,6 +218,7 @@ describe('menu do avatar', () => {
       'Conta e faturas',
       'Perfil',
       'Notificações',
+      'Time e marca',
       'Ajuda e suporte',
       'Documentação',
       'Status do serviço',

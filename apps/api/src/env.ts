@@ -127,6 +127,15 @@ export interface Env extends EmailEnv {
   readonly CONNECT_ORIGINS?: string;
   /** Origem pública da página, base da URL do link. Sem ela, `https://conectar.zapet.dev`. */
   readonly CONNECT_BASE_URL?: string;
+  /**
+   * Domínio próprio da página de conexão (F7-02, D-14), atrás da flag `connect.custom_domain`:
+   * Cloudflare for SaaS (Custom Hostnames). Token com SSL and Certificates: Edit na zona (secret),
+   * id da zona (secret) e o fallback origin para onde o CNAME do cliente aponta. Sem os dois
+   * secrets, o domínio fica pendente e nenhuma chamada sai.
+   */
+  readonly CF_SAAS_API_TOKEN?: string;
+  readonly CF_SAAS_ZONE_ID?: string;
+  readonly CONNECT_CNAME_TARGET?: string;
 
   // Lista de espera do site (F1-03). Usa o `TURNSTILE_SECRET_KEY` e o banco acima.
   /** Origens do site que chamam `POST /v1/waitlist` do navegador, separadas por vírgula. */
