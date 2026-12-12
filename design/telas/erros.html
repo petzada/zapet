@@ -31,7 +31,7 @@
 <script src="shell.js"></script>
 <script>
 const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Erros · ${title} <span>— ${sub}</span></div>${inner}</div>`;
-const LIVE = (o={}) => side({project:'Clínica Sorriso', active:'none', mode:'live', plan:'Constructor · 12 instâncias', ...o});
+const LIVE = (o={}) => side({project:'Clínica Sorriso', active:'none', mode:'live', plan:'Agentes 10 · 12 instâncias', ...o});
 const inPanel = (inner, o={}, pre='') => `<div class="app">${LIVE(o)}<div class="main">${pre}<div class="card errc">${inner}</div></div></div>`;
 const authPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
 const reqCode = id => `<span class="reqc">Código para o suporte <code>${id}</code><button class="btn gho sm icon" aria-label="Copiar">${ic('copy','width:14px;height:14px')}</button></span>`;

@@ -73,32 +73,34 @@ const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Cont
 const TABS = ['Assinatura','Faturas','Perfil','Notificações','Dados'];
 const tabs = t => `<div class="tabs">${TABS.map(x=>`<span class="${x===t?'s':''}">${x}</span>`).join('')}</div>`;
 const head = `<div class="head"><div><h2>Conta</h2><p>Assinatura, faturas, perfil, avisos e seus dados.</p></div></div>`;
-const LIVE = (p='Constructor · 12 instâncias') => side({project:'Todos os projetos', active:'none', mode:'live', plan:p});
+const LIVE = (p='Agentes 10 · 12 instâncias') => side({project:'Todos os projetos', active:'none', mode:'live', plan:p});
 const page = (tab, body, s=LIVE(), pre='', post='') => `<div class="app">${s}<div class="main">${pre}${head}<div class="card acc">${tabs(tab)}${body}</div>${post}</div></div>`;
 const B = [];
 
 // 01 Assinatura
 const subTop = (plan, price, status, sub) => `<div class="top"><div><p class="plan">${plan}</p><p class="hint2">${sub}</p></div><div style="flex:none;text-align:right"><p class="plan">${price}</p>${status}</div></div>`;
 const kvPay = (more='') => `<div class="r"><span>Forma de pagamento</span><b>Visa •••• 2207 · vence 08/29</b><button class="btn sec sm">Trocar</button></div>${more}`;
-B.push(board('01','assinatura','plano, próxima cobrança, pagamento e uso; a dica da D-10 aparece porque outro plano sai mais barato', page('Assinatura', `
-  <div class="blk">${subTop('Constructor','R$ 326,80','<span class="status s-ok"><span class="dot"></span>Ativa</span>','10 instâncias incluídas · R$ 247 + 2 extras')}
-  <div class="kv"><div class="r"><span>Próxima cobrança</span><b>05/01 · R$ 326,80</b><span></span></div>${kvPay()}
-    <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>12 de 10 instâncias · 2 extras</b></span><span></span></div></div>
-  <div class="note-info">${ic('spark')}<span>Com 12 instâncias, vale conversar sobre o plano Agência. <a>Falar com vendas</a></span></div></div>
-  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar assinatura</button></div></div>`)));
+B.push(board('01','assinatura','plano, próxima cobrança, pagamento, uso de instâncias e de clientes atendidos, e o histórico das conversas (D-136, D-140)', page('Assinatura', `
+  <div class="blk">${subTop('Agentes 10','R$ 606,30','<span class="status s-ok"><span class="dot"></span>Ativa</span>','10 instâncias com agente · R$ 497 + 2 extras + histórico de 30 dias')}
+  <div class="kv"><div class="r"><span>Próxima cobrança</span><b>05/01 · R$ 606,30</b><span></span></div>${kvPay()}
+    <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>12 de 10 instâncias · 2 extras</b></span><span></span></div>
+    <div class="r"><span>Clientes atendidos</span><span class="use"><i><b style="width:65.5%"></b></i><b>5.240 de 8.000 · ciclo de 05/12 a 04/01</b></span><span></span></div></div>
+  <div class="note-info">${ic('spark')}<span>A partir de 16 números, vale conversar sobre o plano Agência. <a>Falar com vendas</a></span></div></div>
+  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar assinatura</button></div></div>
+  <div class="blk"><div><b style="font-size:16px">Histórico das conversas</b><p class="hint2" style="margin:4px 0 12px">Quanto tempo a Inbox, a busca e a API guardam. Vale para os 12 números, texto e mídia.</p></div><div class="opts"><div class="opt"><div><b>7 dias</b><span>Incluído no plano</span></div></div><div class="opt s"><div><b>30 dias</b><span>Seu histórico atual</span></div><div class="price">R$ 9,90<small>por mês</small></div></div><div class="opt"><div><b>90 dias</b><span>Hoje: R$ 9,00 pró-rata</span></div><div class="price">R$ 19,90<small>por mês</small></div></div></div></div>`)));
 
 // 02 Faturas
 const stx = { paid:'<span class="status s-ok"><span class="dot"></span>Paga</span>', open:'<span class="status s-off"><span class="dot"></span>Em aberto</span>', ref:'<span class="status s-idle"><span class="dot"></span>Reembolsada</span>' };
 const nf = { dl:'', ask:'', wait:'', pay:'<button class="btn sec sm">Pagar</button>', none:'<span class="muted2">—</span>', refund:'<button class="btn sec sm">Pedir reembolso</button>' };
 const invRow = ([d,desc,v,s,a]) => `<div class="r"><span class="d">${d}</span><span class="desc">${desc}</span><span class="v">${v}</span><span>${stx[s]}</span><span class="a">${nf[a]}</span></div>`;
 const INV = [
-  ['05/12/26','Constructor + 2 extras','R$ 326,80','paid','ask'],
-  ['05/11/26','Constructor + 2 extras','R$ 326,80','paid','wait'],
-  ['05/10/26','Constructor + 1 extra','R$ 286,90','paid','dl'],
-  ['05/09/26','Upgrade de Builder para Constructor','R$ 247,00','paid','dl'],
-  ['05/08/26','Builder','R$ 97,00','paid','dl'],
-  ['05/07/26','Builder','R$ 97,00','paid','dl'],
-  ['05/06/26','Builder · 1ª cobrança','R$ 97,00','paid','dl'],
+  ['05/12/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','paid','ask'],
+  ['05/11/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','paid','wait'],
+  ['05/10/26','Agentes 10 + 1 extra + histórico 30 dias','R$ 556,60','paid','dl'],
+  ['05/09/26','Upgrade de Agentes 3 para Agentes 10','R$ 497,00','paid','dl'],
+  ['05/08/26','Agentes 3','R$ 197,00','paid','dl'],
+  ['05/07/26','Agentes 3','R$ 197,00','paid','dl'],
+  ['05/06/26','Agentes 3 · 1ª cobrança','R$ 197,00','paid','dl'],
 ];
 const invList = (rows=INV) => `<div class="inv"><div class="r hd"><span>Data</span><span>Descrição</span><span style="text-align:right">Valor</span><span>Status</span><span></span></div>${rows.map(invRow).join('')}</div>`;
 B.push(board('02','faturas','desde junho; cada linha com valor e status; pagar e reembolso aparecem só quando cabem', page('Faturas', `${invList()}`)));
@@ -123,11 +125,11 @@ B.push(board('04','dados','exportar a Inbox e excluir a conta; com assinatura at
 
 // 05 Trial
 B.push(board('05','assinatura no trial','é aqui que o trial aparece depois do checkout: data, primeira cobrança e cancelar', page('Assinatura', `
-  <div class="blk">${subTop('Solo','R$ 37','<span class="status s-wait"><span class="dot"></span>Trial</span>','1 instância · trial até 16/12')}
+  <div class="blk">${subTop('API','R$ 37','<span class="status s-wait"><span class="dot"></span>Trial</span>','1 instância · trial até 16/12')}
   <div class="kv"><div class="r"><span>Primeira cobrança</span><b>16/12 · R$ 37,00</b><span></span></div><div class="r"><span>Forma de pagamento</span><b>Pix Automático · Nubank</b><button class="btn sec sm">Trocar</button></div>
     <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>1 de 1 instância</b></span><span></span></div></div>
-  <div class="note-info">${ic('clock')}<span>Avisamos por e-mail e WhatsApp em 14/12 e 15/12, antes da cobrança.</span></div></div>
-  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar trial</button></div></div>`, LIVE('Solo · trial até 16/12'))));
+  <div class="note-info">${ic('clock')}<span>Avisamos por e-mail em 14/12 e 15/12, antes da cobrança.</span></div></div>
+  <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar trial</button></div></div>`, LIVE('API · trial até 16/12'))));
 
 // Folhas
 const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
@@ -135,11 +137,11 @@ const card = (inner, w=760) => `<div class="card" style="max-width:${w}px;displa
 const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
 B.push(`<div><div class="blabel">S1 · Conta · variações <span>— o que muda dentro das abas</span></div><div class="sheet">
   ${S('Sem plano (modo teste)','Vazio padrão com o caminho para o checkout.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><img class="sm" src="../mascote/curioso.png" alt=""><h3>Você ainda está no sandbox</h3><p>Teste à vontade. Quando quiser um número de verdade, são 7 dias grátis.</p><div class="acts"><button class="btn pri">Conectar meu WhatsApp de verdade</button></div></div>`))}
-  ${S('Mudança agendada','Vinda de Mudar de plano.', card(`<div class="note-warn">${ic('clock')}<span><b>Muda para Builder (R$ 97/mês) em 05/01.</b> Até lá, nada muda.</span><button class="btn sec sm">Cancelar mudança</button></div>`))}
-  ${S('Cancelada','Funciona até o fim do período pago (D-46).', card(`${subTop('Constructor','R$ 326,80','<span class="status s-idle"><span class="dot"></span>Cancelada</span>','Funciona até 05/01 · nada mais será cobrado')}<div class="note-info">${ic('clock')}<span>Depois de 05/01 a API pausa, e os números são desligados 3 dias depois. <a>Exportar Inbox</a></span><button class="btn pri sm">Reativar assinatura</button></div>`))}
-  ${S('Conta suspensa','Faixa da suspensão + atalho para a página de pagar.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Fatura de 05/12 em aberto.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>${invList([['05/12/26','Constructor + 2 extras','R$ 326,80','open','pay'],INV[1]])}`))}
-  ${S('Reembolso possível','Só a 1ª cobrança, até 7 dias, uma vez (D-38). O botão some depois do prazo.', card(`${invList([['09/12/26','Solo · 1ª cobrança','R$ 37,00','paid','refund']])}<p class="hint2" style="font-size:13px;margin:0">Pode pedir reembolso até 16/12.</p>`))}
-  ${S('Reembolsada','Linha fica no histórico.', card(invList([['09/12/26','Solo · 1ª cobrança · estornado em 10/12','R$ 37,00','ref','none']])))}
+  ${S('Mudança agendada','Vinda de Mudar de plano.', card(`<div class="note-warn">${ic('clock')}<span><b>Muda para API (R$ 370/mês) em 05/01.</b> Até lá, nada muda. Nesse dia os agentes desligam e ficam guardados.</span><button class="btn sec sm">Cancelar mudança</button></div>`))}
+  ${S('Cancelada','Funciona até o fim do período pago (D-46).', card(`${subTop('Agentes 10','R$ 606,30','<span class="status s-idle"><span class="dot"></span>Cancelada</span>','Funciona até 05/01 · nada mais será cobrado')}<div class="note-info">${ic('clock')}<span>Depois de 05/01 a API pausa, e os números são desligados 3 dias depois. <a>Exportar Inbox</a></span><button class="btn pri sm">Reativar assinatura</button></div>`))}
+  ${S('Conta suspensa','Faixa da suspensão + atalho para a página de pagar.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Fatura de 05/12 em aberto.</span><span class="ba"><button class="btn dan sm">Pagar R$ 606,30</button></span></div>${invList([['05/12/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','open','pay'],INV[1]])}`))}
+  ${S('Reembolso possível','Só a 1ª cobrança, até 7 dias, uma vez (D-38). O botão some depois do prazo.', card(`${invList([['09/12/26','API · 1ª cobrança','R$ 37,00','paid','refund']])}<p class="hint2" style="font-size:13px;margin:0">Pode pedir reembolso até 16/12.</p>`))}
+  ${S('Reembolsada','Linha fica no histórico.', card(invList([['09/12/26','API · 1ª cobrança · estornado em 10/12','R$ 37,00','ref','none']])))}
   ${S('Faturas vazias (trial)','Diz quando sai a primeira.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><h3>Nenhuma fatura ainda</h3><p>A primeira sai em 16/12, quando o trial acaba: R$ 37,00 no Pix Automático.</p></div>`))}
   ${S('Faturas fora do ar','Só a aba falha; o resto da Conta segue.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos carregar as faturas agora.</b> Nada mudou na sua assinatura.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`))}
   ${S('Carregando','Esqueletos no formato das linhas.', card(`${sk('40%',22,14)}${sk('100%',44,8)}${sk('100%',44,8)}${sk('100%',44,0)}`))}
@@ -185,8 +187,8 @@ const amenu = ({orgs=false, dot=false}={}) => `<div class="menu amenu">
   <div class="msep"></div>
   <div class="mi">${ic('arrow')}Sair</div></div>`;
 const homeBg = `<div class="head"><div><h2>Início</h2><p>Clínica Sorriso · 12 instâncias no ar</p></div></div><div class="card" style="flex:1;opacity:.55"><div class="sk" style="height:22px;width:40%;margin-bottom:16px"></div><div class="sk" style="height:120px;margin-bottom:12px"></div><div class="sk" style="height:120px"></div></div>`;
-B.push(board('08','menu do avatar','abre pelo card do rodapé; conta, perfil e avisos em cima, tema no meio, ajuda e sair embaixo', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Constructor · 12 instâncias', open:true})}<div class="main">${homeBg}</div>${amenu()}</div>`));
-B.push(board('09','menu do avatar · duas organizações e fatura em aberto','convidada para outra organização: troca com um clique; ponto vermelho no avatar e na linha Conta', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Constructor · 12 instâncias', open:true, dot:true})}<div class="main">${homeBg}</div><div style="position:absolute;left:var(--space-6);bottom:104px">${amenu({orgs:true, dot:true}).replace('menu amenu','menu amenu" style="position:static')}</div></div>`));
+B.push(board('08','menu do avatar','abre pelo card do rodapé; conta, perfil e avisos em cima, tema no meio, ajuda e sair embaixo', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Agentes 10 · 12 instâncias', open:true})}<div class="main">${homeBg}</div>${amenu()}</div>`));
+B.push(board('09','menu do avatar · duas organizações e fatura em aberto','convidada para outra organização: troca com um clique; ponto vermelho no avatar e na linha Conta', `<div class="app">${side({project:'Todos os projetos', active:'inicio', mode:'live', plan:'Agentes 10 · 12 instâncias', open:true, dot:true})}<div class="main">${homeBg}</div><div style="position:absolute;left:var(--space-6);bottom:104px">${amenu({orgs:true, dot:true}).replace('menu amenu','menu amenu" style="position:static')}</div></div>`));
 
 const unsubPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
 B.push(board('10','descadastrar pelo e-mail','link no rodapé de cada aviso; funciona sem login e dá para desfazer', unsubPage(`<img class="mascot" src="${M}dormindo.png" alt=""><div class="acard"><div class="center" style="text-align:center"><h1>Você não recebe mais avisos de webhook pausado</h1><p class="lead">Para ${EM}. Os outros avisos e os e-mails de pagamento continuam.</p></div><button class="btn sec lg full">Desfazer</button><p class="fine">Quer mudar outros avisos? <a>Abrir Notificações</a></p></div>`)));
@@ -203,6 +205,14 @@ B.push(`<div><div class="blabel">S3 · Conta · notificações e menu <span>— 
   ${S('Menu · teclado','Setas navegam, Enter abre, Esc fecha e devolve o foco ao card.', `<div class="menu" style="width:272px"><div class="mi">${ic('file')}Conta e faturas</div><div class="mi f">${ic('user')}Perfil</div><div class="mi">${ic('alert')}Notificações</div></div>`)}
 </div></div>`);
 
+B.push(`<div><div class="blabel">S4 · Conta · histórico e franquia <span>— adicional de histórico (D-140) e clientes atendidos (D-136)</span></div><div class="sheet">
+  ${S('Subir o histórico','30 para 90 dias: cobra a diferença pró-rata hoje e vale na hora.', modal(`<h3>Guardar por 90 dias?</h3><p>Vale para os 12 números, texto e mídia. A partir de agora guardamos até 90 dias; o que já passou de 30 não volta.</p><div class="sum" style="margin-bottom:16px"><div class="l"><span>90 dias · R$ 19,90/mês</span><span>era R$ 9,90</span></div><div class="l"><span>Diferença até 05/01 (27 dias)</span><span>R$ 9,00</span></div><div class="l tot"><span>Cobrado hoje</span><span>R$ 9,00</span></div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Pagar R$ 9,00</button></div>`))}
+  ${S('Ligar o adicional','7 para 30 dias.', card(`<div class="sum"><div class="l"><span>Histórico de 30 dias · pró-rata até 05/01</span><span>+ R$ 9,90/mês</span></div><div class="l tot"><span>Cobrado hoje</span><span>R$ 8,91</span></div></div>`))}
+  ${S('Voltar a 7 dias','Vale no próximo ciclo e diz o que será apagado.', modal(`<h3>Voltar para 7 dias?</h3><ul><li>Vale a partir de 05/01. Até lá, nada muda.</li><li>Em 05/01, as conversas com mais de 7 dias são apagadas dos 12 números, texto e mídia.</li><li>O seu webhook já recebeu tudo: se você guarda do seu lado, nada se perde lá.</li></ul><div class="foot"><button class="btn sec">Manter 30 dias</button><button class="btn dan">Voltar para 7 dias em 05/01</button></div>`))}
+  ${S('Volta agendada','Aparece no bloco do histórico até a data.', card(`<div class="note-warn">${ic('clock')}<span><b>O histórico volta para 7 dias em 05/01.</b> As conversas mais antigas serão apagadas nesse dia.</span><button class="btn sec sm">Manter 30 dias</button></div>`))}
+  ${S('Clientes atendidos em 80%','A linha de uso fica amarela; o aviso completo está em Agentes e no e-mail.', card(`<div class="kv"><div class="r"><span>Clientes atendidos</span><span class="use warn"><i><b style="width:84%;background:var(--color-warn)"></b></i><b>6.720 de 8.000 · ciclo de 05/12 a 04/01</b></span><span></span></div></div>`))}
+  ${S('Plano API','Sem agente, sem linha de clientes atendidos; o histórico é igual.', card(`<div class="kv"><div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>3 de 3 instâncias</b></span><span></span></div><div class="r"><span>Histórico</span><b>7 dias · incluído</b><button class="btn sec sm">Mudar</button></div></div>`))}
+</div></div>`);
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Conta · estados</h1>
 <p>Cabeçalho e um card com abas: Assinatura, Faturas, Perfil, Notificações, Dados. Quadros 06–10 e S3 são o item 6 (notificações e menu do avatar). Recebe o trial (checkout), a mudança agendada (mudar de plano) e a fatura em aberto (suspensão).</p>
 <p><b>Decisões aplicadas:</b> reembolso por botão na linha da fatura, só enquanto vale · afiliados ficam fora (tela "Indicações" depois) · excluir conta exige cancelar antes.</p></div>` + B.join('');

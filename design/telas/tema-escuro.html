@@ -38,6 +38,13 @@ const SCR = [
   ['10','Suporte com IA','suporte',1,'painel aberto com diagnóstico e ação',820],
   ['11','Menu do avatar','conta',10,'tema escolhido no próprio menu',820],
   ['12','Conexão por QR','conexao',1,'o QR fica numa placa branca: o celular precisa ler',820],
+  ['13','Agentes','agentes',1,'lista, detalhe e o medidor da franquia de clientes atendidos',820],
+  ['14','Agente · editar e testar','agentes',3,'editor à esquerda e teste à direita; bolha do agente na cor de destaque',920],
+  ['15','Agentes no celular','agentes',10,'390 px: resumo com agentes, faixa de 80% e desligar',892],
+  ['16','Inbox · busca e agente','inbox',8,'termo marcado em amarelo, quem respondeu e a faixa de agente pausado',820],
+  ['17','Mudar de plano','plano',1,'escada nova com o aviso de extras e de franquia',820],
+  ['18','Cliente final · início','cliente-final',2,'a cor da agência ganha uma versão clara para o fundo escuro',852],
+  ['19','Clientes · marca','cliente-final',8,'lado da agência, com a prévia do painel do cliente',820],
 ];
 const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Tema escuro · ${title} <span>— ${sub}</span></div>${inner}</div>`;
 const B = SCR.map(([id,t,f,n,sub,h]) => board(id, t, sub, `<iframe class="scr" src="${f}.html?theme=dark&board=${n}" scrolling="no" style="height:${h}px"></iframe>`));
@@ -67,7 +74,7 @@ B.push(`<div><div class="blabel">S1 · Tema escuro · peças <span>— matriz de
     </div>
   </div>
   <div><div class="lbl">Faixas · a ordem é a do topo do painel</div><div style="display:grid;gap:10px;max-width:880px">
-    <div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Seus números continuam conectados.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>
+    <div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Seus números continuam conectados.</span><span class="ba"><button class="btn dan sm">Pagar R$ 606,30</button></span></div>
     <div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Instabilidade no WhatsApp.</b> Não é o seu código: envios podem atrasar.</span><span class="ba"><button class="btn sec sm">Ver status</button></span></div>
     <div class="banner info"><span class="bi">${ic('clock')}</span><span class="bt"><b>Seu teste acaba em 2 dias.</b> Cobramos R$ 37,00 em 12/12.</span></div>
     <div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>
