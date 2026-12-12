@@ -10,7 +10,8 @@ import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../env.js';
 
 const ALLOW_METHODS = 'GET, POST, PATCH, PUT, DELETE';
-const ALLOW_HEADERS = 'Content-Type, Accept';
+// X-Turnstile-Token: o painel manda o token do Turnstile do login (F2-01) neste header.
+const ALLOW_HEADERS = 'Content-Type, Accept, X-Turnstile-Token';
 const MAX_AGE_SECONDS = '600';
 
 /** Origens do painel, de `AUTH_TRUSTED_ORIGINS` (separadas por vírgula). */
