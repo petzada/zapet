@@ -49,6 +49,19 @@ export interface ToolContent {
   readonly guideHint: string;
   sendSnippets(instanceId: string): readonly Snippet[];
   webhookSnippets(): readonly Snippet[];
+  /**
+   * Passo 5 (D-81): o prompt (ou o passo a passo) para trocar a key e o id de teste pelos de
+   * produção. Nunca leva a key: ela vai direto para os segredos do app.
+   */
+  productionSnippets(change: ProductionChange): readonly Snippet[];
+}
+
+/** O que o passo 5 manda trocar no app. */
+export interface ProductionChange {
+  /** Id da instância de produção (`inst_...`), ou `INSTANCE_PLACEHOLDER` sem ela. */
+  readonly instanceId: string;
+  /** Se o webhook de produção já existe: aí o segredo dele também entra na troca. */
+  readonly webhook: boolean;
 }
 
 const docsLine = (): string[] =>
@@ -89,6 +102,44 @@ function webhookPrompt(stack: Stack): string {
     docsLine(),
   );
 }
+
+function productionPrompt(stack: Stack, change: ProductionChange): string {
+  const where = stack === 'supabase' ? 'the Supabase secret' : 'the server environment variable';
+  return lines(
+    "Switch this app's Zapet integration to production:",
+    `- Update ${where} ZAPET_API_KEY to the new zp_live_ key`,
+    `- Update ZAPET_INSTANCE_ID to ${change.instanceId}`,
+    change.webhook
+      ? [`- Update ${where} ZAPET_WEBHOOK_SECRET to the new production webhook secret (whsec_...)`]
+      : [],
+    `- Do not hardcode ${change.webhook ? 'any of these values' : 'either value'} in the code`,
+  );
+}
+
+const productionN8n = (change: ProductionChange): string =>
+  lines(
+    'Credencial Header Auth do Zapet',
+    'Troque o valor por "Bearer " + a key zp_live_ nova',
+    '',
+    'Nó HTTP Request',
+    `Troque o id da instância na URL por ${change.instanceId}`,
+    change.webhook
+      ? [
+          '',
+          'Nó Webhook',
+          'Nada muda: o Zapet entrega os eventos de produção na mesma URL',
+          'Se o fluxo confere a assinatura, use o segredo do webhook de produção',
+        ]
+      : [],
+  );
+
+const productionEnv = (change: ProductionChange): string =>
+  lines(
+    '# Variáveis do servidor (nunca no navegador)',
+    'ZAPET_API_KEY=zp_live_...        # a key de produção que você criou',
+    `ZAPET_INSTANCE_ID=${change.instanceId}`,
+    change.webhook ? ['ZAPET_WEBHOOK_SECRET=whsec_...  # o segredo do webhook de produção'] : [],
+  );
 
 const sendJs = (instanceId: string): string =>
   lines(
@@ -175,6 +226,7 @@ export function toolContent(tool: ToolId, apiOrigin: string): ToolContent {
         code('curl', 'curl', sendCurl(api, instanceId)),
       ],
       webhookSnippets: () => [walkthrough(webhookN8n())],
+      productionSnippets: (change) => [walkthrough(productionN8n(change))],
     };
   }
 
@@ -194,6 +246,9 @@ export function toolContent(tool: ToolId, apiOrigin: string): ToolContent {
         code('curl', 'curl', sendCurl(api, instanceId)),
       ],
       webhookSnippets: () => [code('js', 'JavaScript', webhookJs())],
+      productionSnippets: (change) => [
+        { ...code('env', 'Variáveis de ambiente', productionEnv(change)), copyLabel: 'Copiar' },
+      ],
     };
   }
 
@@ -221,6 +276,7 @@ export function toolContent(tool: ToolId, apiOrigin: string): ToolContent {
       code('curl', 'curl', sendCurl(api, instanceId)),
     ],
     webhookSnippets: () => [prompt(webhookPrompt(stack)), code('js', 'JavaScript', webhookJs())],
+    productionSnippets: (change) => [prompt(productionPrompt(stack, change))],
   };
 }
 

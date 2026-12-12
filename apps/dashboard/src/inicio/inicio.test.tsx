@@ -8,12 +8,17 @@ import { createFakeSession, fakeSandboxWorkspace } from '../shell/testing/fakes'
 import { instanceNameProblem, toolContent, webhookUrlProblem } from './content';
 import { elapsed, when } from './format';
 import { InicioRequestError } from './http';
-import { Inicio, SKIPPED_STORAGE_KEY } from './Inicio';
+import { COMPLETE_STORAGE_KEY, Inicio, SKIPPED_STORAGE_KEY } from './Inicio';
 import {
   createFakeInicio,
+  FAKE_LIVE_INSTANCE_ID,
+  FAKE_LIVE_KEY,
+  FAKE_LIVE_WEBHOOK_SECRET,
+  FAKE_WEBHOOK_URL,
   type FakeInicio,
   type FakeInicioOptions,
   fakeInstance,
+  fakeReadyForProduction,
   fakeTwoOfFive,
 } from './testing/fakes';
 
@@ -294,7 +299,11 @@ describe('personalização pela ferramenta (D-32)', () => {
   it('nenhum trecho traz uma key de verdade', () => {
     for (const tool of ['lovable', 'cursor', 'bolt', 'claude_code', 'n8n', 'own_code'] as const) {
       const content = toolContent(tool, API);
-      const all = [...content.sendSnippets('inst_abc'), ...content.webhookSnippets()];
+      const all = [
+        ...content.sendSnippets('inst_abc'),
+        ...content.webhookSnippets(),
+        ...content.productionSnippets({ instanceId: 'inst_abc', webhook: true }),
+      ];
       for (const snippet of all) expect(snippet.text).not.toMatch(/zp_(test|live)_[A-Za-z0-9]/);
     }
   });
@@ -681,5 +690,166 @@ describe('textos de tempo e conferências', () => {
     expect(webhookUrlProblem('meu-app')).toContain('não parece completa');
     expect(webhookUrlProblem('https://localhost/webhook')).toContain('só existe no seu computador');
     expect(webhookUrlProblem(WEBHOOK)).toBeNull();
+  });
+});
+
+describe('passo 5: levar seu app para produção (F3-22, D-81)', () => {
+  const ready = () => ({ snapshot: fakeReadyForProduction(NOW) });
+
+  it('depois do QR, abre o passo 5 com o prompt de troca e a instância de produção (folha S2)', async () => {
+    open({ ...ready(), tool: 'lovable' });
+    const card = await checklist();
+
+    expect(within(card).getByText('4 de 5')).toBeTruthy();
+    const current = within(card).getByRole('listitem', { current: 'step' });
+    expect(current.textContent).toContain('Levar seu app para produção');
+    expect(current.textContent).toContain(
+      'Seu número está conectado, mas seu app ainda usa a key e a instância de teste.',
+    );
+    const prompt = within(current).getByRole('tabpanel').textContent ?? '';
+    expect(prompt).toContain("Switch this app's Zapet integration to production:");
+    expect(prompt).toContain('Update the Supabase secret ZAPET_API_KEY to the new zp_live_ key');
+    expect(prompt).toContain(`Update ZAPET_INSTANCE_ID to ${FAKE_LIVE_INSTANCE_ID}`);
+    expect(prompt).not.toContain('ZAPET_WEBHOOK_SECRET');
+    expect(within(current).getByRole('tab', { name: 'Prompt p/ Lovable' })).toBeTruthy();
+    expect(within(current).getByRole('button', { name: 'Criar key de produção' })).toBeTruthy();
+    expect(within(current).getByRole('button', { name: 'Copiar webhook do teste' })).toBeTruthy();
+    expect(within(current).getByText('Esperando a 1ª chamada com a key de produção…')).toBeTruthy();
+  });
+
+  it('cria a key de produção ali mesmo: aparece uma vez, com copiar, até "Já copiei"', async () => {
+    const { api, user } = open(ready());
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Criar key de produção' }));
+
+    const reveal = await within(card).findByRole('region', { name: 'Key de produção' });
+    expect(within(reveal).getByText(FAKE_LIVE_KEY)).toBeTruthy();
+    expect(reveal.textContent).toContain('Copie agora: ela não aparece de novo.');
+    await user.click(within(reveal).getByRole('button', { name: 'Copiar' }));
+    expect(await navigator.clipboard.readText()).toBe(FAKE_LIVE_KEY);
+    expect(api.calls.createLiveKey).toBe(1);
+
+    // Criar a key não conclui o passo: só a 1ª chamada com ela.
+    expect(within(card).getByText('4 de 5')).toBeTruthy();
+    await user.click(within(reveal).getByRole('button', { name: 'Já copiei' }));
+    expect(within(card).queryByRole('region', { name: 'Key de produção' })).toBeNull();
+    expect(card.textContent).not.toContain(FAKE_LIVE_KEY);
+    // Depois, só o prefixo visível, e o botão vira "criar outra".
+    expect(card.textContent).toContain(`${FAKE_LIVE_KEY.slice(0, 12)}…`);
+    expect(within(card).getByRole('button', { name: 'Criar outra key de produção' })).toBeTruthy();
+  });
+
+  it('copia o webhook de teste para produção com 1 clique e o prompt passa a trocar o segredo', async () => {
+    const { api, user } = open({ ...ready(), tool: 'cursor' });
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Copiar webhook do teste' }));
+
+    const reveal = await within(card).findByRole('region', {
+      name: 'Segredo do webhook de produção',
+    });
+    expect(within(reveal).getByText(FAKE_LIVE_WEBHOOK_SECRET)).toBeTruthy();
+    expect(api.snapshot().production.webhookUrl).toBe(FAKE_WEBHOOK_URL);
+    expect(within(card).queryByRole('button', { name: 'Copiar webhook do teste' })).toBeNull();
+    expect(card.textContent).toContain(`Webhook de produção em ${FAKE_WEBHOOK_URL}`);
+    const prompt = within(card).getByRole('tabpanel').textContent ?? '';
+    expect(prompt).toContain('the server environment variable ZAPET_API_KEY');
+    expect(prompt).toContain('ZAPET_WEBHOOK_SECRET to the new production webhook secret');
+    expect(prompt).not.toContain('whsec_exemplo');
+  });
+
+  it('sem webhook de teste, não oferece copiar; sem instância de produção, aponta Instâncias', async () => {
+    const base = fakeReadyForProduction(NOW);
+    open({
+      snapshot: {
+        ...base,
+        webhookUrl: null,
+        production: { ...base.production, instanceId: null },
+      },
+    });
+    const card = await checklist();
+    const current = within(card).getByRole('listitem', { current: 'step' });
+
+    expect(within(current).queryByRole('button', { name: 'Copiar webhook do teste' })).toBeNull();
+    expect(current.textContent).toContain('Este projeto ainda não tem instância de produção.');
+    expect(within(current).getByRole('link', { name: 'Instâncias' }).getAttribute('href')).toBe(
+      '/instancias',
+    );
+    expect(within(current).getByRole('tabpanel').textContent).toContain(
+      'Update ZAPET_INSTANCE_ID to inst_...',
+    );
+  });
+
+  it('falha ao criar a key mostra o próximo passo que a API mandou', async () => {
+    const { user } = open({
+      ...ready(),
+      failCreateLiveKey: apiError(
+        422,
+        'O projeto já tem 20 keys ativas.',
+        'Revogue as keys sem uso deste projeto antes de criar outra.',
+      ),
+    });
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Criar key de produção' }));
+
+    expect((await within(card).findByRole('alert')).textContent).toBe(
+      'Revogue as keys sem uso deste projeto antes de criar outra.',
+    );
+  });
+
+  it('E2E com fakes: a 1ª chamada com zp_live_ fecha o passo 5 e o card "Tudo pronto" aparece uma vez', async () => {
+    const { api, user } = open(ready());
+    const card = await checklist();
+
+    await user.click(within(card).getByRole('button', { name: 'Criar key de produção' }));
+    await within(card).findByRole('region', { name: 'Key de produção' });
+    await user.click(within(card).getByRole('button', { name: 'Copiar webhook do teste' }));
+    await within(card).findByRole('region', { name: 'Segredo do webhook de produção' });
+
+    // O app troca a key e faz a 1ª chamada real: o evento chega pelo `subscribe`.
+    act(() => api.firstLiveCall());
+
+    const done = await screen.findByRole('region', { name: 'Primeiros passos concluídos' });
+    expect(
+      within(done).getByRole('heading', { name: 'Tudo pronto! Seu WhatsApp está no ar' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Primeiros passos' })).toBeNull();
+    expect(api.snapshot().steps.production).toMatchObject({ via: 'api' });
+
+    await user.click(within(done).getByRole('button', { name: 'Ir para o painel' }));
+    expect(localStorage.getItem(COMPLETE_STORAGE_KEY)).toBe('1');
+    const closed = await checklist();
+    expect(within(closed).getByText('5 de 5')).toBeTruthy();
+    expect(screen.getByText('Você concluiu os primeiros passos.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Primeiros passos concluídos' })).toBeNull();
+  });
+
+  it('o card "Tudo pronto" não volta depois de fechado', async () => {
+    localStorage.setItem(COMPLETE_STORAGE_KEY, '1');
+    const base = fakeReadyForProduction(NOW);
+    open({
+      snapshot: {
+        ...base,
+        steps: { ...base.steps, production: { at: NOW.toISOString(), via: 'api' } },
+      },
+    });
+    expect(within(await checklist()).getByText('5 de 5')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Primeiros passos concluídos' })).toBeNull();
+  });
+
+  it('cada ferramenta tem o prompt de troca, sem key nem segredo', () => {
+    for (const tool of ['lovable', 'cursor', 'bolt', 'claude_code', 'n8n', 'own_code'] as const) {
+      const snippets = toolContent(tool, API).productionSnippets({
+        instanceId: 'inst_live',
+        webhook: true,
+      });
+      expect(snippets.length).toBeGreaterThan(0);
+      for (const snippet of snippets) {
+        expect(snippet.text).toContain('inst_live');
+        expect(snippet.text).not.toMatch(/zp_live_[A-Za-z0-9]|whsec_[A-Za-z0-9]/);
+      }
+    }
   });
 });
