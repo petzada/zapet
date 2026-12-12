@@ -77,7 +77,7 @@ describe('WooviGateway: Pix Automático', () => {
       payer: SYNTHETIC_PIX_PAYER,
       journey: 'ONLY_RECURRENCY',
       firstChargeAt: NOW + 7 * 24 * 60 * 60_000,
-      comment: 'Zapet — assinatura mensal do plano Solo 🐾',
+      comment: 'Zapet — assinatura mensal do plano API 🐾',
     });
     expect(mandate).toMatchObject({
       id: 'UGF5bWVudFN1YnNjcmlwdGlvbjox',
