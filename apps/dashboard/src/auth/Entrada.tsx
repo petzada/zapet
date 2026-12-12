@@ -79,9 +79,14 @@ type View =
 /** Sem resposta do status, segue como cadastro aberto: a API recusa de qualquer jeito. */
 const UNKNOWN_STATUS: SignupStatus = { open: true, invite: null };
 
-/** Só caminho de dentro do painel: nada de mandar a pessoa para outro site depois de entrar. */
+/**
+ * Só caminho de dentro do painel: nada de mandar a pessoa para outro site depois de entrar. Recusa
+ * caractere de controle (tab e quebra de linha somem no parser de URL: `/\t/fora` vira `//fora`).
+ */
 export function safeNext(value: string | null): string | null {
   if (!value?.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: é exatamente o que recusamos.
+  if (/[\u0000-\u001f\u007f]/.test(value)) return null;
   const pathname = value.split(/[?#]/)[0];
   return pathname === paths.entrar ? null : value;
 }
@@ -330,6 +335,10 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
   const closedBeta = signup !== null && !signup.open;
   const firstVisit = view.kind === 'login' && !last && !invite && !closedBeta;
   const title = nextTitle(next);
+  // Veio da autorização de uma ferramenta de IA (F5-08, ferramentas.html, S1): depois de entrar,
+  // volta para ela. Sem sessão a página não sabe o nome da ferramenta.
+  const nextPath = next?.split(/[?#]/)[0];
+  const authorizing = nextPath === paths.autorizar || nextPath === paths.cli;
 
   return (
     <div className="auth entrada">
@@ -370,6 +379,16 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
             <span className="bt">
               <b>Sua sessão expirou.</b>{' '}
               {title ? `Entre de novo e voltamos para ${title}.` : 'Entre de novo para continuar.'}
+            </span>
+          </div>
+        )}
+        {authorizing && !sessionExpired && !signedIn && view.kind === 'login' && (
+          <div className="banner info" role="status">
+            <span className="bi">
+              <Icon name="lock" />
+            </span>
+            <span className="bt">
+              <b>Entre para autorizar a ferramenta.</b> Depois voltamos para esta página.
             </span>
           </div>
         )}

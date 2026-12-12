@@ -1,0 +1,463 @@
+/* Ferramentas de IA (F5-08, design/telas/ferramentas.html). Requer tokens.css, components.css e
+   shell.css do @zapet/ui, mais keys.css (a aba mora dentro de `.keys`) e entrada.css (a página
+   `/autorizar` veste `.auth.entrada`, com os mesmos botões, campos e notas).
+   As peças que o quadro traz em <style> (`.cando`, `.tl`, `.ttag`, `.pair-h`, `.or2`...) vêm para
+   cá com os mesmos valores. Cor, espaço e raio só por token. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: os estados vêm depois da base de cada peça, como no kit. */
+
+/* ── Número na aba (`.tabs .n` do kit) ── */
+.keys .ktab .n {
+  font-size: 11px;
+  background: var(--color-fill-1);
+  border-radius: 10px;
+  padding: 1px 6px;
+  margin-left: 6px;
+}
+
+/* ── Duas colunas: conectar e o que está conectado ── */
+.keys .ftools {
+  position: relative;
+  align-items: start;
+}
+.keys .conn-c {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+.keys .conn-c h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+}
+.keys .conn-c .lead {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.keys .conn-c .tools {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.keys .conn-c .chip {
+  appearance: none;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.keys .conn-c .chip:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  color: var(--color-text);
+}
+.keys .conn-c .chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.keys .conn-c .btn.add {
+  justify-self: start;
+  color: var(--color-on-primary);
+}
+.keys .conn-c .btn.add:hover {
+  background: var(--color-primary-hover);
+}
+.keys .or2 {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.keys .note-ok {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+}
+.keys .note-ok .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* Bloco de código (o `CodeBlock` do Início), com os ajustes de `inicio.css`. */
+.keys .conn-c .code .bar {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.keys .conn-c .code .tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.keys .conn-c .code .tab {
+  flex: none;
+  white-space: nowrap;
+}
+:where(.keys .conn-c .code) button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.keys .conn-c .code .copy {
+  flex: none;
+}
+.keys .conn-c .code .copy .ic {
+  width: 13px;
+  height: 13px;
+}
+.keys .conn-c .code .tab:focus-visible,
+.keys .conn-c .code .copy:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: 2px;
+}
+.keys .conn-c .code pre:focus-visible {
+  outline: 2px solid var(--color-code-text);
+  outline-offset: -2px;
+}
+
+/* ── O que a IA pode e não pode (também na página de autorização) ── */
+:is(.keys, .autorizar) .cando {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+:is(.keys, .autorizar) .cando ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-small);
+}
+:is(.keys, .autorizar) .cando li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+:is(.keys, .autorizar) .cando li .ic {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 2px;
+}
+:is(.keys, .autorizar) .cando .yes .ic {
+  color: var(--color-success-text);
+}
+:is(.keys, .autorizar) .cando .no .ic,
+:is(.keys, .autorizar) .cando .no li {
+  color: var(--color-text-muted);
+}
+:is(.keys, .autorizar) .cando h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+/* ── Lista de ferramentas conectadas ── */
+.keys .tlist {
+  min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.keys .tlist .note-warn .btn {
+  flex: none;
+}
+.keys .tl-sk {
+  height: 44px;
+  margin-bottom: 10px;
+}
+.keys .tl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.keys .tl {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: var(--radius-md);
+}
+.keys .tl + .tl {
+  margin-top: 2px;
+}
+.keys .tl:hover {
+  background: var(--color-fill-1);
+}
+.keys .tl .ti {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--color-fill-1);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+}
+.keys .tl .tx {
+  min-width: 0;
+}
+.keys .tl b {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--text-small);
+}
+.keys .tl b .nm {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keys .tl .s2 {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keys .ttag {
+  flex: none;
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin-left: 6px;
+}
+.keys .ttag.live {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.keys .ttag.test {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+.keys .tl-foot {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.keys .tl .btn.gho:hover {
+  background: var(--color-tint-hover);
+}
+
+/* Toast no canto da casca, como em Instâncias. */
+.keys .ftools .toasts {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.keys .ftools .toast .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.keys .modal .hint.err {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+
+@media (max-width: 900px) {
+  .keys .ftools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Página de autorização ── */
+.autorizar .acard .center {
+  text-align: center;
+}
+.autorizar .acard h1 {
+  overflow-wrap: anywhere;
+}
+.autorizar .acard h1.sm {
+  font-size: 20px;
+}
+.autorizar .acard .em {
+  font-weight: 700;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.autorizar .acard > .sk {
+  height: 24px;
+}
+.autorizar .acard > .sk.short {
+  width: 60%;
+  justify-self: center;
+}
+.autorizar .pair-h {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.autorizar .pair-h .lg {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 18px;
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.autorizar .pair-h .lg.z {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: none;
+  font-size: 15px;
+}
+.autorizar .pair-h .dots {
+  color: var(--color-text-placeholder);
+  letter-spacing: 4px;
+}
+.autorizar fieldset.field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.autorizar fieldset.field legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.autorizar select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  padding-right: var(--space-8);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+.autorizar select.inp:hover:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.autorizar select.inp:focus-visible {
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.autorizar .hint.err {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+.autorizar .acard .foot .btn {
+  flex: none;
+}
+
+@media (max-width: 680px) {
+  .autorizar .acard,
+  .autorizar .acard.w {
+    width: 100%;
+    padding: var(--space-6);
+  }
+  .autorizar :is(.cando, .opts.g2) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .autorizar .acard .foot {
+    flex-wrap: wrap;
+  }
+  .autorizar .acard .foot .grow {
+    flex-basis: 100%;
+  }
+}
+
+/* As fichas das ferramentas são um grupo (`fieldset`) sem a moldura do navegador. */
+.keys .conn-c fieldset.tools {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* ── Autorizar o terminal (quadro 06) ── */
+.autorizar .bigcode {
+  display: flex;
+  justify-content: center;
+}
+.autorizar .bigcode .pair span {
+  width: 44px;
+  height: 56px;
+}
+.autorizar .bigcode .pair .sep {
+  width: 10px;
+}
+.autorizar .origin {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  padding: var(--space-3) var(--space-4);
+}
+.autorizar .origin h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.autorizar .origin dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2) var(--space-4);
+}
+.autorizar .origin dt {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.autorizar .origin dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.autorizar .origin dd.mono,
+.autorizar .code-in {
+  font-family: var(--font-mono);
+}
+.autorizar .code-in {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.autorizar code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.autorizar .terms code {
+  color: var(--color-text);
+}
+
+@media (max-width: 680px) {
+  .autorizar .bigcode .pair span {
+    width: 32px;
+    height: 44px;
+  }
+  .autorizar .origin dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

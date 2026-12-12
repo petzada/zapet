@@ -565,6 +565,8 @@ describe('regras sem tela', () => {
     expect(safeNext('/\\fora.example.test')).toBeNull();
     expect(safeNext('https://fora.example.test')).toBeNull();
     expect(safeNext('/entrar?next=/entrar')).toBeNull();
+    expect(safeNext('/\t/fora.example.test')).toBeNull();
+    expect(safeNext('/\n/fora.example.test')).toBeNull();
     expect(safeNext(null)).toBeNull();
   });
 
