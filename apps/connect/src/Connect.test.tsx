@@ -32,15 +32,33 @@ function open(
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
+/**
+ * O status ao vivo abre num efeito passivo, que o React roda depois de pintar: o cartão pode
+ * aparecer antes do socket existir. Espera o socket (com relógio de verdade) em vez de supor.
+ */
+const liveSocket = () => vi.waitFor(() => FakeSocket.last());
+
+// Relógio falso e parado: o tempo só anda quando o teste manda (`advance`). Sem
+// `shouldAdvanceTime`, o contador do QR não depende da velocidade da máquina. Só os timers e a
+// data: o `setImmediate` fica de verdade, porque o jsdom o usa por dentro (ex.: a leitura da área
+// de transferência). O Testing Library só avança relógio falso no `findBy`/`waitFor` se achar um
+// `jest` global; este é o mínimo.
+const fakeTimersForTestingLibrary = {
+  advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms),
+};
 
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  });
   vi.setSystemTime(NOW);
+  vi.stubGlobal('jest', fakeTimersForTestingLibrary);
   FakeSocket.all = [];
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -57,7 +75,7 @@ describe('computador (quadro 01)', () => {
     expect(screen.getByText('Aguardando você escanear')).toBeTruthy();
     expect(fake.calls[0]?.route).toBe('page');
 
-    const socket = FakeSocket.last();
+    const socket = await liveSocket();
     expect(socket.url).toBe(`wss://api.example.test/connect/${FAKE_TOKEN}/live`);
     act(() => {
       socket.open();
@@ -311,9 +329,10 @@ describe('o link (quadro 05 e folha S1)', () => {
   it('cancelado pelo status ao vivo troca o cartão', async () => {
     open(createFakeApi({}));
     await heading(/Conecte o WhatsApp/);
+    const socket = await liveSocket();
     act(() => {
-      FakeSocket.last().open();
-      FakeSocket.last().emit({ status: 'revoked' });
+      socket.open();
+      socket.emit({ status: 'revoked' });
     });
     expect(await heading('Este link não vale mais')).toBeTruthy();
     expect(screen.getByText('Agência Exemplo')).toBeTruthy();
@@ -322,9 +341,10 @@ describe('o link (quadro 05 e folha S1)', () => {
   it('o status ao vivo reconecta se cair sem estado final, e não reconecta depois do 4002', async () => {
     open(createFakeApi({}));
     await heading(/Conecte o WhatsApp/);
+    const first = await liveSocket();
     act(() => {
-      FakeSocket.last().open();
-      FakeSocket.last().drop(1006);
+      first.open();
+      first.drop(1006);
     });
     expect(FakeSocket.all).toHaveLength(1);
     await advance(1_000);
