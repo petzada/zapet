@@ -12,6 +12,7 @@ const TABLES = [
   'projects',
   'api_keys',
   'instances',
+  'mcp_authorizations',
   'terms_acceptances',
   'subscriptions',
   'extra_purchases',
@@ -115,6 +116,11 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO connect_links (tenant_id, instance_id, token_hash, expires_at)
        VALUES ($1, $2, $3, now() + interval '24 hours')`,
       [tenantId, instance?.id, hash(connectToken)],
+    );
+    await tx.query(
+      `INSERT INTO mcp_authorizations (tenant_id, project_id, user_id, mode, client_id, authorized_at)
+       VALUES ($1, $2, $3, 'test', 'cliente-mcp', now())`,
+      [tenantId, projectId, user?.id],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });

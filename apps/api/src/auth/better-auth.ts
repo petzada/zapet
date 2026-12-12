@@ -11,6 +11,7 @@ import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import type postgres from 'postgres';
 import { canCreateUser } from '../invites/gate.js';
+import { MCP_DISABLED_PATHS, mcpOAuthPlugins } from '../mcp/oauth.js';
 import type { AuthConfig } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
 
@@ -49,6 +50,8 @@ export function createAuth(input: CreateAuthInput) {
     baseURL: config.baseURL,
     basePath: '/auth',
     trustedOrigins: [...config.trustedOrigins],
+    // Servidor OAuth do MCP (F5-03): a rota `/token` do plugin JWT não é usada.
+    disabledPaths: [...MCP_DISABLED_PATHS],
     telemetry: { enabled: false },
     logger: { level: 'error', disabled: true },
     database: {
@@ -121,6 +124,13 @@ export function createAuth(input: CreateAuthInput) {
         sendMagicLink: async ({ email, url }) => {
           await input.mailer({ to: email, url });
         },
+      }),
+      // MCP remoto (F5-03, D-94): OAuth por projeto e modo para Claude, Cursor e afins.
+      ...mcpOAuthPlugins({
+        db,
+        baseURL: config.baseURL,
+        trustedOrigins: config.trustedOrigins,
+        authorizeUrl: config.mcpAuthorizeUrl,
       }),
     ],
     databaseHooks: {

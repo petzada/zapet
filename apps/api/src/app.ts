@@ -18,6 +18,8 @@ import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { mcpDashboardRoutes } from './mcp/dashboard.js';
+import { type McpRoutesOptions, mcpDiscoveryRoutes, mcpRoutes } from './mcp/routes.js';
 import { messagesRoutes } from './messages/routes.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
 import { panelCors } from './middleware/panel-cors.js';
@@ -56,6 +58,8 @@ export interface AppDeps {
   readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
   /** Página do link de conexão (F3-05): nos testes, o `FakeProvider` e o rate limit falso. */
   readonly connect?: ConnectRoutesOptions;
+  /** MCP remoto (F5-03): nos testes, o sandbox, o fornecedor e o receptor de webhook falsos. */
+  readonly mcp?: Partial<McpRoutesOptions>;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -123,6 +127,34 @@ export function createApp(
   app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
+  // Ferramentas de IA (F5-03): autorizar projeto e modo, listar e desconectar, pela sessão.
+  app.route('/dashboard/mcp', mcpDashboardRoutes());
+  // MCP remoto (F5-03, D-94): OAuth ou key no Authorization; ferramentas, não navegador.
+  app.route(
+    '/mcp',
+    mcpRoutes({
+      logger: deps.logger,
+      onUnexpectedError: (error, info) =>
+        deps.reporter.capture(error, {
+          requestId: info.requestId,
+          method: 'POST',
+          route: `/mcp#${info.tool}`,
+          status: 500,
+        }),
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'POST',
+          route: '/mcp',
+          status: 0,
+        }),
+      ...deps.mcp,
+    }),
+  );
+  // Descoberta OAuth do MCP na raiz (RFC 9728 e RFC 8414), respondida pelo plugin `mcp()`.
+  app.route('/.well-known', mcpDiscoveryRoutes());
   // Página pública do link (`conectar.zapet.dev/<token>`), fora de `/v1`: o token é a credencial.
   app.route(
     '/connect',

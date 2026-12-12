@@ -57,6 +57,10 @@
 //   wrangler secret put CONNECT_BASE_URL  (opcional: base da URL do link; padrão conectar.zapet.dev)
 // O status ao vivo da página usa o DO LiveInspector abaixo, num objeto por link.
 //
+// MCP remoto (F5-03), em /mcp, com OAuth pelo mesmo Better Auth do login (/auth/oauth2/*) e a
+// descoberta em /.well-known/*. Usa os secrets do login; só a página de autorização é opcional:
+//   wrangler secret put MCP_AUTHORIZE_URL  (opcional: padrão <primeira origem do painel>/autorizar)
+//
 // Eventos do fornecedor (F3-03): consome a fila que o apps/ingress grava. A DLQ é criada uma vez,
 // antes do primeiro deploy com o consumidor:
 //   wrangler queues create zapet-ingress-events-dlq
