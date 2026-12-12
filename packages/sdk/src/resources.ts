@@ -3,6 +3,19 @@
 // que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
 import type { HttpClient, RequestOptions } from './core.js';
 import type {
+  CommunityCreateRequest,
+  CommunityGroupCreateRequest,
+  CommunityJoinRequestList,
+  CommunityJoinRequestsAnswer,
+  CommunityUpdateRequest,
+  Group,
+  GroupCreateRequest,
+  GroupInvite,
+  GroupInviteInfo,
+  GroupList,
+  GroupParticipantList,
+  GroupParticipantsUpdateRequest,
+  GroupUpdateRequest,
   InboxChat,
   InboxContact,
   InboxMessage,
@@ -210,6 +223,225 @@ export class Media {
   }
 }
 
+/**
+ * Criação que o WhatsApp não deduplica (grupo, comunidade, entrar por convite): sem repetição
+ * automática, porque repetir depois de um timeout criaria outro grupo. Quem quiser repetir passa
+ * `maxRetries` de propósito.
+ */
+function once(options?: RequestOptions): RequestOptions {
+  return { maxRetries: 0, ...options };
+}
+
+/** Grupos da instância (D-139). Só instâncias de produção, com liberação por conta. */
+export class Groups {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Grupos e comunidades de que o número participa, lidos agora no WhatsApp. */
+  list(instanceId: string, options?: RequestOptions): Promise<GroupList> {
+    return this.http.call('listGroups', { path: { instance_id: instanceId }, options });
+  }
+
+  /** Cria um grupo com o número da instância como admin. Não repete sozinho. */
+  create(instanceId: string, body: GroupCreateRequest, options?: RequestOptions): Promise<Group> {
+    return this.http.call('createGroup', {
+      path: { instance_id: instanceId },
+      body,
+      options: once(options),
+    });
+  }
+
+  get(instanceId: string, chatId: string, options?: RequestOptions): Promise<Group> {
+    return this.http.call('getGroup', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Nome, descrição, foto, configurações e mensagens temporárias. Mande só o que muda. */
+  update(
+    instanceId: string,
+    chatId: string,
+    body: GroupUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<Group> {
+    return this.http.call('updateGroup', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options,
+    });
+  }
+
+  participants(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<GroupParticipantList> {
+    return this.http.call('listGroupParticipants', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Adiciona, remove, promove ou rebaixa. O resultado chega em `group.participants_changed`. */
+  updateParticipants(
+    instanceId: string,
+    chatId: string,
+    body: GroupParticipantsUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<void> {
+    return this.http.call('updateGroupParticipants', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options,
+    });
+  }
+
+  invite(instanceId: string, chatId: string, options?: RequestOptions): Promise<GroupInvite> {
+    return this.http.call('getGroupInvite', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Invalida o convite atual e devolve o novo. */
+  revokeInvite(instanceId: string, chatId: string, options?: RequestOptions): Promise<GroupInvite> {
+    return this.http.call('revokeGroupInvite', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Nome, descrição e tamanho do grupo de um convite, sem entrar. */
+  inviteInfo(
+    instanceId: string,
+    inviteCode: string,
+    options?: RequestOptions,
+  ): Promise<GroupInviteInfo> {
+    return this.http.call('getGroupInviteInfo', {
+      path: { instance_id: instanceId, invite_code: inviteCode },
+      options,
+    });
+  }
+
+  /** Entra no grupo do convite. Não repete sozinho. */
+  acceptInvite(instanceId: string, inviteCode: string, options?: RequestOptions): Promise<Group> {
+    return this.http.call('acceptGroupInvite', {
+      path: { instance_id: instanceId, invite_code: inviteCode },
+      options: once(options),
+    });
+  }
+
+  /** Sai do grupo. Sem volta: só entra de novo por convite. */
+  leave(instanceId: string, chatId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('leaveGroup', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+}
+
+/** Comunidades da instância (D-139): subgrupos e aprovação de entrada. */
+export class Communities {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Cria uma comunidade (o WhatsApp cria junto o grupo de avisos). Não repete sozinho. */
+  create(
+    instanceId: string,
+    body: CommunityCreateRequest,
+    options?: RequestOptions,
+  ): Promise<Group> {
+    return this.http.call('createCommunity', {
+      path: { instance_id: instanceId },
+      body,
+      options: once(options),
+    });
+  }
+
+  /** Aprovação de entrada e quem vincula grupos. */
+  update(
+    instanceId: string,
+    chatId: string,
+    body: CommunityUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<Group> {
+    return this.http.call('updateCommunity', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options,
+    });
+  }
+
+  groups(instanceId: string, chatId: string, options?: RequestOptions): Promise<GroupList> {
+    return this.http.call('listCommunityGroups', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Cria um grupo já dentro da comunidade. Não repete sozinho. */
+  createGroup(
+    instanceId: string,
+    chatId: string,
+    body: CommunityGroupCreateRequest,
+    options?: RequestOptions,
+  ): Promise<Group> {
+    return this.http.call('createCommunityGroup', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options: once(options),
+    });
+  }
+
+  linkGroup(
+    instanceId: string,
+    chatId: string,
+    groupChatId: string,
+    options?: RequestOptions,
+  ): Promise<void> {
+    return this.http.call('linkCommunityGroup', {
+      path: { instance_id: instanceId, chat_id: chatId, group_chat_id: groupChatId },
+      options,
+    });
+  }
+
+  unlinkGroup(
+    instanceId: string,
+    chatId: string,
+    groupChatId: string,
+    options?: RequestOptions,
+  ): Promise<void> {
+    return this.http.call('unlinkCommunityGroup', {
+      path: { instance_id: instanceId, chat_id: chatId, group_chat_id: groupChatId },
+      options,
+    });
+  }
+
+  joinRequests(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<CommunityJoinRequestList> {
+    return this.http.call('listCommunityJoinRequests', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Aprova ou recusa pedidos (sem `participants`, todos os pendentes). */
+  answerJoinRequests(
+    instanceId: string,
+    chatId: string,
+    body: CommunityJoinRequestsAnswer,
+    options?: RequestOptions,
+  ): Promise<void> {
+    return this.http.call('answerCommunityJoinRequests', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options,
+    });
+  }
+}
+
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
 export const RESOURCE_OPERATIONS = {
   getHealth: 'zapet.health()',
@@ -228,4 +460,23 @@ export const RESOURCE_OPERATIONS = {
   listContacts: 'zapet.contacts.list()',
   uploadMedia: 'zapet.media.upload()',
   getMedia: 'zapet.media.get()',
+  listGroups: 'zapet.groups.list()',
+  createGroup: 'zapet.groups.create()',
+  getGroup: 'zapet.groups.get()',
+  updateGroup: 'zapet.groups.update()',
+  listGroupParticipants: 'zapet.groups.participants()',
+  updateGroupParticipants: 'zapet.groups.updateParticipants()',
+  getGroupInvite: 'zapet.groups.invite()',
+  revokeGroupInvite: 'zapet.groups.revokeInvite()',
+  getGroupInviteInfo: 'zapet.groups.inviteInfo()',
+  acceptGroupInvite: 'zapet.groups.acceptInvite()',
+  leaveGroup: 'zapet.groups.leave()',
+  createCommunity: 'zapet.communities.create()',
+  updateCommunity: 'zapet.communities.update()',
+  listCommunityGroups: 'zapet.communities.groups()',
+  createCommunityGroup: 'zapet.communities.createGroup()',
+  linkCommunityGroup: 'zapet.communities.linkGroup()',
+  unlinkCommunityGroup: 'zapet.communities.unlinkGroup()',
+  listCommunityJoinRequests: 'zapet.communities.joinRequests()',
+  answerCommunityJoinRequests: 'zapet.communities.answerJoinRequests()',
 } as const satisfies Record<OperationId, string>;

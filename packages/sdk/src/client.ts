@@ -1,6 +1,6 @@
 import { HttpClient, type RequestOptions, type ZapetOptions } from './core.js';
 import type { HealthResponse } from './generated/openapi.js';
-import { Chats, Contacts, Instances, Media, Messages } from './resources.js';
+import { Chats, Communities, Contacts, Groups, Instances, Media, Messages } from './resources.js';
 import { Webhooks } from './webhooks.js';
 
 /**
@@ -18,6 +18,8 @@ export class Zapet {
   readonly chats: Chats;
   readonly contacts: Contacts;
   readonly media: Media;
+  readonly groups: Groups;
+  readonly communities: Communities;
   readonly webhooks: Webhooks;
   private readonly http: HttpClient;
 
@@ -28,6 +30,8 @@ export class Zapet {
     this.chats = new Chats(this.http);
     this.contacts = new Contacts(this.http);
     this.media = new Media(this.http);
+    this.groups = new Groups(this.http);
+    this.communities = new Communities(this.http);
     this.webhooks = new Webhooks(options.webhookSecret);
   }
 

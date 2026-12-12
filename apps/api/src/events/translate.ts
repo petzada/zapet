@@ -11,6 +11,10 @@
 // - `message.status` só avança (`delivered` → `read`), nunca volta.
 // - `instance.disconnected.reason` vem do provider, com `unknown` para o que não é certo
 //   (D-93.7); `instance.phone_changed` sai da comparação do `wuid` com o último número (D-93.12).
+// - Menção em grupo (F8-06, D-138): `message.received` de grupo leva `mentions_me` quando a
+//   mensagem menciona o número da instância, por telefone ou pelo LID (`@lid`). O LID do próprio
+//   número é aprendido do `connection.update` (se vier) ou do eco `fromMe` num grupo, e fica em
+//   `instance_connections.lid`. Atrás da flag de grupos (`groupMentions`) até a prova real.
 //
 // Nada aqui escreve log: os dados têm telefone e conteúdo (D-40). Quem chama loga só contagens.
 import type {
@@ -55,6 +59,11 @@ export interface TranslateInput {
    * a F8-02 passar o valor de cada instância.
    */
   readonly mediaRetentionDays?: number;
+  /**
+   * Publica `mentions_me` no `message.received` de grupo (F8-06). Atrás da flag de grupos por
+   * conta até a prova real (D-109); desligado, o campo não sai (o LID é aprendido do mesmo jeito).
+   */
+  readonly groupMentions?: boolean;
 }
 
 export interface TranslateResult {
@@ -82,10 +91,17 @@ export async function translate(
 ): Promise<TranslateResult> {
   const drafts: Draft[] = [];
   const disconnectCodes: number[] = [];
-  const t = new Translator(tx, ctx, input.receivedAt, drafts, {
-    queue: [...(input.media ?? [])].sort((a, b) => a.index - b.index),
-    ...(input.mediaRetentionDays !== undefined && { retentionDays: input.mediaRetentionDays }),
-  });
+  const t = new Translator(
+    tx,
+    ctx,
+    input.receivedAt,
+    drafts,
+    {
+      queue: [...(input.media ?? [])].sort((a, b) => a.index - b.index),
+      ...(input.mediaRetentionDays !== undefined && { retentionDays: input.mediaRetentionDays }),
+    },
+    input.groupMentions === true,
+  );
   for (const event of input.events) {
     if (event.kind === 'disconnected' && event.code !== null) disconnectCodes.push(event.code);
     await t.handle(event);
@@ -119,6 +135,7 @@ class Translator {
   readonly #receivedAt: string;
   readonly #out: Draft[];
   readonly #media: { queue: IngressMedia[]; retentionDays?: number };
+  readonly #groupMentions: boolean;
 
   constructor(
     tx: TenantTx,
@@ -126,12 +143,14 @@ class Translator {
     receivedAt: string,
     out: Draft[],
     media: { queue: IngressMedia[]; retentionDays?: number },
+    groupMentions: boolean,
   ) {
     this.#tx = tx;
     this.#ctx = ctx;
     this.#receivedAt = receivedAt;
     this.#out = out;
     this.#media = media;
+    this.#groupMentions = groupMentions;
   }
 
   async handle(event: InboundEvent): Promise<void> {
@@ -147,7 +166,7 @@ class Translator {
       case 'message_deleted':
         return this.#deleted(event);
       case 'connected':
-        return this.#connected(event.phone);
+        return this.#connected(event.phone, event.lid);
       case 'disconnected':
         return this.#disconnected(event.reason);
       case 'contacts':
@@ -184,9 +203,14 @@ class Translator {
       const messageId =
         existing?.message_id ?? (await messageIdFor(this.#ctx.instanceId, event.messageId));
       await this.#upsertRow(event.messageId, messageId, chat.chat_id, false, 'phone', 'received');
+      const mentionsMe =
+        this.#groupMentions && chat.type === 'group'
+          ? await this.#mentionsMe(event.mentions)
+          : undefined;
       this.#emit('message.received', createdAt, false, 'phone', {
         chat,
         ...(sender && { sender }),
+        ...(mentionsMe !== undefined && { mentions_me: mentionsMe }),
         message: await this.#publicMessage(
           messageId,
           event.content,
@@ -197,6 +221,8 @@ class Translator {
       return;
     }
 
+    // No grupo, o autor do eco é o próprio número: é daqui que sai o LID dele (F8-06).
+    if (chat.type === 'group' && event.sender?.lid) await this.#learnOwnLid(event.sender);
     // Eco da própria instância (D-122.3). Já confirmado: repetição.
     if (existing && (existing.state === 'sent' || existing.state === 'received')) return;
     if (existing?.state === 'pending_echo' || existing?.state === 'failed') {
@@ -328,11 +354,17 @@ class Translator {
   // -------------------------------------------------------------------------------------------
   // Conexão
 
-  async #connected(phone: string | null): Promise<void> {
+  async #connected(phone: string | null, lid: string | null): Promise<void> {
     const previous = await this.#connection();
-    if (previous?.connected && (phone === null || previous.phone === phone)) return;
+    const changed = previous?.phone && phone && previous.phone !== phone;
+    // Outro número: o LID antigo era do outro número e não vale mais.
+    const ownLid = lid ?? (changed ? null : (previous?.lid ?? null));
+    if (previous?.connected && (phone === null || previous.phone === phone)) {
+      if (ownLid !== (previous.lid ?? null)) await this.#saveOwnLid(ownLid);
+      return;
+    }
     const current = phone ?? previous?.phone ?? null;
-    await this.#saveConnection(true, current);
+    await this.#saveConnection(true, current, ownLid);
     if (previous?.phone && phone && previous.phone !== phone) {
       // Outro número na mesma instância (D-93.12): o painel pergunta se arquiva a Inbox anterior.
       this.#emit(
@@ -351,27 +383,74 @@ class Translator {
     const previous = await this.#connection();
     // Já desconectada: repetição, nada a avisar.
     if (previous && !previous.connected) return;
-    await this.#saveConnection(false, previous?.phone ?? null);
+    await this.#saveConnection(false, previous?.phone ?? null, previous?.lid ?? null);
     this.#emit('instance.disconnected', this.#receivedAt, null, null, { reason }, null);
   }
 
-  async #connection(): Promise<{ connected: boolean; phone: string | null } | undefined> {
-    const [row] = await this.#tx.query<{ connected: boolean; phone: string | null }>(
-      `SELECT connected, phone FROM instance_connections
+  async #connection(): Promise<
+    { connected: boolean; phone: string | null; lid: string | null } | undefined
+  > {
+    const [row] = await this.#tx.query<{
+      connected: boolean;
+      phone: string | null;
+      lid: string | null;
+    }>(
+      `SELECT connected, phone, lid FROM instance_connections
         WHERE tenant_id = $1 AND instance_id = $2 FOR UPDATE`,
       [this.#ctx.tenantId, this.#ctx.instanceId],
     );
     return row;
   }
 
-  async #saveConnection(connected: boolean, phone: string | null): Promise<void> {
+  async #saveConnection(connected: boolean, phone: string | null, lid: string | null) {
     await this.#tx.query(
-      `INSERT INTO instance_connections (tenant_id, instance_id, connected, phone)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO instance_connections (tenant_id, instance_id, connected, phone, lid)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (instance_id) DO UPDATE
-         SET connected = EXCLUDED.connected, phone = EXCLUDED.phone, updated_at = now()
+         SET connected = EXCLUDED.connected, phone = EXCLUDED.phone, lid = EXCLUDED.lid,
+             updated_at = now()
        WHERE instance_connections.tenant_id = EXCLUDED.tenant_id`,
-      [this.#ctx.tenantId, this.#ctx.instanceId, connected, phone],
+      [this.#ctx.tenantId, this.#ctx.instanceId, connected, phone, lid],
+    );
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Menção em grupo (F8-06, D-138)
+
+  /** Grava o LID do próprio número (sem mexer no estado da conexão). */
+  async #saveOwnLid(lid: string | null): Promise<void> {
+    await this.#tx.query(
+      `INSERT INTO instance_connections (tenant_id, instance_id, connected, lid)
+       VALUES ($1, $2, false, $3)
+       ON CONFLICT (instance_id) DO UPDATE SET lid = EXCLUDED.lid, updated_at = now()
+       WHERE instance_connections.tenant_id = EXCLUDED.tenant_id`,
+      [this.#ctx.tenantId, this.#ctx.instanceId, lid],
+    );
+  }
+
+  /**
+   * Autor de um eco `fromMe` num grupo = o próprio número. Só aprende o LID quando não há
+   * contradição: se o eco trouxe telefone, ele precisa ser o número conectado.
+   */
+  async #learnOwnLid(self: InboundParty): Promise<void> {
+    const previous = await this.#connection();
+    if (self.phone && previous?.phone && self.phone !== previous.phone) return;
+    if (self.lid === (previous?.lid ?? null)) return;
+    await this.#saveOwnLid(self.lid);
+  }
+
+  /** A mensagem menciona o número da instância, pelo telefone ou pelo LID? */
+  async #mentionsMe(mentions: readonly InboundParty[]): Promise<boolean> {
+    if (mentions.length === 0) return false;
+    const [own] = await this.#tx.query<{ phone: string | null; lid: string | null }>(
+      `SELECT phone, lid FROM instance_connections WHERE tenant_id = $1 AND instance_id = $2`,
+      [this.#ctx.tenantId, this.#ctx.instanceId],
+    );
+    if (!own) return false;
+    return mentions.some(
+      (party) =>
+        (party.phone !== null && party.phone === own.phone) ||
+        (party.lid !== null && party.lid === own.lid),
     );
   }
 

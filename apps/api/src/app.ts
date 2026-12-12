@@ -17,6 +17,7 @@ import {
 } from './dashboard/playground.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { type GroupsRoutesOptions, groupsRoutes } from './groups/routes.js';
 import { inboxRoutes } from './inbox/routes.js';
 import { instancesRoutes } from './instances/routes.js';
 import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
@@ -66,6 +67,8 @@ export interface AppDeps {
   readonly connect?: ConnectRoutesOptions;
   /** Mídia (F3-07): nos testes, o relógio da URL assinada. */
   readonly media?: MediaDownloadOptions;
+  /** Grupos e comunidades (F8-06): nos testes, o `FakeProvider` no lugar do fornecedor real. */
+  readonly groups?: Pick<GroupsRoutesOptions, 'live'>;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -208,6 +211,22 @@ export function createApp(
 
   // Inbox (F3-06): conversas, contatos e mensagens guardadas, depois do envio (a mesma key).
   app.route('/v1/instances', inboxRoutes());
+  // Grupos e comunidades (F8-06, D-139): só produção, atrás da flag `groups.live` (D-109).
+  app.route(
+    '/v1/instances',
+    groupsRoutes({
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances/:id/groups',
+          status: 0,
+        }),
+      ...deps.groups,
+    }),
+  );
 
   // Mídia (F3-07): upload de 24 h e consulta com URL assinada nova, pela key do projeto.
   app.route('/v1/media', mediaRoutes(deps.media?.now ? { now: deps.media.now } : {}));
