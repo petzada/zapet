@@ -9,13 +9,17 @@
 // 4. Depois do commit, os eventos vão também para o inspetor ao vivo do painel (F2-12), por
 //    melhor esforço: falha ali não volta a mensagem para a fila. `instance.connected` também
 //    marca como usado o link de conexão que valia e avisa a página aberta dele (F3-05).
-// 5. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
+// 5. Kill-switch (F6-05, D-142): quedas `logged_out` e trocas de número entram como sinais na
+//    mesma transação (idempotentes pelo `evt_...`); havendo sinal novo, a avaliação e a pausa
+//    automática rodam depois do commit, por melhor esforço.
+// 6. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
 //
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
 import type { IngressEvent } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
+import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
 import { notifyConnectLinks } from '../connect/events.js';
 import type { Env } from '../env.js';
 import { recordInbox } from '../inbox/record.js';
@@ -46,6 +50,8 @@ export interface ConsumerDeps {
    * commit: o painel nunca mostra o que a transação desfez.
    */
   readonly live?: LiveNamespace | undefined;
+  /** Kill-switch (F6-05). Sem ele, os sinais de conexão não são gravados nem avaliados. */
+  readonly killSwitch?: KillSwitch | undefined;
 }
 
 export type ProcessOutcome =
@@ -111,8 +117,25 @@ export async function processIngressEvent(
     // Inbox (F3-06): mensagens e última mensagem da conversa, na mesma transação.
     await recordInbox(tx, ctx.tenantId, translated.events);
     await deps.sink.deliver(tx, ctx.tenantId, translated.events);
-    return translated;
+    const signals = deps.killSwitch
+      ? await deps.killSwitch.recordEvents(tx, ctx.tenantId, translated.events)
+      : 0;
+    return { ...translated, signals };
   });
+
+  if (deps.killSwitch && result.signals > 0) {
+    try {
+      await deps.killSwitch.evaluate(deps.db, ctx.tenantId);
+    } catch (error) {
+      // Os sinais já estão gravados: o próximo sinal avalia de novo. A entrega não volta à fila.
+      deps.logger({
+        level: 'error',
+        event: 'events_kill_switch_failed',
+        ...meta,
+        error_name: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  }
 
   await publishLiveEvents(deps.live, ctx.tenantId, result.events);
   await notifyConnectLinks(deps.db, deps.live, ctx, result.events);
@@ -180,6 +203,7 @@ export async function handleIngressQueue(
       sink: queue ? webhookSink(queue) : countingSink(logger),
       logger,
       live: env.LIVE_INSPECTOR,
+      killSwitch: createKillSwitch(),
     });
   } finally {
     await db.end();

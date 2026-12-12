@@ -23,6 +23,8 @@ const TABLES = [
   'instance_connections',
   'inbox_messages',
   'connect_links',
+  'abuse_signals',
+  'abuse_pauses',
 ] as const;
 
 interface Seed {
@@ -115,6 +117,17 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO connect_links (tenant_id, instance_id, token_hash, expires_at)
        VALUES ($1, $2, $3, now() + interval '24 hours')`,
       [tenantId, instance?.id, hash(connectToken)],
+    );
+    // Kill-switch (F6-05, migration 0017): sinal e pausa automática.
+    await tx.query(
+      `INSERT INTO abuse_signals (tenant_id, kind, dedupe_key, instance_id, occurred_at)
+       VALUES ($1, 'logged_out', $2, $3, now())`,
+      [tenantId, `evt_${name}1`, instance?.id],
+    );
+    await tx.query(
+      `INSERT INTO abuse_pauses (tenant_id, signal, observed, threshold, window_seconds)
+       VALUES ($1, 'logged_out', 3, 3, 604800)`,
+      [tenantId],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });
