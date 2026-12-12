@@ -1,21 +1,25 @@
-import { AGENCY_FROM, MIN_NUMBERS, type PlanId, recommendPlan } from '@zapet/pricing';
+import { AGENCY_FROM, MIN_NUMBERS, recommendPlan } from '@zapet/pricing';
 import { useState } from 'react';
 import {
-  API_PRICE,
+  ALL_IN,
+  API_BAND,
   type Cell,
   COMPARE_HEAD,
   COMPARE_ROWS,
   type Feature,
+  MOBILE_PLANS,
   PLANS,
   type Plan,
+  PRICING_LEDE,
+  PRICING_TITLE,
 } from './content.ts';
 import { Icon } from './Icon.tsx';
 import { WaitlistLink } from './WaitlistLink.tsx';
 
-/** Quadro 01 abre com 3 números: Agentes 3 em destaque. */
+/** Quadro 01 abre com 3 números e "Com agente" ligado: Agentes 3 em destaque. */
 const START_NUMBERS = 3;
 
-/** O contador fica entre 1 e "16+" (`AGENCY_FROM`); a conta em si é do @zapet/pricing (F1-02). */
+/** O contador fica entre 1 e "16+" (`AGENCY_FROM`); a conta em si é do @zapet/pricing. */
 export function clampNumbers(n: number): number {
   if (!Number.isFinite(n)) return MIN_NUMBERS;
   return Math.min(AGENCY_FROM, Math.max(MIN_NUMBERS, Math.trunc(n)));
@@ -27,15 +31,26 @@ export function recommendedBadge(extras: number): string {
   return `Recomendado + ${extras} extra${extras > 1 ? 's' : ''}`;
 }
 
+/** Valor do contador: "16+" só com agente, onde 16 é o Agência; sem agente, a conta é por número. */
+export function stepperValue(numbers: number, agent: boolean): string {
+  return agent && numbers >= AGENCY_FROM ? `${AGENCY_FROM}+` : `${numbers}`;
+}
+
 /**
- * Seção de preços da landing (quadros 06 e 07): recomendador, planos e comparativo.
- * O destaque e o selo mudam com a conta; nada pula de lugar (D-10). No celular a tabela
- * vira uma lista por plano.
+ * Seção de preços (quadros 06, 07 e S4 de site.html): recomendador com "Com agente", a faixa
+ * "Só a API", os cards da linha Agentes e do Agência, e o comparativo. O destaque e o selo
+ * mudam com a conta; nada pula de lugar. No celular a tabela vira uma lista por plano.
  */
-export function Pricing() {
-  const [numbers, setNumbers] = useState(START_NUMBERS);
-  // Os cards são da linha Agentes (escada da D-133); o API aparece na faixa abaixo.
-  const pick = recommendPlan(numbers, 'agents');
+export function Pricing({
+  startNumbers = START_NUMBERS,
+  startAgent = true,
+}: {
+  startNumbers?: number;
+  startAgent?: boolean;
+}) {
+  const [numbers, setNumbers] = useState(() => clampNumbers(startNumbers));
+  const [agent, setAgent] = useState(startAgent);
+  const pick = recommendPlan(numbers, agent ? 'agents' : 'api');
   const extras = pick.kind === 'self_serve' ? pick.extras : 0;
   const atMin = numbers <= MIN_NUMBERS;
   const atMax = numbers >= AGENCY_FROM;
@@ -43,11 +58,10 @@ export function Pricing() {
   return (
     <section className="sprice" id="precos">
       <span className="eb3">Preços</span>
-      <h2>Preço por número, sem surpresa</h2>
+      <h2>{PRICING_TITLE}</h2>
       <p className="lede2">
-        Toda a API em todos os planos.{' '}
-        <span className="only-wide">O que muda é quantos números de WhatsApp você conecta. </span>
-        Teste 7 dias com 1 número.
+        {PRICING_LEDE.short} <span className="only-wide">{PRICING_LEDE.wide} </span>
+        {PRICING_LEDE.end}
       </p>
 
       <div className="reco">
@@ -65,7 +79,7 @@ export function Pricing() {
           >
             −
           </button>
-          <span className="v">{atMax ? `${AGENCY_FROM}+` : numbers}</span>
+          <span className="v">{stepperValue(numbers, agent)}</span>
           <button
             type="button"
             className={atMax ? 'btn gho sm icon d' : 'btn gho sm icon'}
@@ -76,6 +90,16 @@ export function Pricing() {
             <Icon name="plus" />
           </button>
         </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={agent}
+          className={agent ? 'sw on' : 'sw'}
+          onClick={() => setAgent((on) => !on)}
+        >
+          Com agente
+          <i aria-hidden="true" />
+        </button>
         <span className="out" role="status">
           {pick.segments.map((s, i) =>
             // biome-ignore lint/suspicious/noArrayIndexKey: trechos fixos de uma frase, sem reordenar
@@ -87,18 +111,31 @@ export function Pricing() {
         ) : null}
       </div>
 
+      <div className={pick.plan === 'api' ? 'plan apiband rec' : 'plan apiband'}>
+        {pick.plan === 'api' ? <span className="badge2">{recommendedBadge(0)}</span> : null}
+        <div className="txt">
+          <h3>{API_BAND.title}</h3>
+          <div className="per">{API_BAND.text}</div>
+        </div>
+        <div className="pr">
+          {API_BAND.price}
+          <small> {API_BAND.unit}</small>
+        </div>
+        <WaitlistLink className={pick.plan === 'api' ? 'btn pri lg' : 'btn sec lg'}>
+          Entrar na lista
+        </WaitlistLink>
+      </div>
+
       <div className="plans">
         {PLANS.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} recommended={pick.plan} extras={extras} />
+          <PlanCard key={plan.id} plan={plan} isPick={plan.id === pick.plan} extras={extras} />
         ))}
       </div>
 
       <div className="allin">
         <Icon name="plus" />
         <span>
-          <b>Passou do plano?</b> Cada número extra custa o mesmo que um número do plano,
-          proporcional aos dias. <b>Só a API, sem agente?</b> {API_PRICE} por número, quantos
-          quiser. Sem fidelidade e sem plano anual por enquanto.
+          <b>{ALL_IN.lead}</b> {ALL_IN.text}
         </span>
       </div>
 
@@ -129,22 +166,17 @@ export function Pricing() {
       </table>
 
       <div className="plist">
-        {PLANS.map((plan) => (
+        {MOBILE_PLANS.map((plan) => (
           <details className="pl" key={plan.id} open={plan.id === 'agents_3'}>
             <summary>
               <span className="qh">
-                {plan.name} · {plan.id === 'agency' ? plan.price.toLowerCase() : plan.price}
+                {plan.head}
                 <Icon name="chev" />
               </span>
-              <span className="fr">
-                {plan.id === 'agency' ? plan.perNumber : `${plan.included} · ${plan.perNumber}`}
-              </span>
+              <span className="fr">{plan.fr}</span>
             </summary>
             <ul>
-              {plan.summary.map((line) => (
-                <FeatureLine key={line} feature={{ text: line }} />
-              ))}
-              {plan.features.map((feature) => (
+              {plan.items.map((feature) => (
                 <FeatureLine key={feature.text} feature={feature} />
               ))}
             </ul>
@@ -155,16 +187,7 @@ export function Pricing() {
   );
 }
 
-function PlanCard({
-  plan,
-  recommended,
-  extras,
-}: {
-  plan: Plan;
-  recommended: PlanId;
-  extras: number;
-}) {
-  const isPick = plan.id === recommended;
+function PlanCard({ plan, isPick, extras }: { plan: Plan; isPick: boolean; extras: number }) {
   return (
     <div className={isPick ? 'plan rec' : 'plan'}>
       {isPick ? <span className="badge2">{recommendedBadge(extras)}</span> : null}
@@ -174,7 +197,7 @@ function PlanCard({
         {plan.price}
         {plan.unit === '' ? null : <small> {plan.unit}</small>}
       </div>
-      <div className="per">{plan.perNumber}</div>
+      <div className="per">{plan.per}</div>
       <ul>
         {plan.features.map((feature) => (
           <FeatureLine key={feature.text} feature={feature} />
