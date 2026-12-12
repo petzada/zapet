@@ -1,8 +1,9 @@
-import { EXTRA_INSTANCE_CENTS, PLANS, planOptions } from '@zapet/pricing';
+import { PLANS, planOptions, planTotalCents, unitCents } from '@zapet/pricing';
 import { describe, expect, it } from 'vitest';
 import { MIN_CHARGE_CENTS } from './abacatepay/gateway.js';
 import {
   decideNewInstance,
+  extraUnitCents,
   includedInstances,
   instanceAllowance,
   MAX_EXTRAS_WITHOUT_REVIEW,
@@ -10,36 +11,44 @@ import {
   type PlanState,
   proratedExtraCents,
   requiredExtras,
+  retentionMonthlyCents,
 } from './plans.js';
 
 const state = (over: Partial<PlanState> = {}): PlanState => ({
-  plan: 'solo',
+  plan: 'api',
+  quantity: 1,
   extras: 0,
   extrasLimit: MAX_EXTRAS_WITHOUT_REVIEW,
   ...over,
 });
 
-describe('franquia (D-09), lida de @zapet/pricing', () => {
-  it('franquia e preço de cada plano vêm da tabela, sem cópia', () => {
-    for (const p of PLANS) {
-      const s = state({ plan: p.id });
+const agents = (plan: 'agents_1' | 'agents_3' | 'agents_10', over: Partial<PlanState> = {}) =>
+  state({ plan, quantity: null, ...over });
+
+describe('franquia e preço (D-133), lidos de @zapet/pricing', () => {
+  it('Agentes: franquia e preço de cada degrau vêm da tabela, sem cópia', () => {
+    for (const p of PLANS.filter((x) => x.line === 'agents')) {
+      const s = state({ plan: p.id, quantity: null });
       expect(includedInstances(s)).toBe(p.included);
       expect(monthlyTotalCents(s)).toBe(p.monthlyCents);
     }
-    expect([1, 3, 10]).toEqual(PLANS.map((p) => includedInstances(state({ plan: p.id }))));
   });
 
-  it('extras somam na franquia e no total a R$ 39,90 (D-10)', () => {
-    const s = state({ plan: 'builder', extras: 2 });
-    expect(instanceAllowance(s)).toBe(5);
-    expect(monthlyTotalCents(s)).toBe(9700 + 2 * EXTRA_INSTANCE_CENTS);
+  it('API: a franquia é a quantidade contratada, a R$ 37 cada', () => {
+    expect(includedInstances(state({ quantity: 7 }))).toBe(7);
+    expect(monthlyTotalCents(state({ quantity: 7 }))).toBe(7 * 3700);
+    expect(() => includedInstances(state({ quantity: null }))).toThrow(RangeError);
+    expect(() => includedInstances(state({ quantity: 0 }))).toThrow(RangeError);
   });
 
-  it('o total bate com as opções do recomendador de @zapet/pricing', () => {
+  it('o total bate com as opções do recomendador nas duas linhas', () => {
     for (let n = 1; n <= 15; n++) {
-      for (const o of planOptions(n)) {
-        expect(monthlyTotalCents(state({ plan: o.plan, extras: o.extras }))).toBe(o.totalCents);
+      for (const o of planOptions(n, 'agents')) {
+        expect(monthlyTotalCents(agents(o.plan as 'agents_1', { extras: o.extras }))).toBe(
+          o.totalCents,
+        );
       }
+      expect(monthlyTotalCents(state({ quantity: n }))).toBe(planTotalCents('api', n));
     }
   });
 
@@ -47,32 +56,83 @@ describe('franquia (D-09), lida de @zapet/pricing', () => {
     const s = state({ plan: 'agency', agency: { included: 60, monthlyCents: 132000 } });
     expect(instanceAllowance(s)).toBe(60);
     expect(monthlyTotalCents(s)).toBe(132000);
+    expect(extraUnitCents(s)).toBe(2200);
     expect(() => includedInstances(state({ plan: 'agency' }))).toThrow(RangeError);
     expect(() =>
       includedInstances(state({ plan: 'agency', agency: { included: 0, monthlyCents: 1 } })),
     ).toThrow(RangeError);
   });
+});
 
-  it('downgrade: o excedente vira extra (D-45); Constructor → Solo com 10 dá R$ 396,10', () => {
-    const extras = requiredExtras({ plan: 'solo' }, 10);
-    expect(extras).toBe(9);
-    expect(monthlyTotalCents(state({ plan: 'solo', extras }))).toBe(39610);
-    expect(requiredExtras({ plan: 'constructor' }, 4)).toBe(0);
+describe('número extra pelo unitário do plano (D-134)', () => {
+  it('cada plano cobra o extra pelo próprio unitário', () => {
+    expect(extraUnitCents(state())).toBe(3700);
+    expect(extraUnitCents(agents('agents_1'))).toBe(9700);
+    expect(extraUnitCents(agents('agents_3'))).toBe(6567);
+    expect(extraUnitCents(agents('agents_10'))).toBe(4970);
+    for (const p of PLANS) expect(extraUnitCents(state({ plan: p.id }))).toBe(unitCents(p.id));
+  });
+
+  it('extras somam na franquia e no total pelo unitário', () => {
+    const s = agents('agents_3', { extras: 2 });
+    expect(instanceAllowance(s)).toBe(5);
+    expect(monthlyTotalCents(s)).toBe(19700 + 2 * 6567);
+    const api = state({ quantity: 3, extras: 2 });
+    expect(instanceAllowance(api)).toBe(5);
+    expect(monthlyTotalCents(api)).toBe(5 * 3700);
+  });
+
+  it('downgrade: o excedente vira extra pelo unitário do plano novo (D-45)', () => {
+    const extras = requiredExtras(agents('agents_1'), 4);
+    expect(extras).toBe(3);
+    expect(monthlyTotalCents(agents('agents_1', { extras }))).toBe(4 * 9700);
+    expect(requiredExtras(agents('agents_10'), 4)).toBe(0);
+    // Agentes → API (D-137): mesma quantidade, sem extra.
+    expect(requiredExtras(state({ quantity: 10 }), 10)).toBe(0);
+  });
+});
+
+describe('add-on de retenção (D-140)', () => {
+  it('7 dias de base sem custo; 30 dias + R$ 9,90; 90 dias + R$ 19,90', () => {
+    expect(retentionMonthlyCents({})).toBe(0);
+    expect(retentionMonthlyCents({ retentionDays: 7 })).toBe(0);
+    expect(retentionMonthlyCents({ retentionDays: 30 })).toBe(990);
+    expect(retentionMonthlyCents({ retentionDays: 90 })).toBe(1990);
+  });
+
+  it('um preço só para todos os números do plano', () => {
+    expect(monthlyTotalCents(state({ quantity: 1, retentionDays: 30 }))).toBe(3700 + 990);
+    expect(monthlyTotalCents(state({ quantity: 20, retentionDays: 30 }))).toBe(20 * 3700 + 990);
+    expect(monthlyTotalCents(agents('agents_10', { extras: 2, retentionDays: 90 }))).toBe(
+      49700 + 2 * 4970 + 1990,
+    );
+  });
+
+  it('rejeita retenção fora da tabela', () => {
+    expect(() => monthlyTotalCents(state({ retentionDays: 14 as never }))).toThrow(RangeError);
   });
 });
 
 describe('nova instância: franquia, extra e teto (D-86)', () => {
   it('dentro da franquia, cria sem cobrar', () => {
-    expect(
-      decideNewInstance(state({ plan: 'builder' }), { liveInstances: 2, pendingExtras: 0 }),
-    ).toEqual({ kind: 'included', allowance: 3 });
+    expect(decideNewInstance(agents('agents_3'), { liveInstances: 2, pendingExtras: 0 })).toEqual({
+      kind: 'included',
+      allowance: 3,
+    });
   });
 
-  it('acima da franquia, exige extra pago antes de liberar', () => {
+  it('acima da franquia, exige extra pelo unitário do plano, pago antes de liberar', () => {
     expect(decideNewInstance(state(), { liveInstances: 1, pendingExtras: 0 })).toEqual({
       kind: 'extra_required',
       allowance: 1,
-      extraCents: EXTRA_INSTANCE_CENTS,
+      extraCents: 3700,
+      planName: 'API',
+    });
+    expect(decideNewInstance(agents('agents_3'), { liveInstances: 3, pendingExtras: 0 })).toEqual({
+      kind: 'extra_required',
+      allowance: 3,
+      extraCents: 6567,
+      planName: 'Agentes 3',
     });
   });
 
@@ -139,38 +199,44 @@ describe('nova instância: franquia, extra e teto (D-86)', () => {
   });
 });
 
-describe('pró-rata do extra (D-10)', () => {
+describe('pró-rata do extra pelo unitário (D-134)', () => {
   const start = new Date('2027-01-10T15:00:00Z');
   const end = new Date('2027-02-09T15:00:00Z'); // 30 dias
+  const api = { unitCents: 3700, start, end };
 
   it('no 1º dia, valor cheio', () => {
-    expect(proratedExtraCents({ start, end, at: start })).toBe(EXTRA_INSTANCE_CENTS);
+    expect(proratedExtraCents({ ...api, at: start })).toBe(3700);
+    expect(proratedExtraCents({ ...api, unitCents: 6567, at: start })).toBe(6567);
   });
 
   it('na metade, metade', () => {
     const at = new Date('2027-01-25T15:00:00Z');
-    expect(proratedExtraCents({ start, end, at })).toBe(1995);
+    expect(proratedExtraCents({ ...api, at })).toBe(1850);
+    expect(proratedExtraCents({ ...api, unitCents: 6567, at })).toBe(3284);
   });
 
   it('dia começado conta inteiro', () => {
     const at = new Date('2027-01-25T16:00:00Z'); // 14 dias e 23 h restantes
-    expect(proratedExtraCents({ start, end, at })).toBe(1995);
+    expect(proratedExtraCents({ ...api, at })).toBe(1850);
   });
 
   it('no último dia, um dia, nunca abaixo de R$ 1,00', () => {
     const at = new Date('2027-02-09T14:00:00Z');
-    expect(proratedExtraCents({ start, end, at })).toBe(133);
-    const longo = { start, end: new Date('2027-05-10T15:00:00Z') };
+    expect(proratedExtraCents({ ...api, at })).toBe(123);
+    const longo = { ...api, end: new Date('2027-05-10T15:00:00Z') };
     expect(proratedExtraCents({ ...longo, at: new Date('2027-05-10T14:59:00Z') })).toBe(
       MIN_CHARGE_CENTS,
     );
   });
 
-  it('rejeita compra fora do ciclo ou ciclo inválido', () => {
-    expect(() => proratedExtraCents({ start, end, at: end })).toThrow(RangeError);
-    expect(() => proratedExtraCents({ start, end, at: new Date('2027-01-01T00:00:00Z') })).toThrow(
+  it('rejeita compra fora do ciclo, ciclo inválido ou unitário inválido', () => {
+    expect(() => proratedExtraCents({ ...api, at: end })).toThrow(RangeError);
+    expect(() => proratedExtraCents({ ...api, at: new Date('2027-01-01T00:00:00Z') })).toThrow(
       RangeError,
     );
-    expect(() => proratedExtraCents({ start: end, end: start, at: start })).toThrow(RangeError);
+    expect(() => proratedExtraCents({ ...api, start: end, end: start, at: start })).toThrow(
+      RangeError,
+    );
+    expect(() => proratedExtraCents({ ...api, unitCents: 0, at: start })).toThrow(RangeError);
   });
 });

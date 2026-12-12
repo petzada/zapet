@@ -6,29 +6,39 @@
 
 import {
   AGENCY_NAME,
-  EXTRA_INSTANCE_CENTS,
+  type AgentsPlanId,
+  AI_CLIENTS,
+  BASE_RETENTION_DAYS,
+  extraNumberCents,
+  FEATURE_LABELS,
   formatBRL,
+  formatCount,
+  getPlan,
+  hasFeature,
+  type PlanFeature,
   type PlanId,
-  PLANS as PRICE_TABLE,
   type SelfServePlan,
-  type SelfServePlanId,
 } from '@zapet/pricing';
 import { SITE } from './config.ts';
 
-const tier = (id: SelfServePlanId): SelfServePlan =>
-  PRICE_TABLE.find((p) => p.id === id) as SelfServePlan;
+// Escada nova (D-133). Ajuste mínimo da F8-01 para o site compilar: os cards mostram a linha
+// Agentes e o Agência; o API aparece na faixa abaixo dos cards. O redesenho é da F8-09.
 const numbersLabel = (n: number): string => `${n} ${n === 1 ? 'número' : 'números'}`;
 const monthly = (p: SelfServePlan): string => formatBRL(p.monthlyCents);
 const perNumber = (p: SelfServePlan): string => formatBRL(Math.round(p.monthlyCents / p.included));
+const extraPrice = (p: SelfServePlan): string => formatBRL(extraNumberCents(p.id));
+const aiClients = (id: AgentsPlanId): string =>
+  `${formatCount(AI_CLIENTS[id])} clientes atendidos por mês`;
 const audiencePlan = (p: SelfServePlan): string =>
   `${p.name} · ${numbersLabel(p.included)} · ${monthly(p)}/mês`;
 
-/** Número extra acima da franquia (D-10). */
-export const EXTRA_PRICE = formatBRL(EXTRA_INSTANCE_CENTS);
+const API = getPlan('api');
+const AGENTS_1 = getPlan('agents_1');
+const AGENTS_3 = getPlan('agents_3');
+const AGENTS_10 = getPlan('agents_10');
 
-const SOLO = tier('solo');
-const BUILDER = tier('builder');
-const CONSTRUCTOR = tier('constructor');
+/** Plano só de API: R$ 37 por número, quantos quiser (D-133). */
+export const API_PRICE = formatBRL(API.monthlyCents);
 
 export const PROMPT_TAB = 'Prompt p/ Lovable';
 export const PROMPT = `Quando um paciente marcar consulta, mande
@@ -50,19 +60,19 @@ export const AUDIENCES: readonly Audience[] = [
     id: 'vibecoder',
     label: 'Vibecoder',
     use: 'Seu app no Lovable ou no Bolt avisa os clientes no WhatsApp. Um prompt e pronto.',
-    plan: audiencePlan(SOLO),
+    plan: audiencePlan(API),
   },
   {
     id: 'freelancer',
     label: 'Freelancer',
     use: 'Entregue sistemas para clínicas e conecte o WhatsApp de cada uma por link, sem pedir o celular emprestado.',
-    plan: audiencePlan(BUILDER),
+    plan: audiencePlan(AGENTS_3),
   },
   {
     id: 'agencia',
     label: 'Agência',
     use: 'Um projeto por cliente, keys separadas e uma fatura só, do 1º ao 10º número.',
-    plan: audiencePlan(CONSTRUCTOR),
+    plan: audiencePlan(AGENTS_10),
   },
 ];
 
@@ -108,7 +118,7 @@ export const BILLING_FAQ: readonly Question[] = [
   },
   {
     q: 'O que acontece se eu passar do plano?',
-    a: `Você pode somar números extras por ${EXTRA_PRICE} cada ou trocar de plano. O painel mostra o que sai mais barato.`,
+    a: `Cada número extra custa o mesmo que um número do seu plano (${extraPrice(API)} no ${API.name}, ${extraPrice(AGENTS_10)} no ${AGENTS_10.name}), ou você troca de plano. O painel mostra o que sai mais barato.`,
   },
 ];
 
@@ -119,9 +129,7 @@ export interface Feature {
 
 const ALL_PLANS: readonly Feature[] = [
   { text: 'Toda a API, webhook, MCP e Playground' },
-  { text: 'Inbox com 90 dias de conversas' },
-  { text: 'Keys separadas por projeto' },
-  { text: 'Link de conexão com a marca Zapet' },
+  { text: `Inbox com ${BASE_RETENTION_DAYS} dias de conversas` },
 ];
 
 export interface Plan {
@@ -152,18 +160,27 @@ function selfServe(p: SelfServePlan, features: readonly Feature[]): Plan {
       p.included === 1
         ? `${numbersLabel(1)} · ${each}`
         : `${numbersLabel(p.included)} · ${each} cada`,
-      `Número extra ${EXTRA_PRICE}`,
+      `Número extra ${extraPrice(p)}`,
     ],
   };
 }
 
+/** O agente ainda não está no ar: tudo dele sai como "em breve" (D-68). */
+const soon = (feature: PlanFeature): Feature => ({ text: FEATURE_LABELS[feature], soon: true });
+
 export const PLANS: readonly Plan[] = [
-  selfServe(SOLO, ALL_PLANS),
-  selfServe(BUILDER, ALL_PLANS),
-  selfServe(CONSTRUCTOR, [
-    { text: `Tudo do ${BUILDER.name}` },
-    { text: 'Link de conexão com a sua marca', soon: true },
-    { text: 'Membros de time', soon: true },
+  selfServe(AGENTS_1, [...ALL_PLANS, soon('agent'), { text: aiClients('agents_1'), soon: true }]),
+  selfServe(AGENTS_3, [
+    { text: `Tudo do ${AGENTS_1.name}` },
+    soon('agent_integrations'),
+    soon('multi_agent'),
+    soon('branded_connect_link'),
+    { text: aiClients('agents_3'), soon: true },
+  ]),
+  selfServe(AGENTS_10, [
+    { text: `Tudo do ${AGENTS_3.name}` },
+    soon('team_members'),
+    { text: aiClients('agents_10'), soon: true },
   ]),
   {
     id: 'agency',
@@ -173,8 +190,9 @@ export const PLANS: readonly Plan[] = [
     unit: '',
     perNumber: 'preço combinado por volume',
     features: [
-      { text: `Tudo do ${CONSTRUCTOR.name}` },
-      { text: 'Painel do cliente com a sua marca', soon: true },
+      { text: `Tudo do ${AGENTS_10.name}` },
+      soon('white_label'),
+      soon('frontier_model'),
       { text: 'Conversa direta com o fundador' },
     ],
     summary: ['Quantos números precisar', 'Preço combinado por volume'],
@@ -184,23 +202,44 @@ export const PLANS: readonly Plan[] = [
 /** Célula do comparativo: texto, incluído, não incluído ou "em breve". */
 export type Cell = string | 'yes' | 'no' | 'soon';
 
-export const COMPARE_HEAD = [SOLO.name, BUILDER.name, CONSTRUCTOR.name, AGENCY_NAME] as const;
+export const COMPARE_HEAD = [AGENTS_1.name, AGENTS_3.name, AGENTS_10.name, AGENCY_NAME] as const;
+
+const COMPARE_IDS: readonly PlanId[] = ['agents_1', 'agents_3', 'agents_10', 'agency'];
+const SHIPPED: readonly PlanFeature[] = ['api'];
+const featureRow = (feature: PlanFeature) => ({
+  label: FEATURE_LABELS[feature],
+  cells: COMPARE_IDS.map((id) =>
+    hasFeature(id, feature) ? (SHIPPED.includes(feature) ? 'yes' : 'soon') : 'no',
+  ) as unknown as readonly [Cell, Cell, Cell, Cell],
+});
 
 export const COMPARE_ROWS: readonly { label: string; cells: readonly [Cell, Cell, Cell, Cell] }[] =
   [
     {
       label: 'Números incluídos',
-      cells: [`${SOLO.included}`, `${BUILDER.included}`, `${CONSTRUCTOR.included}`, 'sob medida'],
+      cells: [
+        `${AGENTS_1.included}`,
+        `${AGENTS_3.included}`,
+        `${AGENTS_10.included}`,
+        'sob medida',
+      ],
     },
     {
       label: 'Preço por número',
-      cells: [perNumber(SOLO), perNumber(BUILDER), perNumber(CONSTRUCTOR), 'combinado'],
+      cells: [perNumber(AGENTS_1), perNumber(AGENTS_3), perNumber(AGENTS_10), 'combinado'],
     },
-    { label: 'Número extra', cells: [EXTRA_PRICE, EXTRA_PRICE, EXTRA_PRICE, 'combinado'] },
-    { label: 'API, webhook, MCP, Playground e Inbox', cells: ['yes', 'yes', 'yes', 'yes'] },
-    { label: 'Keys separadas por projeto', cells: ['yes', 'yes', 'yes', 'yes'] },
-    { label: 'Link de conexão com a marca Zapet', cells: ['yes', 'yes', 'yes', 'yes'] },
-    { label: 'Link de conexão com a sua marca', cells: ['no', 'no', 'soon', 'soon'] },
-    { label: 'Membros de time', cells: ['no', 'no', 'soon', 'soon'] },
-    { label: 'Painel do cliente final com a sua marca', cells: ['no', 'no', 'no', 'soon'] },
+    {
+      label: 'Número extra',
+      cells: [extraPrice(AGENTS_1), extraPrice(AGENTS_3), extraPrice(AGENTS_10), 'combinado'],
+    },
+    {
+      label: 'Clientes atendidos por mês',
+      cells: [
+        formatCount(AI_CLIENTS.agents_1),
+        formatCount(AI_CLIENTS.agents_3),
+        formatCount(AI_CLIENTS.agents_10),
+        'combinado',
+      ],
+    },
+    ...(Object.keys(FEATURE_LABELS) as PlanFeature[]).map(featureRow),
   ];

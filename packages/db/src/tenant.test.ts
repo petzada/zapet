@@ -88,13 +88,13 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       'INSERT INTO instance_connections (tenant_id, instance_id, connected) VALUES ($1, $2, false)',
       [tenantId, instance?.id],
     );
-    await tx.query('INSERT INTO subscriptions (tenant_id, plan) VALUES ($1, $2)', [
+    await tx.query('INSERT INTO subscriptions (tenant_id, plan, quantity) VALUES ($1, $2, 1)', [
       tenantId,
-      'solo',
+      'api',
     ]);
     await tx.query(
       `INSERT INTO extra_purchases (tenant_id, method, amount_cents, charge_key, expires_at)
-       VALUES ($1, 'card', 3990, $2, now() + interval '1 hour')`,
+       VALUES ($1, 'card', 3700, $2, now() + interval '1 hour')`,
       [tenantId, `zapet:extra:${name}:1`],
     );
     const [endpoint] = await tx.query<{ id: string }>(

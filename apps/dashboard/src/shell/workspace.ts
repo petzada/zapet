@@ -11,7 +11,7 @@ export interface Project {
 export interface Workspace {
   /** Nome da organização, no card do rodapé. */
   readonly orgName: string;
-  /** Linha de plano sob o nome, por exemplo "Constructor · 12 instâncias". */
+  /** Linha de plano sob o nome, por exemplo "Agentes 10 · 12 números". */
   readonly planLabel: string;
   readonly projects: readonly Project[];
   /** Instâncias pedindo atenção: vira o número ao lado de "Instâncias". */

@@ -71,4 +71,5 @@ export {
   lockPlan,
   requestExtraPurchase,
   setExtrasLimit,
+  setRetentionDays,
 } from './plans.js';
