@@ -51,7 +51,8 @@ tags:
       quem constrói CRM. A Inbox começa na conexão (sem histórico anterior, D-118) e guarda
       texto e metadados por 90 dias (D-20); o webhook entrega tudo em tempo real para quem
       quiser guardar por mais tempo. Instância de teste (sandbox) não tem Inbox: as listas
-      vêm vazias.
+      vêm vazias. Para a LGPD (D-63): exportar e apagar os dados de um contato e desligar a
+      Inbox da instância (modo "só relay").
 
 paths:
   /v1/health:
@@ -632,6 +633,149 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/instances/{instance_id}/chats/{chat_id}/data:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: exportChatData
+      tags: [Inbox]
+      summary: Exportar dados de um contato
+      description: |
+        Tudo o que a Inbox guarda de uma conversa (LGPD, D-63): o contato e as mensagens,
+        da mais antiga para a mais nova. Vale para o `chat_id` de qualquer conversa fundida
+        nela (D-19). Num contato, entram também as mensagens que ele mandou em grupos.
+        Com `format=csv`, sai uma linha por mensagem (o conteúdo em JSON na coluna
+        `content`). Até 10.000 mensagens; passou disso, `truncated` vem `true`.
+        Conversa que a instância não conhece responde `404 not_found`.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: "`json` (padrão) ou `csv`."
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
+      responses:
+        "200":
+          description: Os dados da conversa.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxChatExport"
+              examples:
+                live:
+                  $ref: "#/components/examples/InboxChatExportLive"
+            text/csv:
+              schema:
+                type: string
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteChatData
+      tags: [Inbox]
+      summary: Apagar dados de um contato
+      description: |
+        Apaga de vez o que a Inbox guarda de uma conversa (LGPD, D-63): as mensagens (num
+        contato, também as que ele mandou em grupos), o nome e o telefone. O `data` das
+        entregas de webhook já terminadas dessa conversa sai do log de entregas. Não tem
+        volta. Se o contato mandar mensagem de novo, a conversa volta com o mesmo `chat_id`
+        (D-19). Conversa que a instância não conhece responde `404 not_found`.
+      responses:
+        "200":
+          description: O que foi apagado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxChatDeletion"
+              examples:
+                live:
+                  $ref: "#/components/examples/InboxChatDeletionLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/inbox:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: getInboxSettings
+      tags: [Inbox]
+      summary: Ler a configuração da Inbox
+      description: |
+        Se a instância guarda mensagens na Inbox ou está no modo "só relay" (D-63).
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key. Toda resposta
+        com a key válida traz `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset`;
+        passou do limite, `429 rate_limited` com `Retry-After`.
+      responses:
+        "200":
+          description: A configuração da Inbox.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxSettings"
+              examples:
+                relay:
+                  $ref: "#/components/examples/InboxSettingsRelayOnly"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateInboxSettings
+      tags: [Inbox]
+      summary: Ligar ou desligar a Inbox
+      description: |
+        Com `enabled: false`, a instância passa ao modo "só relay" (D-63, D-93.11): nada
+        novo é guardado na Inbox, os eventos continuam indo para o seu webhook e o log de
+        entregas mascara o `data` do evento assim que a entrega termina. O que já estava
+        guardado expira na retenção normal (`existing_data: expire`, o padrão) ou é
+        apagado agora (`existing_data: delete`, sem volta). Religar não traz de volta o
+        que passou no modo só relay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InboxSettingsUpdateRequest"
+      responses:
+        "200":
+          description: A configuração nova.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxSettings"
+              examples:
+                relay:
+                  $ref: "#/components/examples/InboxSettingsRelayOnly"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
 webhooks:
   event:
     post:
@@ -721,6 +865,14 @@ components:
       schema:
         type: string
         pattern: "^inst_[A-Za-z0-9]+$"
+    ChatId:
+      name: chat_id
+      in: path
+      required: true
+      description: "`chat_id` da conversa (D-19), o mesmo dos eventos e de GET .../chats."
+      schema:
+        type: string
+        pattern: "^chat_[A-Za-z0-9]+$"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1482,6 +1634,133 @@ components:
           description: "`true` se existem mais itens depois desta página."
           type: boolean
 
+    InboxChatExport:
+      title: InboxChatExport
+      description: Exportação dos dados de uma conversa (LGPD, D-63).
+      type: object
+      additionalProperties: false
+      required: [chat, merged_chat_ids, messages, truncated, exported_at]
+      properties:
+        chat:
+          $ref: "#/components/schemas/InboxChatExportChat"
+        merged_chat_ids:
+          description: "`chat_id`s fundidos nesta conversa (LID + telefone do mesmo contato, D-19)."
+          type: array
+          items:
+            type: string
+            pattern: "^chat_[A-Za-z0-9]+$"
+        messages:
+          description: As mensagens guardadas, da mais antiga para a mais nova.
+          type: array
+          items:
+            $ref: "#/components/schemas/InboxMessage"
+        truncated:
+          description: "`true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram."
+          type: boolean
+        exported_at:
+          description: Quando a exportação foi gerada (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    InboxChatExportChat:
+      title: InboxChatExportChat
+      description: A conversa exportada, com o que a Inbox sabe do contato ou do grupo.
+      type: object
+      additionalProperties: false
+      required: [id, type, phone, name, last_message_at, created_at, updated_at]
+      properties:
+        id:
+          description: "`chat_id` estável da conversa."
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        type:
+          type: string
+          enum: [user, group]
+        phone:
+          description: Telefone do contato (E.164); `null` em grupos ou enquanto não é conhecido.
+          type: [string, "null"]
+          pattern: '^\+[1-9]\d{7,14}$'
+        name:
+          description: Nome do contato ou do grupo, quando conhecido.
+          type: [string, "null"]
+        last_message_at:
+          description: Data da última mensagem guardada (ISO 8601, UTC), ou `null`.
+          type: [string, "null"]
+          format: date-time
+          pattern: "Z$"
+        created_at:
+          description: Quando o Zapet conheceu a conversa (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+        updated_at:
+          description: Última mudança de nome ou telefone (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    InboxChatDeletion:
+      title: InboxChatDeletion
+      description: Resultado de apagar os dados de uma conversa (LGPD, D-63).
+      type: object
+      additionalProperties: false
+      required: [chat_id, deleted, deleted_chat_ids, deleted_messages, masked_deliveries]
+      properties:
+        chat_id:
+          description: O `chat_id` pedido.
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        deleted:
+          type: boolean
+          const: true
+        deleted_chat_ids:
+          description: A conversa e as fundidas nela (D-19), todas apagadas.
+          type: array
+          items:
+            type: string
+            pattern: "^chat_[A-Za-z0-9]+$"
+        deleted_messages:
+          description: Quantas mensagens saíram da Inbox.
+          type: integer
+          minimum: 0
+        masked_deliveries:
+          description: Quantas entregas de webhook já terminadas tiveram o `data` mascarado no log.
+          type: integer
+          minimum: 0
+
+    InboxSettings:
+      title: InboxSettings
+      description: Configuração da Inbox da instância (D-63).
+      type: object
+      additionalProperties: false
+      required: [instance_id, enabled]
+      properties:
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        enabled:
+          description: "`false` no modo só relay: nada é guardado e o log de entregas mascara o `data`."
+          type: boolean
+
+    InboxSettingsUpdateRequest:
+      title: InboxSettingsUpdateRequest
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled:
+          description: "`false` desliga a Inbox (modo só relay); `true` volta a guardar."
+          type: boolean
+        existing_data:
+          description: |
+            Ao desligar, o que fazer com o que já está guardado: `expire` (padrão) deixa sair
+            na retenção normal; `delete` apaga agora as mensagens e mascara o log de entregas
+            já terminadas. Ignorado com `enabled: true`.
+          type: string
+          enum: [expire, delete]
+          default: expire
+
     HealthResponse:
       title: HealthResponse
       type: object
@@ -1763,6 +2042,49 @@ components:
             edited_at: null
             deleted_at: null
         has_more: true
+
+    InboxChatExportLive:
+      summary: Dados de um contato
+      value:
+        chat:
+          id: chat_8Tq1
+          type: user
+          phone: "+5511988887777"
+          name: Contato de exemplo
+          last_message_at: "2026-12-10T14:32:08Z"
+          created_at: "2026-12-01T09:00:00Z"
+          updated_at: "2026-12-01T09:00:00Z"
+        merged_chat_ids: []
+        messages:
+          - id: msg_Zr5y
+            instance_id: inst_Lc4n7R
+            chat_id: chat_8Tq1
+            sender_chat_id: null
+            from_me: false
+            source: phone
+            status: null
+            type: text
+            text: Pode ser às 15h?
+            created_at: "2026-12-10T14:32:08Z"
+            edited_at: null
+            deleted_at: null
+        truncated: false
+        exported_at: "2026-12-12T10:00:00Z"
+
+    InboxChatDeletionLive:
+      summary: Dados de um contato apagados
+      value:
+        chat_id: chat_8Tq1
+        deleted: true
+        deleted_chat_ids: [chat_8Tq1]
+        deleted_messages: 42
+        masked_deliveries: 40
+
+    InboxSettingsRelayOnly:
+      summary: Instância no modo só relay
+      value:
+        instance_id: inst_Lc4n7R
+        enabled: false
 
     WebhookMessageReceived:
       summary: Mensagem recebida

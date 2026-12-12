@@ -3,9 +3,14 @@
 // que toda operação da OpenAPI tem método aqui (`RESOURCE_OPERATIONS`).
 import type { HttpClient, RequestOptions } from './core.js';
 import type {
+  ExportChatDataQuery,
   InboxChat,
+  InboxChatDeletion,
+  InboxChatExport,
   InboxContact,
   InboxMessage,
+  InboxSettings,
+  InboxSettingsUpdateRequest,
   Instance,
   InstanceConnect,
   InstanceConnectRequest,
@@ -83,6 +88,27 @@ export class Instances {
   disconnect(instanceId: string, options?: RequestOptions): Promise<Instance> {
     return this.http.call('disconnectInstance', { path: { instance_id: instanceId }, options });
   }
+
+  /** Se a instância guarda mensagens na Inbox ou está no modo "só relay" (D-63). */
+  inbox(instanceId: string, options?: RequestOptions): Promise<InboxSettings> {
+    return this.http.call('getInboxSettings', { path: { instance_id: instanceId }, options });
+  }
+
+  /**
+   * Liga ou desliga a Inbox. Desligada, nada é guardado e o log de entregas mascara o `data`;
+   * `existing_data: 'delete'` apaga agora o que já estava guardado (sem volta).
+   */
+  updateInbox(
+    instanceId: string,
+    body: InboxSettingsUpdateRequest,
+    options?: RequestOptions,
+  ): Promise<InboxSettings> {
+    return this.http.call('updateInboxSettings', {
+      path: { instance_id: instanceId },
+      body,
+      options,
+    });
+  }
 }
 
 export interface SendMessageOptions extends RequestOptions {
@@ -156,6 +182,32 @@ export class Chats {
       params,
     );
   }
+
+  /** Tudo o que a Inbox guarda de uma conversa (LGPD, D-63), em JSON. */
+  exportData(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<InboxChatExport> {
+    const query: ExportChatDataQuery = { format: 'json' };
+    return this.http.call('exportChatData', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      query,
+      options,
+    });
+  }
+
+  /** Apaga de vez os dados de uma conversa (LGPD, D-63). Não tem volta. */
+  deleteData(
+    instanceId: string,
+    chatId: string,
+    options?: RequestOptions,
+  ): Promise<InboxChatDeletion> {
+    return this.http.call('deleteChatData', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
 }
 
 export class Contacts {
@@ -195,4 +247,8 @@ export const RESOURCE_OPERATIONS = {
   listMessages: 'zapet.messages.list()',
   listChats: 'zapet.chats.list()',
   listContacts: 'zapet.contacts.list()',
+  exportChatData: 'zapet.chats.exportData()',
+  deleteChatData: 'zapet.chats.deleteData()',
+  getInboxSettings: 'zapet.instances.inbox()',
+  updateInboxSettings: 'zapet.instances.updateInbox()',
 } as const satisfies Record<OperationId, string>;

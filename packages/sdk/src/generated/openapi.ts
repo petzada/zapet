@@ -514,6 +514,102 @@ export interface InboxMessageList {
    */
   has_more: boolean;
 }
+/**
+ * Exportação dos dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatExport {
+  chat: InboxChatExportChat;
+  /**
+   * `chat_id`s fundidos nesta conversa (LID + telefone do mesmo contato, D-19).
+   */
+  merged_chat_ids: string[];
+  /**
+   * As mensagens guardadas, da mais antiga para a mais nova.
+   */
+  messages: InboxMessage[];
+  /**
+   * `true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram.
+   */
+  truncated: boolean;
+  /**
+   * Quando a exportação foi gerada (ISO 8601, UTC).
+   */
+  exported_at: string;
+}
+/**
+ * A conversa exportada, com o que a Inbox sabe do contato ou do grupo.
+ */
+export interface InboxChatExportChat {
+  /**
+   * `chat_id` estável da conversa.
+   */
+  id: string;
+  type: 'user' | 'group' | (string & {});
+  /**
+   * Telefone do contato (E.164); `null` em grupos ou enquanto não é conhecido.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato ou do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Data da última mensagem guardada (ISO 8601, UTC), ou `null`.
+   */
+  last_message_at: string | null;
+  /**
+   * Quando o Zapet conheceu a conversa (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última mudança de nome ou telefone (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Resultado de apagar os dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatDeletion {
+  /**
+   * O `chat_id` pedido.
+   */
+  chat_id: string;
+  deleted: true;
+  /**
+   * A conversa e as fundidas nela (D-19), todas apagadas.
+   */
+  deleted_chat_ids: string[];
+  /**
+   * Quantas mensagens saíram da Inbox.
+   */
+  deleted_messages: number;
+  /**
+   * Quantas entregas de webhook já terminadas tiveram o `data` mascarado no log.
+   */
+  masked_deliveries: number;
+}
+/**
+ * Configuração da Inbox da instância (D-63).
+ */
+export interface InboxSettings {
+  instance_id: string;
+  /**
+   * `false` no modo só relay: nada é guardado e o log de entregas mascara o `data`.
+   */
+  enabled: boolean;
+}
+export interface InboxSettingsUpdateRequest {
+  /**
+   * `false` desliga a Inbox (modo só relay); `true` volta a guardar.
+   */
+  enabled: boolean;
+  /**
+   * Ao desligar, o que fazer com o que já está guardado: `expire` (padrão) deixa sair
+   * na retenção normal; `delete` apaga agora as mensagens e mascara o log de entregas
+   * já terminadas. Ignorado com `enabled: true`.
+   */
+  existing_data?: 'expire' | 'delete' | (string & {});
+}
 export interface HealthResponse {
   status: 'ok';
 }
@@ -618,6 +714,11 @@ export interface ListContactsQuery {
   /** Sincronização incremental: só itens criados a partir deste instante (ISO 8601, UTC). Combina com `starting_after` para paginar o resultado. */
   since?: string;
 }
+/** Parâmetros de query de `exportChatData`. */
+export interface ExportChatDataQuery {
+  /** `json` (padrão) ou `csv`. */
+  format?: string;
+}
 
 /** Cada operação da API v1, como está na OpenAPI. */
 export const OPERATIONS = {
@@ -707,6 +808,34 @@ export const OPERATIONS = {
     query: ['limit', 'starting_after', 'ending_before', 'since'],
     headers: [],
   },
+  exportChatData: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/chats/{chat_id}/data',
+    pathParams: ['instance_id', 'chat_id'],
+    query: ['format'],
+    headers: [],
+  },
+  deleteChatData: {
+    method: 'DELETE',
+    path: '/v1/instances/{instance_id}/chats/{chat_id}/data',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  getInboxSettings: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/inbox',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  updateInboxSettings: {
+    method: 'PATCH',
+    path: '/v1/instances/{instance_id}/inbox',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
 } as const;
 
 export type OperationId = keyof typeof OPERATIONS;
@@ -756,5 +885,19 @@ export interface OperationTypes {
     body: never;
     bodyRequired: false;
     response: InboxContactList;
+  };
+  exportChatData: {
+    query: ExportChatDataQuery;
+    body: never;
+    bodyRequired: false;
+    response: InboxChatExport;
+  };
+  deleteChatData: { query: never; body: never; bodyRequired: false; response: InboxChatDeletion };
+  getInboxSettings: { query: never; body: never; bodyRequired: false; response: InboxSettings };
+  updateInboxSettings: {
+    query: never;
+    body: InboxSettingsUpdateRequest;
+    bodyRequired: true;
+    response: InboxSettings;
   };
 }
