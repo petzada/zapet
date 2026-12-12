@@ -105,6 +105,11 @@ body {
 .site .bk a {
   color: inherit;
 }
+/* Link da faixa preta "Para quem é" para a página do público. */
+.swho .use small a {
+  color: var(--site-on-ink);
+  text-underline-offset: var(--space-1);
+}
 .snav .lk a:hover,
 .sfoot .r a:hover {
   color: var(--color-text);
@@ -246,6 +251,43 @@ body {
 }
 
 /* ── Preços ── */
+/* "Com agente" (quadro S4): o `.sw` do kit num <button role="switch"> de verdade. */
+.reco .sw {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: var(--radius-full);
+}
+/* Faixa "Só a API" acima dos cards da linha Agentes (quadro 06): um `.plan` deitado. */
+.site .plan.apiband {
+  margin-top: var(--space-8);
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-6);
+}
+.plan.apiband .txt {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.plan.apiband .per {
+  margin-top: var(--space-1);
+}
+.plan.apiband .pr {
+  flex: none;
+  white-space: nowrap;
+}
+.site .plan.apiband .btn {
+  width: auto;
+  flex: none;
+}
+/* Bloco que ocupa a linha inteira do bento, nas páginas por público. */
+.bk.w4 {
+  grid-column: span 4;
+}
 /* Lista por plano do celular (quadro 07). */
 .plist {
   display: none;
@@ -346,6 +388,24 @@ body {
   }
   .site .reco .lb {
     white-space: normal;
+  }
+  .site .plan.apiband {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    margin-top: var(--space-6);
+  }
+  .site .plan.apiband .btn {
+    width: 100%;
+  }
+  .site .reco .sw {
+    align-self: flex-start;
+  }
+  .site .seg3 {
+    flex-wrap: wrap;
+  }
+  .site .bk.w4 {
+    grid-column: auto;
   }
   .site .allin {
     align-items: flex-start;
