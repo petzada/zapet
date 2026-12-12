@@ -1,5 +1,5 @@
 // API keys (F2-25, keys.html): lista por projeto, criar, mostrar a key inteira uma única vez,
-// revogar com confirmação, e a aba "Ferramentas de IA" (vazia até a F5, D-94).
+// revogar com confirmação, e a aba "Ferramentas de IA" (F5-08, D-94: `../ferramentas`).
 //
 // A key inteira vive só no estado desta tela, enquanto o bloco de revelação está aberto. Não
 // vai para `localStorage`, log nem URL; ao fechar com "Já copiei", some.
@@ -17,6 +17,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useSearchParams } from 'react-router';
+import { getAnswers } from '../auth/onboarding';
+import {
+  type FerramentasApi,
+  FerramentasPanel,
+  preferredTool,
+  useConnectedTools,
+} from '../ferramentas';
 import { ALL_PROJECTS, externalLinks, Icon, type Project, useShell } from '../shell';
 import { useMenu } from '../shell/useMenu';
 import {
@@ -46,6 +54,8 @@ const COPIED_MS = 2000;
 
 export interface KeysProps {
   readonly api: KeysApi;
+  /** Aba "Ferramentas de IA" (F5-08). Sem ela, a aba mostra só o vazio. */
+  readonly tools?: { readonly api: FerramentasApi; readonly apiOrigin: string };
   /** Relógio da tela; os testes fixam. */
   readonly now?: () => Date;
 }
@@ -91,9 +101,18 @@ function problemText(error: unknown, fallback: string): string {
 
 const keyName = (key: ApiKeyItem): string => key.name?.trim() || UNNAMED_KEY;
 
-export function Keys({ api, now = realNow }: KeysProps) {
+/** `?aba=ferramentas` abre direto na aba de ferramentas (o link da página de autorização). */
+export const TOOLS_TAB_PARAM = 'ferramentas';
+
+export function Keys({ api, tools, now = realNow }: KeysProps) {
   const { me, workspace, mode, projectId } = useShell();
-  const [tab, setTab] = useState<Tab>('keys');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() =>
+    params.get('aba') === TOOLS_TAB_PARAM ? 'tools' : 'keys',
+  );
+  const toolsProject = projectId === ALL_PROJECTS ? null : projectId;
+  const connection = useConnectedTools(tools?.api ?? null, toolsProject, tab === 'tools');
+  const toolCount = tools && connection.load.status === 'ready' ? connection.load.tools.length : 0;
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -221,6 +240,7 @@ export function Keys({ api, now = realNow }: KeysProps) {
               onClick={() => setTab('tools')}
             >
               Ferramentas de IA
+              {toolCount > 0 && <span className="n">{toolCount}</span>}
             </button>
           </div>
         </div>
@@ -245,7 +265,19 @@ export function Keys({ api, now = realNow }: KeysProps) {
         aria-labelledby={tab === 'keys' ? keysTabId : toolsTabId}
       >
         {tab === 'tools' ? (
-          <ToolsEmpty />
+          tools ? (
+            <FerramentasPanel
+              api={tools.api}
+              connection={connection}
+              apiOrigin={tools.apiOrigin}
+              initialTool={preferredTool(getAnswers()?.tool)}
+              projectName={toolsProject ? projectName(toolsProject) : null}
+              seesAll={me.account?.role === 'owner' || me.account?.role === 'admin'}
+              now={now}
+            />
+          ) : (
+            <ToolsEmpty />
+          )
         ) : (
           <>
             {suspended && (

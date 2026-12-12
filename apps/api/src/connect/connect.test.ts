@@ -15,7 +15,7 @@ import {
   type WebhookEvent,
 } from '@zapet/contracts';
 import { createDb, type Db } from '@zapet/db';
-import { FakeProvider, type Provider } from '@zapet/provider';
+import { delegateOperations, FakeProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
@@ -102,6 +102,7 @@ describe('link de conexão (F3-05)', () => {
       fake.send(raw(ref), message),
     disconnect: (ref: string) => fake.disconnect(raw(ref)),
     delete: (ref: string) => fake.delete(raw(ref)),
+    ...delegateOperations(fake, raw),
   } satisfies Provider;
   const live = fakeNamespace();
   /** Rate limit falso: recusa quando `deny` está ligado. */

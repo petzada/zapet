@@ -9,12 +9,22 @@
 // passa pelo kill-switch (F6-05, D-142): sinais e, passou do limiar, a conta pausa sozinha e o
 // próximo envio de produção já recebe `403 account_suspended`.
 // Erros em problem+json pelo `onError` do app (D-21).
+//
+// Operações além do envio (F3-11, D-120), no mesmo app (montado em `/v1/instances`):
+// - `PATCH  /:id/messages/:message_id`     → edita o texto de uma mensagem enviada.
+// - `DELETE /:id/messages/:message_id`     → apaga para todos.
+// - `POST   /:id/chats/:chat_id/read`      → marca a conversa como lida.
+// - `POST   /:id/chats/:chat_id/presence`  → "digitando…/gravando…".
+// - `GET    /:id/chats/:chat_id/picture`   → foto de perfil (leitura: o limite de leitura vale).
+// Produção atrás da flag `instances.operations` (D-109) e parada com a conta suspensa (F6-05).
 import { connectionStringFromEnv, createDb, type DbEnv, openSql } from '@zapet/db';
 import { type Context, Hono } from 'hono';
 import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
 import { executionContext } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
-import { fromPublicId } from '../ids.js';
+import { fromPublicId, toPublicId } from '../ids.js';
+import type { LiveEnv } from '../instances/live.js';
+import { callProvider, liveOperation, type OperationsOptions } from '../instances/operations.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { baseUrlFor, type MediaConfig, mediaConfigFromEnv } from '../media/config.js';
 import { resolveOutgoingMedia } from '../media/outgoing.js';
@@ -25,9 +35,25 @@ import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../w
 import { parseSendBody } from './content.js';
 import { DUPLICATE_OF_HEADER, openGuard } from './idempotency.js';
 import { type IdempotencyClient, idempotencyFromEnv } from './idempotency-store.js';
+import {
+  assertDeletableKey,
+  assertEditable,
+  chatNotFound,
+  findLiveChat,
+  findLiveMessage,
+  findSandboxMessage,
+  messageNotFound,
+  parseEditBody,
+  parsePresenceBody,
+  receivedMessages,
+  receivedNotDeletable,
+  recordDelete,
+  recordEdit,
+  sandboxChatExists,
+} from './operations.js';
 import { normalizeRecipient } from './recipient.js';
 import { findChat, type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
-import { findInstanceForSend } from './store.js';
+import { findInstanceForSend, type SendTarget } from './store.js';
 
 export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   /** Sandbox das instâncias de teste. Padrão: o binding `SANDBOX` do Worker. */
@@ -53,6 +79,10 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   readonly killSwitch?: KillSwitch | null;
   /** Mídia por `base64`/`media_id` (F3-07). Padrão: `MEDIA_BUCKET` e `MEDIA_URL_SECRET` do env. */
   readonly media?: MediaConfig | null;
+  /** Operações além do envio (F3-11). Padrão: o adapter real pelos secrets, atrás da flag. */
+  readonly operations?: OperationsOptions;
+  /** Relógio da janela de edição. Padrão: `Date`. */
+  readonly now?: () => Date;
 }
 
 /** Kill-switch padrão do Worker: um por isolate, sem estado além da config. */
@@ -64,10 +94,13 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
 
   // Montada sob `/v1/instances`, a key já pode ter sido resolvida pelo middleware das
   // instâncias: não abre um segundo banco para a mesma requisição.
-  app.use('/:id/messages', async (c, next) => {
+  const reuseAuth = async (c: Context<ApiKeyEnv>, next: () => Promise<void>) => {
     if (c.get('apiKey') && c.get('db')) return next();
     return auth(c, next);
-  });
+  };
+  app.use('/:id/messages', reuseAuth);
+  app.use('/:id/messages/:messageId', reuseAuth);
+  app.use('/:id/chats/:chatId/*', reuseAuth);
 
   app.post('/:id/messages', async (c) => {
     const key = c.get('apiKey');
@@ -190,7 +223,149 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     return c.json(sent.body, sent.httpStatus);
   });
 
+  // ---- Operações além do envio (F3-11, D-120) ----
+
+  const operations = options.operations ?? {};
+  const now = options.now ?? (() => new Date());
+  const sandboxOf = (c: Context<ApiKeyEnv>) => options.sandbox ?? sandboxFromEnv(c.env);
+  const liveOf = (c: Context<ApiKeyEnv>, instance: SendTarget) =>
+    liveOperation(operations, c.env as LiveEnv | undefined, c.get('apiKey'), instance.providerRef);
+  const target = (c: Context<ApiKeyEnv>) =>
+    findInstanceForSend(c.get('db'), c.get('apiKey'), instanceIdParam(c));
+
+  app.patch('/:id/messages/:messageId', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await target(c);
+    const messageId = messageIdParam(c);
+    const text = parseEditBody(await readJson(c.req.raw));
+    let editedAt: Date;
+    if (instance.mode === 'test') {
+      const found = await findSandboxMessage(sandboxOf(c), key, instance, messageId);
+      if (!found) throw messageNotFound(messageId);
+      assertEditable(found, now());
+      editedAt = now();
+    } else {
+      const live = liveOf(c, instance);
+      const found = await findLiveMessage(c.get('db'), key, instance, messageId);
+      if (!found) throw messageNotFound(messageId);
+      assertEditable({ ...found, fromMe: found.key.fromMe }, now());
+      const limited = await limitSend(c, instance.id);
+      if (limited) return limited;
+      await callProvider(() => live.provider.editText(live.ref, found.key, text));
+      editedAt = now();
+      await recordEdit(c.get('db'), key, instance, messageId, text, editedAt);
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      id: messageId,
+      instance_id: toPublicId('inst', instance.id),
+      edited_at: editedAt.toISOString(),
+    });
+  });
+
+  app.delete('/:id/messages/:messageId', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await target(c);
+    const messageId = messageIdParam(c);
+    if (instance.mode === 'test') {
+      const found = await findSandboxMessage(sandboxOf(c), key, instance, messageId);
+      if (!found) throw messageNotFound(messageId);
+      // No sandbox, toda conversa é individual: a recebida nunca é apagada para todos.
+      if (!found.fromMe) throw receivedNotDeletable();
+    } else {
+      const live = liveOf(c, instance);
+      const found = await findLiveMessage(c.get('db'), key, instance, messageId);
+      if (!found) throw messageNotFound(messageId);
+      assertDeletableKey(found.key);
+      // Já apagada: nada a fazer (repetir o DELETE é seguro).
+      if (!found.deleted) {
+        const limited = await limitSend(c, instance.id);
+        if (limited) return limited;
+        await callProvider(() => live.provider.deleteForEveryone(live.ref, found.key));
+        await recordDelete(c.get('db'), key, instance, messageId, now());
+      }
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 204);
+  });
+
+  app.post('/:id/chats/:chatId/read', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await target(c);
+    const chatId = chatIdParam(c);
+    if (instance.mode === 'test') {
+      if (!(await sandboxChatExists(sandboxOf(c), key, instance, chatId))) {
+        throw chatNotFound(chatId);
+      }
+    } else {
+      const live = liveOf(c, instance);
+      const chat = await findLiveChat(c.get('db'), key, instance, chatId);
+      if (!chat) throw chatNotFound(chatId);
+      const messages = await receivedMessages(c.get('db'), key, instance, chat);
+      if (messages.length > 0) {
+        await callProvider(() => live.provider.markRead(live.ref, messages));
+      }
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 204);
+  });
+
+  app.post('/:id/chats/:chatId/presence', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await target(c);
+    const chatId = chatIdParam(c);
+    const presence = parsePresenceBody(await readJson(c.req.raw));
+    if (instance.mode === 'test') {
+      if (!(await sandboxChatExists(sandboxOf(c), key, instance, chatId))) {
+        throw chatNotFound(chatId);
+      }
+    } else {
+      const live = liveOf(c, instance);
+      const chat = await findLiveChat(c.get('db'), key, instance, chatId);
+      if (!chat) throw chatNotFound(chatId);
+      // Presença fala com o contato: gasta ficha do limite de envio (D-49).
+      const limited = await limitSend(c, instance.id);
+      if (limited) return limited;
+      await callProvider(() => live.provider.sendPresence(live.ref, chat.recipient, presence));
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 204);
+  });
+
+  app.get('/:id/chats/:chatId/picture', async (c) => {
+    const key = c.get('apiKey');
+    const instance = await target(c);
+    const chatId = chatIdParam(c);
+    let url: string | null = null;
+    if (instance.mode === 'test') {
+      if (!(await sandboxChatExists(sandboxOf(c), key, instance, chatId))) {
+        throw chatNotFound(chatId);
+      }
+    } else {
+      const live = liveOf(c, instance);
+      const chat = await findLiveChat(c.get('db'), key, instance, chatId);
+      if (!chat) throw chatNotFound(chatId);
+      url = await callProvider(() => live.provider.profilePicture(live.ref, chat.recipient));
+    }
+    c.header('Cache-Control', 'no-store');
+    return c.json({ chat_id: chatId, url });
+  });
+
   return app;
+}
+
+/** `msg_...` do path. Malformado vira `404`, como uma mensagem que não existe. */
+function messageIdParam(c: Context<ApiKeyEnv>): string {
+  const id = c.req.param('messageId') ?? '';
+  if (!/^msg_[A-Za-z0-9]{1,64}$/.test(id)) throw messageNotFound(id.slice(0, 64));
+  return id;
+}
+
+/** `chat_...` do path. Malformado vira `404`, como uma conversa que não existe. */
+function chatIdParam(c: Context<ApiKeyEnv>): string {
+  const id = c.req.param('chatId') ?? '';
+  if (!/^chat_[A-Za-z0-9]{1,64}$/.test(id)) throw chatNotFound(id.slice(0, 64));
+  return id;
 }
 
 /** Id do path: só `inst_...` (D-18). Malformado vira `404`, como id de outro projeto. */

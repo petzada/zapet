@@ -14,6 +14,7 @@ import type { SandboxTarget } from '../../sandbox/engine.js';
 import { handleWebhookQueue } from '../consumer.js';
 import { requestSandboxPump, type WebhookQueueMessage } from '../queue.js';
 
+export { CliLogin } from '../../cli-auth/durable-object.js';
 export { LiveInspector } from '../../live/durable-object.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';

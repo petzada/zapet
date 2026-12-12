@@ -14,9 +14,13 @@ export const paths = {
   perfil: '/conta/perfil',
   notificacoes: '/conta/notificacoes',
   entrar: '/entrar',
+  /** Autorização das ferramentas de IA (MCP, F5-08), fora da casca como a Entrada. */
+  autorizar: '/autorizar',
+  /** Autorização do terminal (`npx zapet login`, F5-02/F5-08), fora da casca. */
+  cli: '/cli',
 } as const;
 
-export type PageKey = Exclude<keyof typeof paths, 'entrar'>;
+export type PageKey = Exclude<keyof typeof paths, 'entrar' | 'autorizar' | 'cli'>;
 
 /** Páginas com rotas filhas (ex.: `/agentes/novo`, `/agentes/agt_...`). */
 export const nestedPages: ReadonlySet<PageKey> = new Set<PageKey>(['agentes']);

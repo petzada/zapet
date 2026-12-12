@@ -19,6 +19,8 @@ export interface DashboardVariables {
   /** Banco da requisição, já aberto; fecha sozinho ao fim dela. */
   db: Db;
   tenantId: string;
+  /** E-mail de quem está na sessão (o "Autorizado como ..." do login do CLI, F5-02). */
+  userEmail: string;
 }
 
 export type DashboardEnv = { Bindings: Env; Variables: DashboardVariables };
@@ -73,6 +75,7 @@ export function dashboardSession(
       }
       c.set('db', db);
       c.set('tenantId', account.tenantId);
+      c.set('userEmail', session.user.email);
       await next();
     } finally {
       const closing = db.end();

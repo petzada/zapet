@@ -7,6 +7,8 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { agentsRoutes } from './agents/routes.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
+import { cliLoginDashboardRoutes } from './cli-auth/dashboard.js';
+import { cliAuthRoutes, type RateLimiter } from './cli-auth/routes.js';
 import { connectCors } from './connect/cors.js';
 import { connectLinksRoutes } from './connect/dashboard.js';
 import { type ConnectRoutesOptions, connectRoutes } from './connect/routes.js';
@@ -40,6 +42,7 @@ import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
+import { tunnelRoutes } from './tunnel/routes.js';
 import {
   WAITLIST_ERROR_HEADER,
   WaitlistError,
@@ -81,6 +84,8 @@ export interface AppDeps {
   readonly mcp?: Partial<McpRoutesOptions>;
   /** Mídia (F3-07): nos testes, o relógio da URL assinada. */
   readonly media?: MediaDownloadOptions;
+  /** Login e túnel do CLI (F5-02): nos testes, o rate limit falso. */
+  readonly cli?: { readonly rateLimit?: RateLimiter | null };
   /** Grupos e comunidades (F8-06): nos testes, o `FakeProvider` no lugar do fornecedor real. */
   readonly groups?: Pick<GroupsRoutesOptions, 'live'>;
 }
@@ -166,6 +171,11 @@ export function createApp(
   app.route('/dashboard/agents', dashboardAgentsRoutes(deps.agents));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
+  // CLI (F5-02, D-27, D-94): página "Autorizar o terminal" pela sessão; login por código e túnel
+  // do `zapet listen`, fora de `/v1` e fora do navegador.
+  app.route('/dashboard/cli-login', cliLoginDashboardRoutes({ ...deps.cli }));
+  app.route('/cli', cliAuthRoutes({ ...deps.cli }));
+  app.route('/cli/listen', tunnelRoutes({ ...deps.cli }));
   // Ferramentas de IA (F5-03): autorizar projeto e modo, listar e desconectar, pela sessão.
   app.route('/dashboard/mcp', mcpDashboardRoutes());
   // MCP remoto (F5-03, D-94): OAuth ou key no Authorization; ferramentas, não navegador.
