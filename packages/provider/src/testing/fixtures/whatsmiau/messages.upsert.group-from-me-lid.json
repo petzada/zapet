@@ -1,0 +1,21 @@
+{
+  "event": "messages.upsert",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T15:42:00Z",
+  "data": {
+    "key": {
+      "remoteJid": "120363000000000001@g.us",
+      "participant": "100000000000009@lid",
+      "fromMe": true,
+      "id": "3EB0EXEMPLOECOGRUPO01"
+    },
+    "pushName": "Loja Exemplo",
+    "status": "sent",
+    "message": {
+      "conversation": "Bom dia! Já respondo."
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1743349320,
+    "instanceId": "zp_01JZEXEMPLO0000000000000AA"
+  }
+}

@@ -59,6 +59,14 @@ tags:
       no envio, ou mande `url` ou `base64` direto no corpo da mensagem. Upload fica 24 h.
       A mídia recebida fica pelo prazo de retenção da instância (D-140) e é baixada por uma
       URL assinada que vale 24 h, pedida em `GET /v1/media/{media_id}`.
+  - name: Grupos
+    description: |
+      Grupos e comunidades do número da instância (D-139): criar, mudar nome, foto,
+      descrição e configurações, participantes, convites, mensagens temporárias, sair, e
+      comunidades com subgrupos e aprovação de entrada. Grupo e comunidade são
+      identificados pelo `chat_id` (D-19), o mesmo dos eventos e do envio. Em grupo, o
+      `message.received` traz `mentions_me: true` quando a mensagem menciona o número da
+      instância. Só instâncias de produção, com liberação por conta (D-109).
   - name: Agentes
     description: |
       Agentes de IA que respondem o WhatsApp de um número (D-132), nos planos Agentes. Cada
@@ -649,6 +657,443 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/instances/{instance_id}/groups:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: listGroups
+      tags: [Grupos]
+      summary: Listar grupos
+      description: |
+        Grupos (e comunidades) de que o número da instância participa, lidos agora no
+        WhatsApp (D-139). O `chat_id` de cada grupo é o mesmo dos eventos e do envio (D-19):
+        para mandar mensagem no grupo, use-o em `to`. Vem tudo numa página (`has_more` é
+        sempre `false`).
+
+        **Liberação:** grupos e comunidades só existem em instâncias de produção e ainda
+        dependem de liberação por conta (D-109). Sem ela, ou com uma instância de teste,
+        as rotas de grupo respondem `404 not_found`.
+      responses:
+        "200":
+          description: Os grupos da instância.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createGroup
+      tags: [Grupos]
+      summary: Criar grupo
+      description: |
+        Cria um grupo com o número da instância como admin (D-139). `participants` aceita
+        telefone em qualquer formato ou `chat_id` de contato, como o `to` do envio (D-19).
+        Com `admins: true`, quem entrou já vira admin.
+
+        Não repita sozinho depois de um timeout: o WhatsApp não tem idempotência e a
+        repetição cria outro grupo. Confira em `GET .../groups` antes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupCreateRequest"
+            examples:
+              create:
+                $ref: "#/components/examples/GroupCreate"
+      responses:
+        "201":
+          description: Grupo criado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+              examples:
+                created:
+                  $ref: "#/components/examples/GroupCreated"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/groups/{chat_id}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: getGroup
+      tags: [Grupos]
+      summary: Consultar grupo
+      description: |
+        Nome, descrição, tamanho e configurações do grupo, lidos agora no WhatsApp. Serve
+        também para uma comunidade (`is_community: true`).
+      responses:
+        "200":
+          description: O grupo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateGroup
+      tags: [Grupos]
+      summary: Alterar grupo
+      description: |
+        Muda nome, descrição, foto, configurações e mensagens temporárias (D-139). Mande só o
+        que muda. As mudanças são aplicadas na ordem do corpo; se uma falhar, as anteriores
+        ficam. Quase tudo exige que o número da instância seja admin do grupo: sem isso, o
+        WhatsApp recusa e a resposta é `422 validation_failed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupUpdateRequest"
+      responses:
+        "200":
+          description: O grupo depois das mudanças.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/groups/{chat_id}/participants:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: listGroupParticipants
+      tags: [Grupos]
+      summary: Listar participantes
+      description: |
+        Participantes do grupo com o papel de cada um. `chat` é o mesmo objeto do envio e dos
+        eventos (D-19): `phone` vem `null` quando o WhatsApp só informou o identificador
+        interno da pessoa. Vem tudo numa página.
+      responses:
+        "200":
+          description: Os participantes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupParticipantList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: updateGroupParticipants
+      tags: [Grupos]
+      summary: Adicionar, remover, promover ou rebaixar
+      description: |
+        Aplica `action` a cada participante. O resultado de cada pessoa chega pelo evento
+        `group.participants_changed`: quem não pode ser adicionado direto (privacidade da
+        pessoa) não aparece nele, e o caminho é mandar o convite do grupo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupParticipantsUpdateRequest"
+      responses:
+        "204":
+          description: Pedido aceito pelo WhatsApp.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/groups/{chat_id}/invite:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: getGroupInvite
+      tags: [Grupos]
+      summary: Convite do grupo
+      description: Código e link de convite atuais do grupo (gera um, se não houver).
+      responses:
+        "200":
+          description: O convite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupInvite"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/groups/{chat_id}/invite/revoke:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    post:
+      operationId: revokeGroupInvite
+      tags: [Grupos]
+      summary: Trocar o convite
+      description: Invalida o convite atual e devolve o novo. Exige admin.
+      responses:
+        "200":
+          description: O convite novo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupInvite"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/groups/{chat_id}/leave:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    post:
+      operationId: leaveGroup
+      tags: [Grupos]
+      summary: Sair do grupo
+      description: |
+        O número da instância sai do grupo. Não tem volta: só entra de novo com um convite.
+      responses:
+        "204":
+          description: Saiu do grupo.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/group-invites/{invite_code}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/InviteCode"
+    get:
+      operationId: getGroupInviteInfo
+      tags: [Grupos]
+      summary: Ver convite
+      description: Nome, descrição e tamanho do grupo de um convite, sem entrar nele.
+      responses:
+        "200":
+          description: O grupo do convite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupInviteInfo"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/group-invites/{invite_code}/accept:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/InviteCode"
+    post:
+      operationId: acceptGroupInvite
+      tags: [Grupos]
+      summary: Entrar pelo convite
+      description: O número da instância entra no grupo do convite.
+      responses:
+        "200":
+          description: O grupo em que a instância entrou.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/communities:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      operationId: createCommunity
+      tags: [Grupos]
+      summary: Criar comunidade
+      description: |
+        Cria uma comunidade (D-139). O WhatsApp cria junto o grupo de avisos dela. A
+        comunidade é um `Group` com `is_community: true`: consulte com `GET .../groups/{chat_id}`.
+        Como na criação de grupo, não repita sozinho depois de um timeout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityCreateRequest"
+      responses:
+        "201":
+          description: Comunidade criada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/communities/{chat_id}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    patch:
+      operationId: updateCommunity
+      tags: [Grupos]
+      summary: Alterar comunidade
+      description: |
+        Aprovação de entrada (`join_approval`: quem entra pelo link espera um admin aprovar) e
+        quem pode vincular grupos à comunidade (`add_groups`). Para nome, descrição e foto,
+        use `PATCH .../groups/{chat_id}` com o `chat_id` da comunidade.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityUpdateRequest"
+      responses:
+        "200":
+          description: A comunidade depois das mudanças.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/communities/{chat_id}/groups:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: listCommunityGroups
+      tags: [Grupos]
+      summary: Listar grupos da comunidade
+      description: Grupos vinculados à comunidade. Vem tudo numa página.
+      responses:
+        "200":
+          description: Os grupos da comunidade.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createCommunityGroup
+      tags: [Grupos]
+      summary: Criar grupo na comunidade
+      description: |
+        Cria um grupo já vinculado à comunidade. Para os participantes depois, use as rotas
+        de grupo com o `chat_id` dele. Não repita sozinho depois de um timeout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityGroupCreateRequest"
+      responses:
+        "201":
+          description: Grupo criado e vinculado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/communities/{chat_id}/groups/{group_chat_id}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+      - $ref: "#/components/parameters/GroupChatId"
+    put:
+      operationId: linkCommunityGroup
+      tags: [Grupos]
+      summary: Vincular grupo
+      description: |
+        Vincula um grupo que já existe à comunidade. O número da instância precisa ser admin
+        dos dois.
+      responses:
+        "204":
+          description: Grupo vinculado.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: unlinkCommunityGroup
+      tags: [Grupos]
+      summary: Desvincular grupo
+      description: Tira o grupo da comunidade. O grupo continua existindo.
+      responses:
+        "204":
+          description: Grupo desvinculado.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/communities/{chat_id}/join-requests:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: listCommunityJoinRequests
+      tags: [Grupos]
+      summary: Pedidos de entrada
+      description: |
+        Quem pediu para entrar e espera aprovação (só com `join_approval` ligado). Vem tudo
+        numa página.
+      responses:
+        "200":
+          description: Os pedidos pendentes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityJoinRequestList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: answerCommunityJoinRequests
+      tags: [Grupos]
+      summary: Aprovar ou recusar pedidos
+      description: |
+        Aprova ou recusa os pedidos de `participants` (os `chat_id` da lista de pedidos). Sem
+        `participants`, vale para todos os pendentes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityJoinRequestsAnswer"
+      responses:
+        "204":
+          description: Pedidos respondidos.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
   /v1/instances/{instance_id}/chats/{chat_id}/data:
     parameters:
       - $ref: "#/components/parameters/InstanceId"
@@ -1149,10 +1594,26 @@ components:
       name: chat_id
       in: path
       required: true
-      description: "`chat_id` da conversa (D-19), o mesmo dos eventos e de GET .../chats."
+      description: "`chat_id` da conversa, do grupo ou da comunidade (D-19), o mesmo dos eventos, do envio e de GET .../chats."
       schema:
         type: string
         pattern: "^chat_[A-Za-z0-9]+$"
+    GroupChatId:
+      name: group_chat_id
+      in: path
+      required: true
+      description: "`chat_id` do grupo a vincular ou desvincular."
+      schema:
+        type: string
+        pattern: "^chat_[A-Za-z0-9]+$"
+    InviteCode:
+      name: invite_code
+      in: path
+      required: true
+      description: Código do convite (o final do link `https://chat.whatsapp.com/<código>`).
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9]{1,64}$"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2201,6 +2662,344 @@ components:
           description: "`true` se existem mais itens depois desta página."
           type: boolean
 
+    GroupAccess:
+      title: GroupAccess
+      description: Quem pode fazer algo no grupo. `null` quando o WhatsApp não informou.
+      type: [string, "null"]
+      enum: [all, admins, null]
+
+    DisappearingMessages:
+      title: DisappearingMessages
+      description: |
+        Mensagens temporárias, em segundos: `0` desliga, `86400` (24 h), `604800` (7 dias)
+        ou `7776000` (90 dias). São os únicos valores que o WhatsApp aceita.
+      type: integer
+      enum: [0, 86400, 604800, 7776000]
+
+    GroupSettings:
+      title: GroupSettings
+      description: |
+        Configurações do grupo (D-139): quem envia mensagens (`send_messages`; `admins` = grupo
+        só de avisos), quem muda nome, descrição e foto (`edit_info`) e quem adiciona
+        participantes (`add_members`).
+      type: object
+      additionalProperties: false
+      required: [send_messages, edit_info, add_members, disappearing_messages]
+      properties:
+        send_messages:
+          $ref: "#/components/schemas/GroupAccess"
+        edit_info:
+          $ref: "#/components/schemas/GroupAccess"
+        add_members:
+          $ref: "#/components/schemas/GroupAccess"
+        disappearing_messages:
+          description: Mensagens temporárias em segundos (`0` = desligadas), ou `null` se não informado.
+          type: [integer, "null"]
+          enum: [0, 86400, 604800, 7776000, null]
+
+    Group:
+      title: Group
+      description: |
+        Grupo ou comunidade do WhatsApp (D-139). O `chat_id` é o mesmo dos eventos, da Inbox
+        e do envio (D-19); identificador do WhatsApp nunca sai da API.
+      type: object
+      additionalProperties: false
+      required: [chat_id, name, description, is_community, community_chat_id, size, settings]
+      properties:
+        chat_id:
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        name:
+          description: Nome do grupo, quando conhecido.
+          type: [string, "null"]
+        description:
+          description: Descrição do grupo, ou `null` sem descrição.
+          type: [string, "null"]
+        is_community:
+          description: "`true` quando é uma comunidade (o grupo pai dos subgrupos)."
+          type: boolean
+        community_chat_id:
+          description: "`chat_id` da comunidade a que o grupo pertence, ou `null`."
+          type: [string, "null"]
+          pattern: "^chat_[A-Za-z0-9]+$"
+        size:
+          description: Quantos participantes o grupo tem, quando informado.
+          type: [integer, "null"]
+          minimum: 0
+        settings:
+          $ref: "#/components/schemas/GroupSettings"
+
+    GroupList:
+      title: GroupList
+      description: Lista de grupos no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Group"
+        has_more:
+          description: "Sempre `false`: a lista vem inteira."
+          type: boolean
+
+    GroupName:
+      title: GroupName
+      description: Nome do grupo ou da comunidade, de 1 a 25 caracteres (limite do WhatsApp).
+      type: string
+      minLength: 1
+      maxLength: 25
+
+    GroupMemberInput:
+      title: GroupMemberInput
+      description: |
+        Pessoas, como o `to` do envio (D-19): telefone em qualquer formato
+        (`11 99999-9999`, `+5511999999999`) ou `chat_id` de contato.
+      type: array
+      minItems: 1
+      maxItems: 256
+      items:
+        type: string
+        minLength: 1
+        maxLength: 64
+
+    GroupCreateRequest:
+      title: GroupCreateRequest
+      description: Grupo novo (D-139).
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/GroupName"
+        description:
+          description: Descrição do grupo.
+          type: string
+          maxLength: 2048
+        participants:
+          $ref: "#/components/schemas/GroupMemberInput"
+        admins:
+          description: "`true` para os participantes já entrarem como admins."
+          type: boolean
+
+    GroupPicture:
+      title: GroupPicture
+      description: Foto do grupo em JPEG, por `url` pública (https) ou `base64`. Mande só um.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        url:
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 2048
+        base64:
+          description: Bytes do JPEG em base64, com ou sem o prefixo `data:image/jpeg;base64,`.
+          type: string
+          minLength: 4
+          maxLength: 4000000
+
+    GroupSettingsUpdate:
+      title: GroupSettingsUpdate
+      description: Configurações a mudar. Mande só o que muda.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        send_messages:
+          type: string
+          enum: [all, admins]
+        edit_info:
+          type: string
+          enum: [all, admins]
+        add_members:
+          type: string
+          enum: [all, admins]
+
+    GroupUpdateRequest:
+      title: GroupUpdateRequest
+      description: O que muda no grupo (D-139). Pelo menos um campo.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: "#/components/schemas/GroupName"
+        description:
+          description: Descrição nova. String vazia remove a descrição.
+          type: string
+          maxLength: 2048
+        picture:
+          $ref: "#/components/schemas/GroupPicture"
+        settings:
+          $ref: "#/components/schemas/GroupSettingsUpdate"
+        disappearing_messages:
+          $ref: "#/components/schemas/DisappearingMessages"
+
+    GroupParticipant:
+      title: GroupParticipant
+      description: Participante do grupo.
+      type: object
+      additionalProperties: false
+      required: [chat, role]
+      properties:
+        chat:
+          $ref: "#/components/schemas/Chat"
+        role:
+          description: "`owner` é quem criou o grupo; `admin`, os outros admins."
+          type: string
+          enum: [member, admin, owner]
+
+    GroupParticipantList:
+      title: GroupParticipantList
+      description: Participantes no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupParticipant"
+        has_more:
+          description: "Sempre `false`: a lista vem inteira."
+          type: boolean
+
+    GroupParticipantsUpdateRequest:
+      title: GroupParticipantsUpdateRequest
+      description: Mudança de participantes.
+      type: object
+      additionalProperties: false
+      required: [action, participants]
+      properties:
+        action:
+          type: string
+          enum: [add, remove, promote, demote]
+        participants:
+          $ref: "#/components/schemas/GroupMemberInput"
+
+    GroupInvite:
+      title: GroupInvite
+      description: Convite do grupo.
+      type: object
+      additionalProperties: false
+      required: [code, url]
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9]+$"
+        url:
+          description: Link para mandar a quem vai entrar.
+          type: string
+          format: uri
+
+    GroupInviteInfo:
+      title: GroupInviteInfo
+      description: O grupo de um convite, visto de fora.
+      type: object
+      additionalProperties: false
+      required: [name, description, size]
+      properties:
+        name:
+          type: [string, "null"]
+        description:
+          type: [string, "null"]
+        size:
+          type: [integer, "null"]
+          minimum: 0
+
+    CommunityCreateRequest:
+      title: CommunityCreateRequest
+      description: Comunidade nova (D-139).
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/GroupName"
+        description:
+          type: string
+          maxLength: 2048
+
+    CommunityUpdateRequest:
+      title: CommunityUpdateRequest
+      description: O que muda na comunidade. Pelo menos um campo.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        join_approval:
+          description: "`true`: quem entra pelo link espera um admin aprovar."
+          type: boolean
+        add_groups:
+          description: Quem pode vincular grupos à comunidade.
+          type: string
+          enum: [all, admins]
+
+    CommunityGroupCreateRequest:
+      title: CommunityGroupCreateRequest
+      description: Grupo novo, já dentro da comunidade.
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/GroupName"
+        participants:
+          $ref: "#/components/schemas/GroupMemberInput"
+
+    CommunityJoinRequest:
+      title: CommunityJoinRequest
+      description: Pedido de entrada pendente.
+      type: object
+      additionalProperties: false
+      required: [chat, requested_at]
+      properties:
+        chat:
+          $ref: "#/components/schemas/Chat"
+        requested_at:
+          description: Quando a pessoa pediu (ISO 8601, UTC), se informado.
+          type: [string, "null"]
+          format: date-time
+          pattern: "Z$"
+
+    CommunityJoinRequestList:
+      title: CommunityJoinRequestList
+      description: Pedidos pendentes no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommunityJoinRequest"
+        has_more:
+          description: "Sempre `false`: a lista vem inteira."
+          type: boolean
+
+    CommunityJoinRequestsAnswer:
+      title: CommunityJoinRequestsAnswer
+      description: Resposta aos pedidos de entrada.
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [approve, reject]
+        participants:
+          description: "`chat_id` de quem pediu (da lista de pedidos). Sem o campo, todos."
+          type: array
+          minItems: 1
+          maxItems: 256
+          items:
+            type: string
+            pattern: "^chat_[A-Za-z0-9]+$"
+
     InboxMessage:
       title: InboxMessage
       description: |
@@ -2433,6 +3232,28 @@ components:
           const: ok
 
   examples:
+    GroupCreate:
+      summary: Grupo com dois participantes
+      value:
+        name: Clientes VIP
+        description: Avisos de pedidos e promoções.
+        participants: ["11 98888-7777", "chat_8Tq1"]
+
+    GroupCreated:
+      summary: Grupo criado
+      value:
+        chat_id: chat_3Wm9Kd2
+        name: Clientes VIP
+        description: Avisos de pedidos e promoções.
+        is_community: false
+        community_chat_id: null
+        size: 3
+        settings:
+          send_messages: all
+          edit_info: all
+          add_members: admins
+          disappearing_messages: 0
+
     MediaUploaded:
       summary: Upload guardado por 24 h
       value:
