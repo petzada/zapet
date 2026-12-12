@@ -101,7 +101,7 @@ B.push(board('03','número inválido','422 invalid_phone: o campo marca o erro e
 </div></div>`));
 
 // 04 produção
-B.push(board('04','produção','envio real: botão "Enviar de verdade", sem faixa de teste, curl com a key zp_live_ mascarada', `<div class="app">${side({active:'playground', mode:'live', plan:'Solo · 1 de 1 instância'})}<div class="main">${head('Mensagens enviadas daqui são reais e chegam no WhatsApp do destinatário.')}
+B.push(board('04','produção','envio real: botão "Enviar de verdade", sem faixa de teste, curl com a key zp_live_ mascarada', `<div class="app">${side({active:'playground', mode:'live', plan:'API · 1 de 1 instância'})}<div class="main">${head('Mensagens enviadas daqui são reais e chegam no WhatsApp do destinatário.')}
   <div class="pg"><div class="stack"><div class="card"><div class="card-h"><h3>Mensagem</h3></div><div class="form">${instSel('var(--color-success)','Loja Centro')}${toField('+55 11 99999-0000','Seu WhatsApp do cadastro. A mensagem chega no seu celular.')}${types()}${msgField('Teste de produção: pedido #4821 saiu para entrega 🛵','52 / 4.096')}${sendBtn('Enviar de verdade','pri','<span class="note">Sai do número +55 11 98765-4321</span>')}</div></div>
   <div class="card"><div class="card-h"><h3>O mesmo, em código</h3><small>atualiza enquanto você digita</small></div><div class="code"><div class="bar"><span class="tab">JavaScript</span><span class="tab s">curl</span><span class="tab">Prompt p/ IA</span><span class="copy">${ic('copy','width:13px;height:13px')}Copiar</span></div>
 <pre>curl https://api.zapet.dev/v1/instances/inst_Lc4n7R/messages \\

@@ -42,7 +42,7 @@
 const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Webhooks · ${title} <span>— ${sub}</span></div>${inner}</div>`;
 const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
 const head = (sub='Webhook do projeto Clínica Sorriso: seu app recebe aqui cada mensagem e mudança de status, em tempo real.', acts=`<button class="btn sec">${ic('send')}Enviar evento de teste</button>`) => `<div class="head"><div><h2>Webhooks</h2><p>${sub}</p></div><div class="ha">${acts}</div></div>`;
-const LIVE = {mode:'live', plan:'Builder · 3 de 3 instâncias', active:'webhooks'};
+const LIVE = {mode:'live', plan:'Agentes 3 · 3 de 3 instâncias', active:'webhooks'};
 
 const endpoint = (status=`<span class="status s-ok"><span class="dot"></span>Ativo</span>`, extra='98,6% entregues nas últimas 24 h') => `<div class="card"><div class="ep">
   <div style="display:flex;gap:12px;align-items:center;min-width:0">${status}<span class="url">https://xkqzbn.supabase.co/functions/v1/zapet-webhook</span></div>

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Zapet · Agentes · estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<link rel="stylesheet" href="shell.css">
+<style>
+  .app { position: relative; }
+  /* lista à esquerda + agente selecionado à direita, o mesmo jeito de navegar de Instâncias */
+  .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); gap: var(--gap-panels); flex: 1; min-height: 0; }
+  .listcard { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .filters { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
+  .filters .inp.sel { width: 230px; height: 34px; }
+  .ag { display: grid; grid-template-columns: 36px minmax(0,1fr) auto 64px; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-2) var(--space-3); margin: 0 calc(-1 * var(--space-3)) var(--space-1); border-radius: var(--radius-md); }
+  .ag.s { background: var(--color-tint-selected); } .ag.h { background: var(--color-tint-hover-soft); }
+  .ag .ai3 { width: 36px; height: 36px; border-radius: 12px; background: var(--color-fill-1); display: grid; place-items: center; }
+  .ag.s .ai3 { background: var(--color-surface); }
+  .ag .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag .sub { color: var(--color-text-muted); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag .vol { font: 600 12px/1.2 var(--font-mono); color: var(--color-text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .ag .vol small { display: block; font: 500 10px/1.2 var(--font-sans); }
+  .ntag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: 6px; padding: 2px 6px; margin-right: 6px; vertical-align: 1px; }
+  .ag.s .ntag { background: var(--color-surface); }
+  .more { text-align: center; font-size: var(--text-caption); color: var(--color-text-muted); padding-top: var(--space-2); }
+  .head .meter { width: 280px; }
+  .dt-h { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); }
+  .dt-h h3 { margin: 0; font-size: var(--text-title-sm); }
+  .dt-h p { margin: 4px 0 0; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .dt-h .sw { margin-left: auto; flex: none; }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-2); margin-bottom: var(--space-4); }
+  .facts div { background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 0; }
+  .facts span { display: block; font-size: 11px; color: var(--color-text-muted); font-weight: 600; }
+  .facts b { font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .sec2 { padding: var(--space-3) 0; border-top: 1px solid var(--color-divider); display: grid; gap: var(--space-2); }
+  .sec2 h4, .cfg h4 { margin: 0; font-size: var(--text-caption); text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); }
+  .sec2 p { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }
+  .quote { font-size: var(--text-small); line-height: var(--leading-small); background: var(--color-fill-1); border-radius: var(--radius-md); padding: var(--space-3); white-space: pre-line; }
+  .tchips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .tchips .chip { height: 28px; }
+  .dacts { display: flex; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-divider); align-items: center; }
+  .dacts .grow { flex: 1; }
+  /* página do agente: editor à esquerda, teste à direita */
+  .back { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-small); font-weight: 700; color: var(--color-text-muted); }
+  .head .ttl { min-width: 0; }
+  .head .ttl h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ed { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .ed .tabs { margin-bottom: var(--space-4); }
+  .ed .form { display: grid; gap: var(--space-4); }
+  .ed .field, .card .field, .modal .field { width: 100%; }
+  .ed .inp.ta { min-height: 168px; font-size: var(--text-small); line-height: 20px; }
+  .ed .foot { margin-top: auto; display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); }
+  .ed .foot .grow { flex: 1; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .test { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0; }
+  .test .th { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-bottom: 1px solid var(--color-divider); }
+  .test .th .tt { flex: 1; min-width: 0; } .test .th b { display: block; font-size: var(--text-body); } .test .th span { display: block; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .test .tn { margin: var(--space-3) var(--space-4) 0; display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-caption); color: var(--color-warn-text); background: var(--color-warn-bg); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .test .tn .ic { width: 14px; height: 14px; }
+  .test .msgs { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4); overflow: hidden; }
+  .test .comp { padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--color-divider); }
+  .test .comp .box { display: flex; align-items: center; gap: var(--space-2); border-radius: var(--radius-md); background: var(--color-fill-1); box-shadow: inset 0 0 0 1px var(--color-border); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); min-height: 48px; font-size: var(--text-small); }
+  .test .comp .box .tx { flex: 1; color: var(--color-text-placeholder); }
+  /* linhas de configuração */
+  .cfg { display: grid; }
+  .cfg .r { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: var(--space-3); align-items: start; padding: var(--space-3) 0; border-top: 1px solid var(--color-divider); }
+  .cfg .r:first-child { border-top: 0; padding-top: 0; }
+  .cfg .r .ri { width: 36px; height: 36px; border-radius: 12px; background: var(--color-fill-1); display: grid; place-items: center; }
+  .cfg .r b { display: block; font-size: var(--text-small); } .cfg .r span.d { display: block; font-size: var(--text-caption); color: var(--color-text-muted); margin-top: 2px; }
+  .cfg .r .more2 { grid-column: 2 / -1; display: grid; gap: var(--space-2); }
+  .cfg .r code { font: 600 12px/1.4 var(--font-mono); background: var(--color-fill-1); padding: 4px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  .cfg .r.lock b, .cfg .r.lock span.d { color: var(--color-text-disabled); }
+  .lockt { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: var(--radius-full); padding: 2px 8px; white-space: nowrap; }
+  .lockt .ic { width: 11px; height: 11px; }
+  .drop { border-radius: var(--radius-md); box-shadow: inset 0 0 0 1.5px var(--color-border-hover); border: 0; background: var(--color-fill-1); padding: var(--space-4); display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-small); color: var(--color-text-muted); }
+  .drop .acts { margin-left: auto; display: flex; gap: var(--space-2); }
+  .src { display: grid; grid-template-columns: 32px minmax(0,1fr) auto auto; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-top: 1px solid var(--color-divider); }
+  .src .si { width: 32px; height: 32px; border-radius: 10px; background: var(--color-fill-1); display: grid; place-items: center; }
+  .src b { display: block; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .src span.d { display: block; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .src span.d.err { color: var(--color-danger-text); }
+  .route { display: grid; gap: var(--space-2); }
+  .route .rr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-3); border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .route .rr b { font-size: var(--text-small); } .route .rr span { font-size: var(--text-caption); color: var(--color-text-muted); }
+  .hours { display: grid; grid-template-columns: 56px 1fr; gap: 6px var(--space-3); font-size: var(--text-small); align-items: center; }
+  .hours .inp { height: 32px; font-size: var(--text-small); font-family: var(--font-mono); }
+  /* modelos */
+  .wz { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-6); display: grid; gap: var(--space-5); align-content: start; flex: 1; }
+  .wz h2 { margin: 0; font-size: var(--text-title); line-height: var(--leading-title); font-weight: 800; letter-spacing: var(--tracking-tight); }
+  .wz .lead { margin: 6px 0 0; color: var(--color-text-muted); }
+  .wz .foot { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-5); border-top: 1px solid var(--color-divider); margin-top: auto; }
+  .wz .foot .grow { flex: 1; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .mdls { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-3); }
+  .mdl { border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--color-border); padding: var(--space-4); display: grid; gap: var(--space-2); align-content: start; position: relative; }
+  .mdl.h { box-shadow: inset 0 0 0 1px var(--color-border-hover); }
+  .mdl.s { box-shadow: inset 0 0 0 2px var(--color-primary); }
+  .mdl.d { opacity: .6; }
+  .mdl .mi3 { width: 36px; height: 36px; border-radius: 12px; background: var(--color-fill-1); display: grid; place-items: center; }
+  .mdl b { font-size: var(--text-body); } .mdl p { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }
+  .mdl .uses { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
+  .mdl .uses span { font-size: 11px; font-weight: 700; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: 6px; padding: 2px 6px; }
+  .mdl .lockt { position: absolute; top: var(--space-3); right: var(--space-3); }
+  .wzwrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .trail { margin-bottom: var(--space-1); }
+  .note-warn, .note-info, .note-ok { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-small); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+  .note-warn { color: var(--color-warn-text); background: var(--color-warn-bg); }
+  .note-info { color: var(--color-text); background: var(--color-fill-1); }
+  .note-ok { color: var(--color-success-text); background: var(--color-success-bg); }
+  .note-warn > span, .note-info > span, .note-ok > span { flex: 1; }
+  .note-warn .ic, .note-info .ic, .note-ok .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+  .note-info a, .note-warn a { font-weight: 700; text-decoration: underline; color: inherit; }
+  .toasts.fixed { position: absolute; right: var(--space-6); bottom: var(--space-6); }
+  /* celular */
+  .mtop { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2); }
+  .mtop .wm { font-weight: 800; font-size: 18px; letter-spacing: var(--tracking-tight); }
+  .mtop .org { font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .mtop .avt { width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: var(--color-on-primary); display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+  .mbody { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); min-height: 0; overflow: hidden; }
+  .mbody .banner { font-size: var(--text-caption); align-items: flex-start; }
+  .mcard { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: var(--space-4); display: grid; gap: var(--space-3); }
+  .mcard h2 { margin: 0; font-size: var(--text-title-sm); font-weight: 800; }
+  .mcard p { margin: 0; font-size: var(--text-small); color: var(--color-text-muted); }
+  .mrow { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-3) 0; border-top: 1px solid var(--color-divider); min-height: 56px; }
+  .mrow b { display: block; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mrow span.s { display: block; font-size: var(--text-caption); color: var(--color-text-muted); }
+  .mrow .sw i { width: 44px; height: 26px; border-radius: 13px; } .mrow .sw i::after { width: 22px; height: 22px; } .mrow .sw.on i::after { left: 20px; }
+</style>
+</head>
+<body>
+<div class="boards" id="boards"></div>
+<script src="shell.js"></script>
+<script>
+const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Agentes · ${title} <span>— ${sub}</span></div>${inner}</div>`;
+const LIVE = {project:'Clínica Sorriso', active:'agentes', mode:'live', plan:'Agentes 3 · 3 de 3 instâncias'};
+const nf = n => n.toLocaleString('pt-BR');
+// franquia: Agentes 3 = 3.000 clientes atendidos no ciclo; folga de 20% até 3.600 (D-136)
+const meter = (used, fr=3000, cyc='ciclo de 05/12 a 04/01') => { const pct = Math.min(100, used/(fr*1.2)*100); const cls = used>=fr*1.2?'over':used>=fr*0.8?'warn':''; return `<div class="meter ${cls}"><div class="mt"><span>Clientes atendidos</span><span><b>${nf(used)}</b> de ${nf(fr)}</span></div><div class="bar"><b style="width:${pct}%"></b><i></i></div><div class="ms">${cyc}${used>fr?` · na folga de 20%, até ${nf(fr*1.2)}`:''}</div></div>`; };
+const head = (q=meter(2130), btn=`<button class="btn pri">${ic('plus')}Novo agente</button>`, sub='Agentes de IA que respondem o WhatsApp dos seus números. Você monta aqui ou pelo Claude, com o MCP.') => `<div class="head"><div><h2>Agentes</h2><p>${sub}</p></div><div class="ha" style="align-items:center;gap:20px">${q}${btn}</div></div>`;
+const st = {
+  on:'<span class="status s-ok"><span class="dot"></span>Ligado</span>',
+  off:'<span class="status s-idle"><span class="dot"></span>Desligado</span>',
+  draft:'<span class="status s-idle"><span class="dot"></span>Rascunho</span>',
+  stop:'<span class="status s-off"><span class="dot"></span>Parado</span>',
+  kept:'<span class="status s-idle"><span class="dot"></span>Guardado</span>',
+  wait:'<span class="status s-wait"><span class="dot"></span>Número caiu</span>',
+};
+const A = [
+  ['Recepção','Clínica Sorriso Odontologia','seg a sex, 8h às 19h · sáb, 8h às 12h','on',1012,'s'],
+  ['Fora do horário','Clínica Sorriso Odontologia','quando a Recepção não atende','on',314],
+  ['Agendamentos','Agendamentos','o tempo todo','on',804],
+  ['Cobrança de mensalidade','Recepção Unidade Moema','só quando o seu sistema chamar','draft','—'],
+];
+const agRow = ([n, num, when, s, vol, cls='']) => `<div class="ag ${cls}"><span class="ai3">${ic('bot')}</span><div style="min-width:0"><div class="nm">${n}</div><div class="sub"><span class="ntag">${num}</span>${when}</div></div>${st[s]}<span class="vol">${typeof vol==='number'?nf(vol):vol}<small>clientes</small></span></div>`;
+const list = (rows=A, extra='', more='4 agentes em 3 números · um contato atendido por dois agentes conta 1 na franquia') => `<div class="card listcard"><div class="filters"><div class="inp sel"><span class="lead"><span>Todos os números</span></span><span class="chev">${ic('chev')}</span></div></div>${extra}${rows.map(agRow).join('')}<div class="more">${more}</div></div>`;
+const sw = (on, label) => `<span class="sw ${on?'on':''}">${label}<i></i></span>`;
+const INSTR = `Você atende a recepção da Clínica Sorriso Odontologia.
+- Responda dúvidas sobre tratamentos, convênios e preços usando a base de conhecimento.
+- Para marcar, remarcar ou desmarcar consulta, use a Google Agenda da clínica.
+- Nunca dê diagnóstico. Se a pessoa falar de dor forte ou sangramento, passe para uma pessoa.
+- Fale de um jeito acolhedor e curto, como a recepção fala no WhatsApp.`;
+const detail = ({on=true, note=''}={}) => `<div class="card"><div class="dt-h"><div><h3>Recepção</h3><p>Clínica Sorriso Odontologia · <span style="font-family:var(--font-mono)">+55 11 97777-1020</span> · criado por Rafaela em 02/12</p></div>${sw(on, on?'Ligado':'Desligado')}</div>${note}
+  <div class="facts"><div><span>Clientes no ciclo</span><b>${nf(1012)}</b></div><div><span>Passou para uma pessoa</span><b>38 conversas</b></div><div><span>Pausado pelo celular</span><b>12 conversas agora</b></div></div>
+  <div class="sec2"><h4>O que ele faz</h4><div class="quote">${INSTR.split('\n').slice(0,3).join('\n')}…</div></div>
+  <div class="sec2"><h4>Ferramentas</h4><div class="tchips"><span class="chip">${ic('book')}Base de conhecimento · 5</span><span class="chip">${ic('user')}Passar para uma pessoa</span><span class="chip">${ic('cal')}Google Agenda</span><span class="chip">${ic('tag')}Etiquetas</span></div></div>
+  <div class="sec2"><h4>Divide o número</h4><p>Com <b style="color:var(--color-text)">Fora do horário</b>, por horário. Em grupos, só responde quando alguém menciona o número.</p></div>
+  <div class="dacts"><button class="btn pri sm">Editar e testar</button><button class="btn sec sm">${ic('inbox','width:14px;height:14px')}Ver conversas na Inbox</button><span class="grow"></span><button class="btn gho sm icon" aria-label="Mais ações">${ic('more')}</button></div></div>`;
+const page = (inner, {pre='', h=head(), s=side(LIVE), post=''}={}) => `<div class="app">${s}<div class="main">${pre}${h}${inner}</div>${post}</div>`;
+
+const B = [];
+// 01 lista
+B.push(board('01','padrão','Agentes 3 com 4 agentes em 3 números; a franquia de clientes atendidos fica no cabeçalho, como o uso em Instâncias', page(`<div class="split">${list()}${detail()}</div>`)));
+
+// 02 criar por modelo
+const MODELS = [
+  ['smile','Atendimento e dúvidas','Responde perguntas com a base de conhecimento e chama você quando não sabe.',['Base de conhecimento','Passar para uma pessoa'],''],
+  ['cal','Agendamento','Marca, remarca e desmarca horários na sua Google Agenda.',['Google Agenda','Base de conhecimento'],'s'],
+  ['clock','Cobrança e lembretes','Fala com o cliente só quando o seu sistema avisa, como "vence amanhã".',['Chamar o seu sistema'],''],
+  ['tag','Qualificar contatos','Faz as perguntas certas, salva o contato e põe etiquetas.',['Salvar lead','Etiquetas'],''],
+  ['refresh','Pós-venda','Acompanha pedidos consultando o seu sistema e resolve o comum.',['Chamar o seu sistema','Base de conhecimento'],''],
+  ['plus','Do zero','Você escreve as instruções e escolhe as ferramentas.',[],''],
+];
+const mdl = ([icn,t,d,uses,cls], lock='') => `<div class="mdl ${cls}">${lock?`<span class="lockt">${ic('lock')}${lock}</span>`:''}<span class="mi3">${ic(icn)}</span><b>${t}</b><p>${d}</p>${uses.length?`<div class="uses">${uses.map(u=>`<span>${u}</span>`).join('')}</div>`:''}</div>`;
+const trail = (steps, chosen, n) => `<div class="trail">${steps.map((t,i)=>{ const s = i<n-1?'done':i===n-1?'now':'next'; const inner = s==='done'?`<span class="no">${chk}</span>${chosen[i]}`:`<span class="no">${i+1}</span>${t}`; return (i?'<span class="sep"></span>':'')+`<span class="tp ${s}">${inner}</span>`; }).join('')}</div>`;
+const newHead = `<div class="head"><div class="ttl"><a class="back">${ic('arrow','width:14px;height:14px;transform:rotate(180deg)')}Agentes</a><h2>Novo agente</h2></div><div class="ha"><button class="btn gho">Cancelar</button></div></div>`;
+B.push(board('02','novo · escolher o modelo','cada modelo já vem com instruções e ferramentas; depois do número, o agente nasce desligado, pronto para testar', page(`<div class="wzwrap"><div class="wz">${trail(['Modelo','Número'],[],1)}<div><h2>Por onde começar?</h2><p class="lead">Escolha o mais parecido com o que você quer. Tudo pode ser mudado depois.</p></div><div class="mdls">${MODELS.map(m=>mdl(m)).join('')}</div><div class="foot"><span class="grow">Também dá para pedir ao Claude: "crie um agente de agendamento no número da recepção".</span><button class="btn pri">Continuar</button></div></div></div>`, {h:newHead})));
+
+// 03 editar · instruções + testar
+const agHead = (on=true, extra='') => `<div class="head"><div class="ttl"><a class="back">${ic('arrow','width:14px;height:14px;transform:rotate(180deg)')}Agentes</a><h2>Recepção</h2><p>Clínica Sorriso Odontologia · <span style="font-family:var(--font-mono)">+55 11 97777-1020</span></p></div><div class="ha" style="align-items:center;gap:12px">${extra}${sw(on, on?'Ligado':'Desligado')}<button class="btn gho sm icon" aria-label="Mais ações">${ic('more')}</button></div></div>`;
+const TABS = ['Instruções','Base de conhecimento','Ferramentas','Número e horário'];
+const etabs = t => `<div class="tabs">${TABS.map(x=>`<span class="${x===t?'s':''}">${x}</span>`).join('')}</div>`;
+const edFoot = (dirty=true) => `<div class="foot"><span class="grow">${dirty?'Mudanças não salvas · o teste ao lado já usa o rascunho.':'Tudo salvo. Vale para as próximas mensagens.'}</span>${dirty?'<button class="btn gho">Descartar</button><button class="btn pri">Salvar</button>':''}</div>`;
+const instr = `<div class="form">
+  <div class="field"><label>Nome</label><div class="inp">Recepção</div><div class="hint">Só para você. O cliente não vê.</div></div>
+  <div class="field"><label>Instruções</label><div class="inp ta">${INSTR}</div><div class="hint">Escreva como explicaria para alguém novo na recepção. Vale português comum.</div></div>
+  <div class="field"><label>Quando passar para uma pessoa</label><div class="chips"><span class="chip s">${chk}Quando pedirem</span><span class="chip s">${chk}Quando não souber</span><span class="chip s">${chk}Dor forte ou sangramento</span><span class="chip">${ic('plus')}Outro motivo</span></div></div>
+  <div class="field"><label>O que ele diz ao passar</label><div class="inp">Vou chamar a equipe da recepção, já te respondem por aqui.</div></div></div>`;
+const TESTMSGS = `<span class="day">Teste · agora</span>
+  <div class="bub in">Oi, vocês atendem Amil?<div class="meta">14:02</div></div>
+  <span class="trace">${ic('book')}Consultou a base · convenios-aceitos.pdf</span>
+  <div class="bub out">Atendemos sim! Amil Dental e Amil One. Quer marcar uma avaliação?<div class="meta">14:02</div></div>
+  <div class="bub in">Quero, sexta de manhã dá?<div class="meta">14:03</div></div>
+  <span class="trace">${ic('cal')}Google Agenda · horários livres na sexta, 13/12</span>
+  <div class="bub out">Tenho sexta às 9h ou às 10h30. Qual fica melhor?<div class="meta">14:03</div></div>
+  <div class="bub in">9h<div class="meta">14:03</div></div>
+  <span class="trace">${ic('cal')}Google Agenda · marcou sexta, 13/12, às 9h</span>
+  <div class="bub out">Pronto! Avaliação marcada para sexta, 13/12, às 9h, na unidade Vila Mariana. Até lá!<div class="meta">14:04</div></div>`;
+const testCard = (msgs=TESTMSGS, note=`<div class="tn">${ic('alert')}<span>Teste: nada vai para o WhatsApp, não conta na franquia e a agenda é só simulada.</span></div>`) => `<div class="card test"><div class="th"><div class="tt"><b>Testar</b><span>Você faz o papel do cliente</span></div><button class="btn gho sm">${ic('refresh','width:14px;height:14px')}Recomeçar</button></div>${note}<div class="msgs">${msgs}</div><div class="comp"><div class="box"><span class="tx">Escreva como se fosse um cliente…</span><button class="btn d sm icon" aria-label="Enviar">${ic('send','width:15px;height:15px')}</button></div></div></div>`;
+const agPage = (tab, body, {on=true, test=testCard(), foot=edFoot(), pre='', hextra=''}={}) => page(`<div class="cols"><div class="card ed">${etabs(tab)}${body}${foot}</div>${test}</div>`, {h:agHead(on, hextra), pre});
+B.push(board('03','editar · instruções','o editor à esquerda e o teste à direita, sempre juntos: o teste usa o rascunho antes de salvar e mostra o que o agente consultou', agPage('Instruções', instr)));
+
+// 04 base de conhecimento
+const SRC = [
+  ['file','tabela-de-precos-2026.pdf','PDF · 240 KB · enviado em 02/12','<span class="status s-ok" style="height:22px"><span class="dot" style="animation:none"></span>Pronto</span>'],
+  ['file','convenios-aceitos.pdf','PDF · 88 KB · enviado em 02/12','<span class="status s-ok" style="height:22px"><span class="dot" style="animation:none"></span>Pronto</span>'],
+  ['link','clinicasorriso.com.br/tratamentos','Página do site · lida em 10/12 · <a class="lnk" style="font-size:12px">Ler de novo</a>','<span class="status s-ok" style="height:22px"><span class="dot" style="animation:none"></span>Pronto</span>'],
+  ['list','Perguntas e respostas','14 perguntas escritas por você','<span class="status s-ok" style="height:22px"><span class="dot" style="animation:none"></span>Pronto</span>'],
+  ['file','folder-clareamento.pdf','<span class="d err">É uma imagem escaneada: não tem texto para ler. Envie o arquivo original ou escreva as respostas.</span>','<span class="status s-off" style="height:22px"><span class="dot"></span>Não deu para ler</span>'],
+  ['file','protocolo-pos-cirurgia.docx','DOCX · 1,2 MB · enviando agora','<span class="status s-wait" style="height:22px"><span class="dot"></span>Lendo…</span>'],
+];
+const src = ([icn,n,d,s]) => `<div class="src"><span class="si">${ic(icn)}</span><div style="min-width:0"><b>${n}</b>${d.startsWith('<span')?d:`<span class="d">${d}</span>`}</div>${s}<button class="btn gho sm icon" aria-label="Mais">${ic('more')}</button></div>`;
+const base = `<div style="display:grid;gap:var(--space-3)"><div class="drop">${ic('upload')}<span>Arraste PDF, DOCX ou TXT para cá</span><div class="acts"><button class="btn sec sm">${ic('link','width:14px;height:14px')}Adicionar página</button><button class="btn sec sm">${ic('plus','width:14px;height:14px')}Escrever pergunta</button></div></div>
+  <div>${SRC.map(src).join('')}</div><p style="margin:0;font-size:12px;color:var(--color-text-muted)">O agente só usa o que está aqui e nas instruções. Se não encontrar, ele diz que não sabe e passa para uma pessoa.</p></div>`;
+const testBase = testCard(`<span class="day">Teste · agora</span><div class="bub in">Quanto custa o clareamento?<div class="meta">14:10</div></div><span class="trace">${ic('book')}Consultou a base · tabela-de-precos-2026.pdf</span><div class="bub out">O clareamento a laser sai por R$ 890, em até 6x. O caseiro, com moldeira, sai R$ 590. Quer agendar uma avaliação?<div class="meta">14:10</div></div><div class="bub in">E o folder diz que tem desconto em dezembro?<div class="meta">14:11</div></div><span class="trace err">${ic('alert')}Não achou na base · folder-clareamento.pdf não foi lido</span><div class="bub out">Isso eu não sei te dizer com certeza. Vou chamar a equipe da recepção, já te respondem por aqui.<div class="meta">14:11</div></div>`);
+B.push(board('04','editar · base de conhecimento','arquivos, páginas e perguntas escritas; o arquivo que não deu para ler diz por quê, e o teste mostra o efeito', agPage('Base de conhecimento', base, {test:testBase, foot:edFoot(false)})));
+
+// 05 ferramentas
+const tool = (icn, t, d, right, more='', cls='') => `<div class="r ${cls}"><span class="ri">${ic(icn)}</span><div><b>${t}</b><span class="d">${d}</span></div>${right}${more?`<div class="more2">${more}</div>`:''}</div>`;
+const tools = (lock=false) => `<div class="cfg">
+  ${tool('user','Passar para uma pessoa','Avisa o cliente, para de responder nesta conversa e marca a conversa na Inbox. Quando você responde pelo celular, ele também pausa.', sw(true,''))}
+  ${tool('cal','Google Agenda', lock?'Consultar e marcar horários.':'Agenda "Consultas" de recepcao@clinicasorriso.com.br · consulta de 40 min', lock?`<span class="lockt">${ic('lock')}Agentes 3</span>`:sw(true,''), lock?'':`<div style="display:flex;gap:8px"><button class="btn sec sm">Trocar agenda</button><button class="btn gho sm">Desconectar</button></div>`, lock?'lock':'')}
+  ${tool('plug','Chamar o seu sistema', lock?'O agente consulta o seu app por uma URL sua.':'O agente pede, o Zapet chama a sua URL e confere a resposta antes de usar.', lock?`<span class="lockt">${ic('lock')}Agentes 3</span>`:sw(true,''), lock?'':`<div class="field"><label>Consultar paciente</label><div class="inp mono">GET https://api.clinicasorriso.com.br/pacientes?telefone={telefone}</div><div class="hint">Quando usar: para saber se a pessoa já é paciente e qual é o convênio. Campos esperados na resposta: <code>nome</code>, <code>convenio</code>.</div></div><div style="display:flex;gap:8px;align-items:center"><button class="btn sec sm">Testar chamada</button><span style="font-size:12px;color:var(--color-success-text);font-weight:700">${ic('check','width:13px;height:13px;vertical-align:-2px')} 200 em 180 ms · hoje, 13h58</span><span style="flex:1"></span><button class="btn gho sm">${ic('plus','width:14px;height:14px')}Outra chamada</button></div>`, lock?'lock':'')}
+  ${tool('users','Salvar lead', lock?'Guarda nome e interesse do contato.':'Guarda nome, interesse e telefone e manda para o seu webhook.', lock?`<span class="lockt">${ic('lock')}Agentes 3</span>`:sw(false,''), '', lock?'lock':'')}
+  ${tool('tag','Etiquetas', lock?'Marca as conversas por assunto.':'Marca a conversa; as etiquetas aparecem na Inbox e na API.', lock?`<span class="lockt">${ic('lock')}Agentes 3</span>`:sw(true,''), lock?'':`<div class="tchips"><span class="chip">agendou</span><span class="chip">convênio</span><span class="chip">orçamento</span><span class="chip">${ic('plus')}Nova</span></div>`, lock?'lock':'')}
+  ${tool('users','Em grupos','Só responde quando alguém menciona o número. Não dá para mudar.', `<span class="lockt">Sempre</span>`)}</div>`;
+const testTool = testCard(`<span class="day">Teste · agora</span><div class="bub in">Oi, sou a Juliana, já sou paciente. Posso remarcar?<div class="meta">14:20</div></div><span class="trace">${ic('plug')}Consultar paciente · 200 · Juliana Prado, Amil Dental</span><span class="trace">${ic('cal')}Google Agenda · consulta de terça, 17/12, às 15h</span><div class="bub out">Oi, Juliana! Achei sua consulta de terça, 17/12, às 15h. Para quando quer mudar?<div class="meta">14:20</div></div>`);
+B.push(board('05','editar · ferramentas','o que o agente pode usar, uma linha por ferramenta; a chamada ao seu sistema tem URL, quando usar e o teste da resposta (D-37: o LLM pede, o servidor decide)', agPage('Ferramentas', tools(), {test:testTool, foot:edFoot(false)})));
+
+// 06 número e horário (vários agentes por número)
+const hours = `<div class="hours"><span>seg–sex</span><div class="inp">08:00 – 19:00</div><span>sáb</span><div class="inp">08:00 – 12:00</div><span>dom</span><div class="inp" style="color:var(--color-text-muted);font-family:var(--font-sans)">não atende</div></div>`;
+const numTab = `<div class="form">
+  <div class="field"><label>Número</label><div class="inp sel"><span class="lead"><span>Clínica Sorriso Odontologia · +55 11 97777-1020</span></span><span class="chev">${ic('chev')}</span></div></div>
+  <div class="field"><label>Este número tem 2 agentes. Como dividir?</label><div class="seg" style="width:280px"><span class="s">${ic('clock','width:13px;height:13px')}Por horário</span><span>${ic('route','width:13px;height:13px')}Por assunto</span></div></div>
+  <div class="route"><div class="rr"><b>Recepção</b>${hours}<span style="align-self:start">este</span></div><div class="rr"><b>Fora do horário</b><span>No resto do tempo e nos feriados</span><a class="lnk" style="font-size:12px">Abrir</a></div></div>
+  <div class="field"><label>Começar conversa</label><div class="note-info" style="font-size:13px">${ic('send')}<span>O agente só começa uma conversa quando o seu sistema pede, pela API ou por um evento seu (ex.: "vence amanhã"). Sozinho, ele só responde. <a>Ver na documentação</a></span></div></div></div>`;
+B.push(board('06','editar · número e horário','Agentes 3 e 10 podem ter vários agentes no mesmo número, divididos por horário ou por assunto; o agente nunca puxa conversa sozinho (D-138)', agPage('Número e horário', numTab, {test:testCard(`<span class="day">Teste · sábado, 14h (fora do horário)</span><div class="bub in">Oi, ainda estão abertos?<div class="meta">14:00</div></div><span class="trace">${ic('route')}Respondido por Fora do horário</span><div class="bub out">Agora estamos fechados, abrimos segunda às 8h. Se quiser, já deixo sua consulta marcada.<div class="meta">14:00</div></div>`, `<div class="tn">${ic('clock')}<span>Simulando: sábado, 14h. <a style="font-weight:700;text-decoration:underline;color:inherit">Mudar dia e hora</a></span></div>`)})));
+
+// 07 franquia 80%
+const b80 = `<div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Seus agentes já atenderam 80% da franquia deste ciclo</b> (2.412 de 3.000 clientes). Depois de 3.000 há uma folga de 20%; passando dela, os agentes param até 05/01. Os números e a API seguem.</span><span class="ba"><button class="btn sec sm">Mudar de plano</button><button class="x" aria-label="Fechar">${ic('x')}</button></span></div>`;
+const A80 = A.map(r=>[...r]); A80[0][4]=1146; A80[1][4]=358; A80[2][4]=908;
+B.push(board('07','franquia em 80%','faixa amarela fechável (volta no dia seguinte), igual ao aviso por e-mail (D-136, D-95); nada parou ainda', page(`<div class="split">${list(A80)}${detail()}</div>`, {pre:b80, h:head(meter(2412))})));
+
+// 08 franquia esgotada + folga esgotada
+const b120 = `<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>Os agentes pararam: 3.600 clientes atendidos neste ciclo</b> (franquia de 3.000 + folga de 20%). Os números, a API e o MCP seguem funcionando. Os agentes voltam em 05/01, ou agora, se você mudar de plano.</span><span class="ba"><button class="btn dan sm">Mudar de plano</button></span></div>`;
+const AST = A.map(r=>[...r]); AST[0][3]='stop'; AST[1][3]='stop'; AST[2][3]='stop'; AST[0][4]=1712; AST[1][4]=503; AST[2][4]=1385;
+const dStop = `<div class="notice" style="display:grid;gap:8px;background:var(--color-danger-bg);color:var(--color-danger-text);border-radius:12px;padding:16px;margin-bottom:16px;font-size:13px"><span><b>Parado pela franquia.</b> Quem escrever agora recebe a mensagem normalmente no WhatsApp, mas o agente não responde. As conversas ficam na Inbox para alguém da equipe atender.</span></div>`;
+B.push(board('08','franquia esgotada','passou da folga: a faixa vira vermelha e fixa, cada agente mostra Parado; nada de compra avulsa, só mudar de plano (D-136)', page(`<div class="split">${list(AST)}${detail({note:dStop}).replace(sw(true,'Ligado'), `<span class="sw d on">Ligado<i></i></span>`)}</div>`, {pre:b120, h:head(meter(3600))})));
+
+// 09 plano API (sem agente)
+B.push(board('09','plano API (sem agente)','o item fica no menu de todo plano, porque o agente é o motivo para subir de degrau (D-135); quem voltou de Agentes vê os agentes guardados', page(`<div class="card" style="flex:1;display:grid;place-items:center"><div class="empty" style="box-shadow:none;max-width:560px"><img src="${M}curioso.png" alt=""><h3>Um agente de IA para atender o seu WhatsApp</h3><p style="max-width:460px">Ele responde dúvidas com os seus arquivos, marca horário na sua agenda e chama você quando precisa. Você monta aqui ou pelo Claude. Nos planos Agentes, a partir de R$ 97/mês com 1 número.</p><div class="acts"><button class="btn pri">Ver planos Agentes</button><button class="btn sec">Como funciona</button></div></div></div>`, {s:side({...LIVE, plan:'API · 3 instâncias'}), h:head('', '', 'Agentes de IA que respondem o WhatsApp dos seus números.')})));
+
+// 10 celular 390
+const mTop = `<div class="mtop"><span class="wm">zapet</span><span class="org">Clínica Sorriso Odontologia Integrada</span><span class="avt">RC</span></div>`;
+const mph = (inner, tag) => `<div><div class="ph390">${mTop}<div class="mbody">${inner}</div></div><div class="ptag">${tag}</div></div>`;
+const mrow = (n, s, on, dis=false) => `<div class="mrow"><div style="min-width:0"><b>${n}</b><span class="s">${s}</span></div><span class="sw ${on?'on':''} ${dis?'d':''}" aria-label="${on?'Ligado':'Desligado'}"><i></i></span></div>`;
+const mAg = (rows) => `<div class="mcard" style="gap:0"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><b style="font-size:14px">Agentes</b><span style="font-size:12px;color:var(--color-text-muted)">4</span></div>${rows}<p style="font-size:12px;padding-top:8px">Para editar e testar, abra no computador.</p></div>`;
+B.push(board('10','celular (390 px)','no celular, o resumo ganha o card de agentes: ver a franquia e ligar ou desligar; editar e testar ficam no computador, como o resto do painel', `<div class="phrow">
+  ${mph(`<div class="mcard"><div class="health" style="display:flex;gap:12px;align-items:center"><img src="${M}comemorando.png" alt="" style="width:56px"><div><b style="display:block;font-size:17px">Tudo no ar</b><span style="font-size:12px;color:var(--color-text-muted)">3 números conectados · 3 agentes respondendo</span></div></div>${meter(2130)}</div>${mAg(mrow('Recepção','Clínica Sorriso · 1.012 clientes',true)+mrow('Fora do horário','Clínica Sorriso · 314 clientes',true)+mrow('Agendamentos','Agendamentos · 804 clientes',true)+mrow('Cobrança de mensalidade','Rascunho · teste no computador',false,true))}`,'Resumo com os agentes')}
+  ${mph(`<div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>80% da franquia usada.</b> 2.412 de 3.000 clientes. Passando de 3.600, os agentes param até 05/01.</span></div><div class="mcard">${meter(2412)}<button class="btn sec lg" style="width:100%">Mudar de plano</button></div>${mAg(mrow('Recepção','Clínica Sorriso · 1.146 clientes',true)+mrow('Fora do horário','Clínica Sorriso · 358 clientes',true)+mrow('Agendamentos','Agendamentos · 908 clientes',true))}`,'Franquia em 80%')}
+  ${mph(`<div class="mcard"><b style="font-size:14px">Desligar o agente Recepção?</b><p>Ele para de responder no +55 11 97777-1020 agora. As conversas seguem chegando na Inbox. Dá para ligar de novo a qualquer hora.</p><button class="btn dan lg" style="width:100%">Desligar agora</button><button class="btn sec lg" style="width:100%">Cancelar</button></div>${mAg(mrow('Recepção','Clínica Sorriso · 1.012 clientes',true)+mrow('Fora do horário','Clínica Sorriso · 314 clientes',true)+mrow('Agendamentos','Agendamentos · 804 clientes',true))}`,'Desligar pede confirmação no celular')}
+</div>`));
+
+// Folhas
+const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
+const card = (inner, w=640) => `<div class="card" style="max-width:${w}px;display:grid;gap:12px">${inner}</div>`;
+const modal = inner => `<div class="modal" style="width:520px">${inner}</div>`;
+B.push(`<div><div class="blabel">S1 · Agentes · estados do agente <span>— o que muda na linha e no detalhe</span></div><div class="sheet">
+  ${S('Rascunho','Nasce desligado depois de escolher modelo e número. A linha diz o que falta.', card(agRow(['Cobrança de mensalidade','Recepção Unidade Moema','falta testar e ligar','draft','—'])))}
+  ${S('Pausado numa conversa','O dono respondeu pelo celular (from_me com source: phone): o agente pausa só naquela conversa (D-138). Na Inbox, a conversa mostra isso.', card(`<div class="strip warn" style="display:flex;gap:8px;align-items:center;font-size:12px;padding:8px 12px;border-radius:12px;background:var(--color-warn-bg);color:var(--color-warn-text)">${ic('pause','width:14px;height:14px')}<span style="flex:1"><b>Agente pausado nesta conversa.</b> Você respondeu pelo celular às 14h05.</span><button class="btn sec sm">Devolver ao agente</button></div>`))}
+  ${S('Número caiu','O agente segue ligado, mas não tem como responder. A linha aponta para Instâncias.', card(agRow(['Agendamentos','Agendamentos','o número caiu às 14h30 · reconectar em Instâncias','wait',804])))}
+  ${S('Número em só relay','Com a Inbox desligada, o agente responde sem lembrar o que já foi dito. Avisamos no detalhe.', card(`<div class="note-warn">${ic('alert')}<span><b>Este número não guarda conversas (só relay).</b> O agente vê só a última mensagem de cada pessoa. Para ele lembrar do que já foi conversado, ligue a Inbox nas configurações da instância.</span></div>`))}
+  ${S('Voltou para o plano API','Ao descer para API, os agentes desligam e a configuração fica guardada (D-137).', card(`<div class="note-info">${ic('clock')}<span><b>Seus 4 agentes estão guardados.</b> Instruções, base de conhecimento e ferramentas continuam aqui. Para ligar de novo, volte para um plano Agentes. <a>Ver planos</a></span></div>${agRow(['Recepção','Clínica Sorriso Odontologia','guardado em 05/01','kept','—'])}`))}
+  ${S('Agentes 1: ferramentas travadas','Base de conhecimento e passar para uma pessoa em todos; o resto a partir do Agentes 3 (D-135). Mostra o que existe, com o degrau.', card(tools(true)))}
+  ${S('Agentes 1: modelos travados','O modelo aparece, com o degrau; escolher leva a Mudar de plano.', card(`<div class="mdls" style="grid-template-columns:1fr 1fr">${mdl(MODELS[1],'Agentes 3').replace('mdl ','mdl d ')}${mdl(MODELS[0])}</div>`))}
+  ${S('Agentes 1: um agente por número','No Agentes 1, "Número e horário" não divide: um agente por número.', card(`<div class="note-info">${ic('route')}<span>No Agentes 1 cada número tem um agente. Para dividir por horário ou assunto (ex.: vendas e suporte), é a partir do Agentes 3. <a>Ver planos</a></span></div>`))}
+  ${S('Modo teste','No sandbox dá para montar e testar o agente numa instância de teste; ligar num número real pede um plano Agentes.', card(`<div class="banner test" style="justify-content:flex-start">Modo teste · o agente responde só nas instâncias de teste</div>${agRow(['Recepção','Atendimento da Clínica Sorriso (teste)','responde as mensagens simuladas','on',12])}`))}
+  ${S('Ainda sem agente','Plano Agentes, nenhum agente criado.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><img class="sm" src="${M}esperando.png" alt=""><h3>Nenhum agente ainda</h3><p>Comece por um modelo pronto. Ele nasce desligado, para você testar antes.</p><div class="acts"><button class="btn pri">${ic('plus')}Novo agente</button></div></div>`))}
+  ${S('Carregando','Esqueletos no formato da lista.', card(`${[1,2,3,4].map(()=>'<div class="sk" style="height:48px;margin-bottom:8px"></div>').join('')}`))}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S2 · Agentes · ações <span>— novo, ligar, desligar, salvar e excluir</span></div><div class="sheet">
+  ${S('Novo · passo 2, número','Escolhe o número e o nome. Se o número já tem agente, já pergunta como dividir.', `<div class="wz" style="max-width:640px">${trail(['Modelo','Número'],['Agendamento'],2)}<div><h2 style="font-size:22px">Em qual número?</h2></div><div class="opts"><div class="opt"><div><b>Clínica Sorriso Odontologia</b><span>+55 11 97777-1020 · já tem Recepção e Fora do horário</span></div></div><div class="opt s"><div><b>Recepção Unidade Moema</b><span>+55 11 95555-4433 · sem agente</span></div></div><div class="opt"><div><b>Agendamentos</b><span>+55 11 96543-2100 · já tem Agendamentos</span></div></div></div><div class="field" style="width:100%"><label>Nome</label><div class="inp">Agendamento Moema</div></div><div class="foot"><button class="btn gho">Voltar</button><span class="grow">Nasce desligado. Você testa antes de ligar.</span><button class="btn pri">Criar agente</button></div></div>`)}
+  ${S('Ligar','Diz onde ele vai responder, o que acontece no celular e na franquia. Quem tem rascunho sem teste vê o aviso.', modal(`<h3>Ligar o agente Recepção?</h3><ul><li>Ele responde as conversas individuais do <b>+55 11 97777-1020</b>, de seg a sex, das 8h às 19h, e sáb, das 8h às 12h.</li><li>Em grupos, só quando alguém menciona o número.</li><li>Quando você responde pelo celular, ele pausa naquela conversa.</li><li>Cada contato atendido conta 1 na franquia: 2.130 de 3.000 usados neste ciclo.</li></ul><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Ligar agente</button></div>`))}
+  ${S('Ligar sem ter testado','Não bloqueia; sugere testar antes.', modal(`<h3>Ligar sem testar?</h3><p>Você ainda não testou este agente. Uma conversa de teste leva 1 minuto e não manda nada no WhatsApp.</p><div class="foot"><button class="btn sec">Testar antes</button><button class="btn pri">Ligar mesmo assim</button></div>`))}
+  ${S('Desligado (no computador)','Desligar é na hora, sem modal: o toast deixa desfazer.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Recepção desligado</b><span>As conversas seguem chegando na Inbox.</span></div><div class="ta"><button class="btn sec sm">Desfazer</button></div></div>`)}
+  ${S('Salvo','As instruções novas valem para as próximas mensagens, inclusive nas conversas em andamento.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Recepção salvo</b><span>Vale a partir da próxima mensagem.</span></div></div>`)}
+  ${S('Mudado pelo Claude (MCP)','O agente também é editado pelo MCP. A tela recarrega e diz quem mudou, sem apagar o rascunho de quem está editando.', card(`<div class="note-warn">${ic('alert')}<span><b>O Claude Code de Rafaela mudou as instruções há 1 min.</b> Seu rascunho continua aqui. <a>Ver a versão nova</a> · <a>Manter a minha</a></span></div>`))}
+  ${S('Chamada ao sistema falhou','No teste da ferramenta: diz o que voltou e o que o agente faz quando falha.', card(`<div style="display:flex;gap:8px;align-items:center"><button class="btn sec sm">Testar chamada</button><span style="font-size:12px;color:var(--color-danger-text);font-weight:700">${ic('alert','width:13px;height:13px;vertical-align:-2px')} 401 · a sua URL recusou a chave</span></div><div class="resp"><div class="rh"><span class="http err">401</span>GET api.clinicasorriso.com.br/pacientes</div><pre>{ <span class="k">"error"</span>: <span class="s">"invalid token"</span> }</pre></div><p style="margin:0;font-size:12px;color:var(--color-text-muted)">Se a chamada falhar com o agente ligado, ele não inventa: diz que vai verificar e passa para uma pessoa.</p>`))}
+  ${S('Excluir','Pede o nome. As conversas ficam na Inbox; só o agente some.', modal(`<h3>Excluir o agente "Cobrança de mensalidade"?</h3><ul><li>Instruções, base de conhecimento e ferramentas são apagadas.</li><li>As conversas que ele teve continuam na Inbox.</li><li>Não dá para desfazer.</li></ul><div class="field"><label>Digite o nome do agente para confirmar</label><div class="inp">Cobrança de mensalidade</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn dan">Excluir agente</button></div>`))}
+</div></div>`);
+
+B.push(`<div><div class="blabel">S3 · Agentes · franquia <span>— um contato atendido no ciclo conta 1, não importa o tamanho da conversa (D-136)</span></div><div class="sheet">
+  ${S('Normal','Até 80%: só o medidor no cabeçalho.', card(meter(2130),420))}
+  ${S('80%','Medidor amarelo e faixa fechável.', card(meter(2412),420))}
+  ${S('100%, na folga','Passou da franquia: os agentes seguem na folga de 20%. A faixa fica fixa e diz quanto falta.', `<div style="display:grid;gap:12px;max-width:760px"><div class="banner warn"><span class="bi">${ic('alert')}</span><span class="bt"><b>Franquia deste ciclo esgotada.</b> Os agentes seguem na folga de 20%: 3.144 de 3.600. Passando disso, param até 05/01.</span><span class="ba"><button class="btn sec sm">Mudar de plano</button></span></div>${card(meter(3144),420)}</div>`)}
+  ${S('Parado (120%)','Os agentes param; os números, a API e o MCP seguem. Sem compra avulsa.', card(meter(3600),420))}
+  ${S('Depois do upgrade','Mudou para Agentes 10 com a franquia parada: os agentes voltam na hora.', `<div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Agentes ligados de novo</b><span>Agentes 10: franquia de 8.000 clientes neste ciclo.</span></div></div>`)}
+  ${S('Onde mais aparece','A faixa de 80% e a de parado aparecem em todas as telas, na regra de uma faixa por vez (a mais grave ganha), e vão por e-mail.', `<span style="font-size:13px;color:var(--color-text-muted)">Mesma faixa dos quadros 07 e 08.</span>`)}
+</div></div>`);
+
+document.getElementById('boards').innerHTML = `<div class="cover"><h1>Agentes · estados</h1>
+<p>Item novo no menu, logo abaixo de Instâncias. A lista e o detalhe seguem o jeito de navegar de Instâncias; ao editar, o agente ocupa a página com o editor à esquerda e o <b>teste</b> à direita, sempre juntos. Abas do editor: Instruções, Base de conhecimento, Ferramentas, Número e horário.</p>
+<p><b>Decisões aplicadas:</b> mesmas ações no painel e no MCP (D-132) · ferramentas por degrau, com o degrau escrito no lugar de esconder (D-135) · franquia de clientes atendidos com avisos em 80% e 100%, folga de 20% e sem compra avulsa (D-136) · só inicia conversa por gatilho, pausa quando o dono responde pelo celular e, em grupo, só responde quando mencionado (D-138) · no plano API o item aparece com a oferta (D-135) e, ao voltar para API, os agentes ficam guardados (D-137).</p></div>` + B.join('');
+</script>
+</body>
+</html>

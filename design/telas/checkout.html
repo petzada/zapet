@@ -54,7 +54,7 @@ const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Chec
 const SIDE = side({active:'instancias'});
 const progress = n => `<div class="progress">${[0,1,2,3].map(i=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>`;
 const STEPS = ['Plano','Seus dados','Pagamento','Revisar'];
-const CHOSEN = ['Solo <em>· R$ 37</em>','Rafaela <em>· cartão</em>','Visa <em>· 2207</em>'];
+const CHOSEN = ['API <em>· R$ 37</em>','Rafaela <em>· cartão</em>','Visa <em>· 2207</em>'];
 const trail = n => `<div class="trail" aria-label="Passo ${n} de 4">${STEPS.map((t,i)=>{
   const st = i<n-1?'done':i===n-1?'now':'next';
   const inner = st==='done' ? `<span class="no">${chk}</span>${CHOSEN[i]}` : `<span class="no">${i+1}</span>${t}`;
@@ -65,13 +65,16 @@ const page = (inner, s=SIDE) => `<div class="app">${s}<div class="main">${head}<
 const back = `<button class="btn gho">Voltar</button>`;
 const cancel = `<button class="btn gho">Cancelar</button>`;
 
-const plans = (sel='Solo') => `<div class="opts">${[
-  ['Solo','1 instância','R$ 37','por mês'],
-  ['Builder','3 instâncias','R$ 97','R$ 32,33 cada'],
-  ['Constructor','10 instâncias','R$ 247','R$ 24,70 cada'],
-].map(([n,d,p,u])=>`<div class="opt ${n===sel?'s':''}"><div><b>${n}</b><span>${d}</span></div><div class="price">${p}<small>${u}</small></div></div>`).join('')}
-  <div class="opt d"><div><b>Agência</b><span>Mais de 10 instâncias, preço sob medida</span></div><div class="price" style="font-size:13px"><a style="text-decoration:underline">Falar com vendas</a></div></div></div>`;
-const step1 = (sel='Solo', extra='') => wz(1,'Escolha o plano','Todos os planos têm API, webhook, MCP e playground completos. Muda só o número de instâncias.',
+const grp = t => `<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--color-text-muted);margin:4px 0 -2px">${t}</div>`;
+const opt = (sel) => ([n,d,p,u]) => `<div class="opt ${n===sel?'s':''}"><div><b>${n}</b><span>${d}</span></div><div class="price">${p}<small>${u}</small></div></div>`;
+const plans = (sel='API') => `<div class="opts">${grp('Só a API')}${[['API','API, webhook, MCP e Inbox. Você escolhe quantos números.','R$ 37','por número']].map(opt(sel)).join('')}
+  ${grp('API + agente de IA')}${[
+  ['Agentes 1','1 número com agente','R$ 97','por mês'],
+  ['Agentes 3','3 números · agenda, seu sistema, etiquetas','R$ 197','R$ 65,67 cada'],
+  ['Agentes 10','10 números · tudo do 3 e membros','R$ 497','R$ 49,70 cada'],
+].map(opt(sel)).join('')}
+  <div class="opt d"><div><b>Agência</b><span>Painel com a sua marca para os seus clientes e modelo de ponta</span></div><div class="price" style="font-size:13px"><a style="text-decoration:underline">Falar com vendas</a></div></div></div>`;
+const step1 = (sel='API', extra='') => wz(1,'Escolha o plano','Todos têm API, webhook, MCP e playground completos. Os planos Agentes somam um agente de IA que responde o WhatsApp.',
   plans(sel)+extra, `${cancel}<span class="grow">Hoje você não paga nada.</span><button class="btn pri">Continuar</button>`);
 
 const method = (sel='card', note='') => `<div class="field"><label>Forma de pagamento</label><div class="opts">
@@ -85,14 +88,14 @@ const cardFields = (err='') => `<div class="field"><label>Número do cartão</la
   <div class="field"><label>Nome impresso no cartão</label><div class="inp">RAFAELA C ALBUQUERQUE</div></div>`;
 const step3card = (err='') => wz(3,'Dados do cartão','Hoje só validamos o cartão com R$ 1,00, estornado na hora. Na próxima etapa você revisa tudo antes de confirmar.', `<div class="form">${cardFields(err)}</div>`, `${back}<span class="grow">${ic('lock','width:13px;height:13px;vertical-align:-2px')} Processado pelo AbacatePay</span><button class="btn pri">Revisar</button>`);
 
-const summary = (plan='Solo', price='R$ 37', extra='') => `<div class="sum"><div class="l"><span>Plano ${plan}, a partir de 16/12</span><span>${price}/mês</span></div>${extra}<div class="l tot"><span>Total hoje</span><span>R$ 0,00</span></div></div>`;
-const reviewBox = (pay='Visa •••• 2207') => `<div class="review sum"><div class="l"><span>Plano</span><span>Solo · 1 instância<a>alterar</a></span></div><div class="l"><span>Pagamento</span><span>${pay}<a>alterar</a></span></div><div class="l"><span>Em nome de</span><span>Rafaela Cristina Albuquerque · 123.456.789-09<a>alterar</a></span></div></div>`;
+const summary = (plan='API', price='R$ 37', extra='') => `<div class="sum"><div class="l"><span>Plano ${plan}, a partir de 16/12</span><span>${price}/mês</span></div>${extra}<div class="l tot"><span>Total hoje</span><span>R$ 0,00</span></div></div>`;
+const reviewBox = (pay='Visa •••• 2207') => `<div class="review sum"><div class="l"><span>Plano</span><span>API · 1 instância<a>alterar</a></span></div><div class="l"><span>Pagamento</span><span>${pay}<a>alterar</a></span></div><div class="l"><span>Em nome de</span><span>Rafaela Cristina Albuquerque · 123.456.789-09<a>alterar</a></span></div></div>`;
 const promises = `<ul class="promise"><li>${ic('check')}<span><b>Hoje: R$ 0.</b> O trial vai até 16/12. A 1ª cobrança, de R$ 37, é nesse dia.</span></li><li>${ic('check')}<span>Avisamos por e-mail no 5º e no 6º dia.</span></li><li>${ic('check')}<span>Cancela em 1 clique em Conta, sem falar com ninguém.</span></li></ul>`;
 const step4 = (opts={}) => wz(4, opts.title||'Revise e confirme', '', `${reviewBox(opts.pay)}${opts.sum||summary()}${opts.prom??promises}<label class="terms"><span class="cbx">${chk}</span><span>Li e aceito os <a style="text-decoration:underline">termos de uso</a>. Sei que a conexão é pelo WhatsApp Web (não oficial) e que o WhatsApp pode desconectar o número. A cobrança renova todo mês até eu cancelar.</span></label>`,
   `${back}<span class="grow"></span><button class="btn pri lg ${opts.busy?'l':''}" ${opts.busy?'aria-busy="true"':''}>${opts.btn||'Começar 7 dias grátis'}${opts.busy?'<span class="sp"></span>':''}</button>`);
 
 const B = [];
-B.push(board('01','passo 1 · plano','cabeçalho da página e, abaixo, um card só com o wizard; o Solo vem marcado', page(step1())));
+B.push(board('01','passo 1 · plano','cabeçalho da página e, abaixo, um card só com o wizard; só a API vem marcada', page(step1())));
 B.push(board('02','passo 2 · seus dados','forma de pagamento, nome e CPF/CNPJ', page(step2())));
 B.push(board('03','passo 3 · cartão','só os dados do cartão; o nome impresso vem preenchido', page(step3card())));
 B.push(board('04','passo 4 · revisar','tudo numa caixa com "alterar" em cada linha; o dinheiro fica escrito antes do botão', page(step4())));
@@ -103,21 +106,22 @@ const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>
 const card = (inner, w=560) => `<div class="card" style="max-width:${w}px">${inner}</div>`;
 const sk = (w,h=12,mb=10) => `<div class="sk" style="width:${w};height:${h}px;margin-bottom:${mb}px"></div>`;
 B.push(`<div><div class="blabel">S1 · Checkout do trial · variações dos passos <span>— o que muda dentro do mesmo card</span></div><div class="sheet">
-  ${S('Passo 1 · plano maior','Builder escolhido: no trial funciona 1 instância; as outras liberam na 1ª cobrança.', card(`<div class="opts"><div class="opt s"><div><b>Builder</b><span>3 instâncias</span></div><div class="price">R$ 97<small>R$ 32,33 cada</small></div></div></div><div class="note-warn" style="margin-top:12px">${ic('alert')}<span>No trial você usa <b>1 instância</b>. As outras 2 liberam em 16/12, com a 1ª cobrança.</span></div>`))}
+  ${S('Passo 1 · plano com agente','Agentes 3 escolhido: no trial, 1 número com o agente completo; os outros liberam na 1ª cobrança (D-137).', card(`<div class="opts"><div class="opt s"><div><b>Agentes 3</b><span>3 números · agenda, seu sistema, etiquetas</span></div><div class="price">R$ 197<small>R$ 65,67 cada</small></div></div></div><div class="note-warn" style="margin-top:12px">${ic('alert')}<span>No trial você usa <b>1 número</b>, com o agente completo. Os outros 2 liberam em 16/12, com a 1ª cobrança de R$ 197.</span></div>`))}
+  ${S('Passo 1 · histórico','O adicional de histórico não entra no checkout: o plano já guarda 7 dias, e o adicional fica em Conta e na Inbox.', card(`<div class="note-warn" style="background:var(--color-fill-1);color:var(--color-text)">${ic('clock')}<span>Todos os planos guardam as conversas por 7 dias. Dá para guardar por 30 ou 90 dias depois, em Conta.</span></div>`))}
   ${S('Passo 1 · trial já usado','CPF, cartão ou WhatsApp que já fez trial: avisa logo no começo, antes de pedir dados.', card(`<div class="note-warn">${ic('alert')}<span><b>O trial grátis é um por pessoa e este WhatsApp já usou em outubro.</b> Você pode assinar direto, com reembolso integral em até 7 dias. O sandbox continua grátis.</span></div>`))}
   ${S('Passo 3 · Pix Automático','Pix no lugar do cartão: autoriza no banco e o card avança para Revisar sozinho.', `<div class="wz" style="width:600px;padding:var(--space-6)"><div><h2 style="font-size:22px">Autorize no seu banco</h2><p class="lead">Nada é cobrado agora; você autoriza a cobrança mensal de até R$ 37 a partir de 16/12.</p></div><div class="pixbox"><div class="qrbox"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg></div><div><p>No app do banco: <b>Pix › Pix Automático</b> e escaneie.</p><button class="btn sec sm">${ic('copy','width:14px;height:14px')}Copiar código Pix</button><div style="margin-top:12px"><span class="status s-wait"><span class="dot"></span>Aguardando o banco</span></div></div></div></div>`)}
   ${S('Passo 3 · Pix expirado','O código vale 30 min; gera outro no mesmo lugar.', card(`<div class="pixbox" style="background:none;padding:0"><div class="qrbox exp"><svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges"><use href="#qrpat"/></svg><div class="over"><button class="btn pri sm">Gerar outro</button></div></div><div><p><b>Este código expirou.</b> Gere outro e autorize no app do banco.</p></div></div>`))}
   ${S('Passo 3 · cartão recusado','Ao confirmar no passo 4, o banco recusou: volta para o passo 3 com o motivo traduzido. Só o CVV é limpo.', card(`<div class="form" style="display:grid;gap:16px">${cardFields('Seu banco recusou: cartão sem limite para validação. Tente outro cartão ou use Pix Automático.')}</div>`))}
   ${S('Passo 4 · confirmando','Botão carrega e o card trava; não dá para confirmar duas vezes.', card(`<div style="display:flex;gap:12px;align-items:center"><button class="btn pri lg l" aria-busy="true">Começar 7 dias grátis<span class="sp"></span></button><span style="font-size:12px;color:var(--color-text-muted)">Validando com o banco… não feche esta página.</span></div>`))}
-  ${S('Passo 4 · assinar direto','Quem já usou o trial: o resumo cobra hoje e o botão diz o valor.', card(`<div class="sum"><div class="l"><span>Plano Solo</span><span>R$ 37,00/mês</span></div><div class="l tot"><span>Total hoje</span><span>R$ 37,00</span></div></div><div style="margin-top:16px"><button class="btn pri lg">Assinar por R$ 37/mês</button></div>`))}
+  ${S('Passo 4 · assinar direto','Quem já usou o trial: o resumo cobra hoje e o botão diz o valor.', card(`<div class="sum"><div class="l"><span>Plano API · 1 número</span><span>R$ 37,00/mês</span></div><div class="l tot"><span>Total hoje</span><span>R$ 37,00</span></div></div><div style="margin-top:16px"><button class="btn pri lg">Assinar por R$ 37/mês</button></div>`))}
   ${S('Gateway fora do ar','Nada foi cobrado; diz isso primeiro. Fica no topo do card.', `<div class="banner err" style="max-width:600px"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos falar com o meio de pagamento.</b> Nada foi cobrado. Tente de novo em alguns minutos.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`)}
   ${S('Passo 2 · Pix Automático','O Pix Automático exige endereço (Woovi, D-116): só com Pix aparecem CEP e número; o resto vem do CEP.', card(`<div class="form" style="display:grid;gap:16px">${method('pix')}${who()}<div class="row2"><div class="field"><label>CEP</label><div class="inp mono">04538-133</div></div><div class="field"><label>Número</label><div class="inp mono">3477</div></div></div><div class="hint" style="margin-top:-8px">Av. Brigadeiro Faria Lima · Itaim Bibi · São Paulo/SP</div></div>`))}
-  ${S('Passo 2 · CNPJ e nome longos','Valida o dígito na hora e mostra a razão social encontrada.', card(`<div class="form" style="display:grid;gap:16px">${who('12.345.678/0001-95','Constructor Soluções Digitais e Marketing para Pequenas Empresas Ltda · encontrado na Receita')}</div>`))}
+  ${S('Passo 2 · CNPJ e nome longos','Valida o dígito na hora e mostra a razão social encontrada.', card(`<div class="form" style="display:grid;gap:16px">${who('12.345.678/0001-95','Construtora Horizonte Soluções Digitais e Marketing para Pequenas Empresas Ltda · encontrado na Receita')}</div>`))}
   ${S('Carregando','Esqueleto do card no tamanho final.', `<div class="wz" style="width:600px" aria-busy="true">${sk('50%',12,0)}${sk('100%',6,0)}${sk('45%',22,0)}${[1,2,3].map(()=>sk('100%',58,0)).join('')}</div>`)}
 </div></div>`);
 
 B.push(`<div><div class="blabel">S2 · Checkout do trial · onde o trial aparece depois <span>— só em Conta (assinatura), nunca nas telas de trabalho</span></div><div class="sheet">
-  ${S('Conta · assinatura em trial','Única tela com o card do trial: plano, data, forma de pagamento e cancelar.', card(`<div class="card-h"><h3>Assinatura</h3><span class="status s-wait"><span class="dot"></span>Trial até 16/12</span></div><div class="sum"><div class="l"><span>Plano</span><span>Solo · 1 instância</span></div><div class="l"><span>1ª cobrança</span><span>16/12 · R$ 37,00</span></div><div class="l"><span>Pagamento</span><span>Visa •••• 2207</span></div></div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn sec sm">Mudar plano</button><button class="btn gho sm">Cancelar trial</button></div>`))}
+  ${S('Conta · assinatura em trial','Única tela com o card do trial: plano, data, forma de pagamento e cancelar.', card(`<div class="card-h"><h3>Assinatura</h3><span class="status s-wait"><span class="dot"></span>Trial até 16/12</span></div><div class="sum"><div class="l"><span>Plano</span><span>API · 1 instância</span></div><div class="l"><span>1ª cobrança</span><span>16/12 · R$ 37,00</span></div><div class="l"><span>Pagamento</span><span>Visa •••• 2207</span></div></div><div style="display:flex;gap:8px;margin-top:16px"><button class="btn sec sm">Mudar plano</button><button class="btn gho sm">Cancelar trial</button></div>`))}
 </div></div>`);
 
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Checkout do trial · estados</h1>

@@ -328,3 +328,24 @@
   .plist .pl li { display: flex; gap: var(--space-2); } .plist .pl li .ic { width: 15px; height: 15px; color: var(--color-success-text); flex: none; margin-top: 2px; }
   .sph .reco { flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); margin-top: var(--space-5); }
   .sph .plans { grid-template-columns: 1fr; margin-top: var(--space-6); gap: var(--space-5); }
+  /* ── Agentes, retenção e painel do cliente final (F8-00, proposta) ── */
+  /* Medidor da franquia de clientes atendidos (D-136): o trilho vai até 120%; o traço marca os 100% e o que passa dele é a folga. */
+  .meter { display: grid; gap: 6px; min-width: 0; }
+  .meter .mt { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); font-size: var(--text-caption); color: var(--color-text-muted); font-weight: 600; white-space: nowrap; }
+  .meter .mt b { color: var(--color-text); font-variant-numeric: tabular-nums; }
+  .meter .bar { position: relative; height: 8px; border-radius: 8px; background: var(--color-fill-2); overflow: hidden; }
+  .meter .bar b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px; background: var(--color-primary); }
+  .meter .bar i { position: absolute; left: 83.33%; top: 0; bottom: 0; width: 2px; background: var(--color-surface); }
+  .meter.warn .bar b { background: var(--color-warn); } .meter.over .bar b { background: var(--color-danger); }
+  .meter .ms { font-size: 11px; color: var(--color-text-muted); }
+  /* etiqueta de quem mandou a mensagem: agente ou o dono pelo celular */
+  .agt { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; opacity: .72; margin-bottom: 2px; }
+  .agt .ic { width: 11px; height: 11px; }
+  /* o que o agente fez antes de responder (teste e Inbox): fica do lado do número */
+  .trace { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--color-text-muted); background: var(--color-fill-1); border-radius: var(--radius-full); padding: 3px 10px; max-width: 86%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trace .ic { width: 12px; height: 12px; }
+  .trace.err { color: var(--color-danger-text); background: var(--color-danger-bg); }
+  /* celular de 390 px */
+  .phrow { width: 1280px; background: var(--color-bg); border-radius: 16px; padding: var(--space-8); display: flex; gap: var(--space-6); justify-content: center; align-items: flex-start; }
+  .ph390 { width: 390px; height: 800px; background: var(--color-bg); border-radius: 28px; box-shadow: inset 0 0 0 1px var(--color-border), var(--shadow); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .phrow .ptag { font-size: var(--text-caption); font-weight: 700; color: var(--color-text-muted); text-align: center; margin-top: var(--space-2); }
