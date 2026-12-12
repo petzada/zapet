@@ -1,6 +1,8 @@
 // Novo agente (agentes.html, quadro 02 e folha S2 "Novo · passo 2"): escolher o modelo, depois o
 // número e o nome. Cada modelo já vem com instruções e ferramentas; o agente nasce desligado,
 // pronto para testar. O modelo que o plano não libera aparece com o degrau (folha S1).
+// Com "Todos os projetos" na casca e mais de um projeto, o passo 2 pede o projeto antes do
+// número: o agente nunca nasce num projeto que a pessoa não escolheu.
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Icon, paths } from '../shell';
@@ -19,6 +21,8 @@ export function Novo() {
   const [numbers, setNumbers] = useState<readonly AgentNumber[] | null>(null);
   const [numbersFailed, setNumbersFailed] = useState(false);
   const [instanceId, setInstanceId] = useState<string | null>(null);
+  const onlyProject = ctx.scope.length === 1 ? (ctx.scope[0]?.id ?? null) : null;
+  const [projectId, setProjectId] = useState<string | null>(onlyProject);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ text: string; upgrade: boolean } | null>(null);
@@ -30,8 +34,16 @@ export function Novo() {
   const chosenLock = chosen ? templateLock(planId, chosen) : null;
 
   useEffect(() => {
+    setProjectId(onlyProject);
+  }, [onlyProject]);
+
+  useEffect(() => {
+    setNumbers(null);
+    setNumbersFailed(false);
+    setInstanceId(null);
+    if (!projectId) return;
     let current = true;
-    ctx.api.numbers(ctx.projectId, ctx.mode).then(
+    ctx.api.numbers(projectId, ctx.mode).then(
       (list) => {
         if (current) setNumbers(list);
       },
@@ -42,7 +54,7 @@ export function Novo() {
     return () => {
       current = false;
     };
-  }, [ctx.api, ctx.projectId, ctx.mode]);
+  }, [ctx.api, projectId, ctx.mode]);
 
   const back = (
     <Link className="back" to={paths.agentes}>
@@ -82,13 +94,13 @@ export function Novo() {
   }
 
   async function create(): Promise<void> {
-    if (busy || !template || !instanceId) return;
+    if (busy || !template || !instanceId || !projectId) return;
     setBusy(true);
     setProblem(null);
     try {
       const clean = name.trim().replace(/\s+/g, ' ');
       const agent = await ctx.api.create({
-        projectId: ctx.projectId,
+        projectId,
         mode: ctx.mode,
         instanceId,
         template,
@@ -219,7 +231,29 @@ export function Novo() {
         <div>
           <h2>Em qual número?</h2>
         </div>
-        {numbersFailed ? (
+        {ctx.scope.length > 1 && (
+          <div className="field">
+            <label htmlFor="agente-novo-projeto">Projeto</label>
+            <select
+              id="agente-novo-projeto"
+              className="inp"
+              required
+              value={projectId ?? ''}
+              onChange={(event) => setProjectId(event.target.value || null)}
+            >
+              <option value="" disabled>
+                Escolha o projeto
+              </option>
+              {ctx.scope.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+            <div className="hint">O agente fica neste projeto e só usa os números dele.</div>
+          </div>
+        )}
+        {!projectId ? null : numbersFailed ? (
           <p className="err" role="alert">
             Não conseguimos carregar os números. Volte e tente de novo.
           </p>

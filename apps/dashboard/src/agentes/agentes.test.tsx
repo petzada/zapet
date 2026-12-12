@@ -254,6 +254,13 @@ describe('quadro 02: novo agente por modelo', () => {
 
     await user.click(screen.getByRole('radio', { name: /Atendimento e dúvidas/ }));
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    // "Todos os projetos" na casca: o número só aparece depois de escolher o projeto.
+    const project = await screen.findByRole('combobox', { name: 'Projeto' }, WAIT);
+    expect(screen.queryByRole('radio', { name: /Agendamentos/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Criar agente' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    await user.selectOptions(project, 'Pós-consulta');
     await user.click(await screen.findByRole('radio', { name: /Agendamentos/ }, WAIT));
     await user.type(screen.getByLabelText('Nome'), 'Recepção da tarde');
     await user.click(screen.getByRole('button', { name: 'Criar agente' }));
@@ -262,9 +269,24 @@ describe('quadro 02: novo agente por modelo', () => {
     const created = api.agents()[0];
     expect(created?.status).toBe('draft');
     expect(created?.name).toBe('Recepção da tarde');
+    expect(created?.projectId).toBe('proj_fake_pos');
     expect(created?.tools).toEqual(['knowledge_base', 'handoff']);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/agentes/${created?.id}`));
     expect(toast()?.textContent).toContain('Nasce desligado');
+  });
+
+  it('com um projeto escolhido na casca, não pergunta o projeto', async () => {
+    localStorage.setItem(PROJECT_STORAGE_KEY, 'proj_fake_agenda');
+    const { api, user } = open({ agents: [], path: '/agentes/novo' });
+
+    await user.click(await screen.findByRole('radio', { name: /Atendimento e dúvidas/ }, WAIT));
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await user.click(await screen.findByRole('radio', { name: /Agendamentos/ }, WAIT));
+    expect(screen.queryByRole('combobox', { name: 'Projeto' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Criar agente' }));
+
+    await waitFor(() => expect(api.agents()).toHaveLength(1));
+    expect(api.agents()[0]?.projectId).toBe('proj_fake_agenda');
   });
 });
 

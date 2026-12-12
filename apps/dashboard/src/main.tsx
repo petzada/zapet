@@ -207,8 +207,7 @@ const {
   agentes,
   ferramentas,
   terminal,
-} =
-  await services();
+} = await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,

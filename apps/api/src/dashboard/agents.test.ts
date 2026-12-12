@@ -264,6 +264,23 @@ describe('Agentes pelo painel (F8-08)', () => {
       404,
       'not_found',
     );
+    // Criar no projeto de A, ou no próprio projeto com o número de A: 404, nada criado.
+    await expectProblem(
+      await call(bia, 'POST', PATH, {
+        project_id: ana.projectId,
+        mode: 'test',
+        instance_id: instance.id,
+        template: 'support',
+      }),
+      404,
+      'not_found',
+    );
+    await createSubscription(db, bia.tenantId, { plan: 'agents_3' });
+    await expectProblem(await createAgent(bia, instance.id), 404, 'not_found');
+    const own = (await (
+      await call(bia, 'GET', `${PATH}?project_id=${bia.projectId}&mode=test`)
+    ).json()) as DashboardAgentList;
+    expect(own.data).toHaveLength(0);
     expect(fromPublicId('agt', agent.id)).toBeTruthy();
   });
 

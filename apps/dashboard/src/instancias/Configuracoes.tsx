@@ -1,6 +1,7 @@
 // Aba Configurações da instância (instancias.html, quadros 06 e 07 e folha S3): identificação,
 // conversas (Inbox) com o prazo do histórico da conta (D-140) e, por último, desconectar e excluir.
 // O envio pelo MCP não tem interruptor: a D-141 liberou o MCP sem limite.
+import { RETENTION_ADDONS } from '@zapet/pricing';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import type { InstanceSettings, InstanciasApi, TestInstance } from './api';
 import { CopyButton } from './CopyButton';
@@ -140,7 +141,7 @@ export function Configuracoes(props: ConfiguracoesProps) {
             <div className="r">
               <div>
                 <b>Histórico da conta</b>
-                <span className="d">{`${settings.retentionDays} dias. Também dá para guardar 30 ou 90 dias.`}</span>
+                <span className="d">{`${settings.retentionDays} dias. Também dá para guardar ${RETENTION_ADDONS.map((a) => a.days).join(' ou ')} dias.`}</span>
               </div>
               <button type="button" className="btn sec sm" onClick={() => setRetentionAsk(true)}>
                 Guardar por mais tempo

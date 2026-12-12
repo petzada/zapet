@@ -41,8 +41,6 @@ export interface AgentesContextValue {
   readonly mode: Mode;
   /** Projetos em vista: o escolhido na casca, ou todos. */
   readonly scope: readonly Project[];
-  /** Onde nasce o agente novo: o projeto escolhido, ou o primeiro. */
-  readonly projectId: string;
   /** `null` carregando. */
   readonly data: Loaded | null;
   readonly failed: string | null;
@@ -132,7 +130,6 @@ export function Agentes({ api, toastMs = TOAST_MS }: AgentesProps) {
     api,
     mode: shell.mode,
     scope,
-    projectId: scope[0]?.id ?? allProjects[0]?.id ?? '',
     data,
     failed,
     retry,
