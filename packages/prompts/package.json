@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Prompts por ferramenta de IA.",
+  "description": "Prompts por ferramenta de IA (D-52) e receitas de agente por público (D-132).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +16,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@zapet/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "yaml": "^2.9.1"
   }
 }
