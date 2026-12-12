@@ -4,6 +4,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+// Busca de texto da Inbox (F8-02, migration 0022): o Neon tem `pg_trgm`; no PGlite é contrib.
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { runMigrations } from '@zapet/db';
 import { SessionQueue } from './session-queue.js';
@@ -20,7 +22,7 @@ export interface LocalDatabase {
 
 /** PGlite pelo protocolo de rede, migrado, com a sessão já na role da aplicação. */
 export async function startLocalDatabase(): Promise<LocalDatabase> {
-  const pg = await PGlite.create();
+  const pg = await PGlite.create({ extensions: { pg_trgm } });
   const server = new PGLiteSocketServer({
     db: pg,
     host: '127.0.0.1',

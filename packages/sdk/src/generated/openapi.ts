@@ -1199,6 +1199,8 @@ export interface ListMessagesQuery {
   since?: string;
   /** Só as mensagens desta conversa (`chat_...` dos eventos ou da lista de conversas). */
   chat_id?: string;
+  /** Trecho buscado no texto e na legenda (3 a 100 caracteres, sem diferenciar maiúsculas e minúsculas). */
+  q?: string;
 }
 /** Parâmetros de query de `listChats`. */
 export interface ListChatsQuery {
@@ -1305,7 +1307,7 @@ export const OPERATIONS = {
     method: 'GET',
     path: '/v1/instances/{instance_id}/messages',
     pathParams: ['instance_id'],
-    query: ['limit', 'starting_after', 'ending_before', 'since', 'chat_id'],
+    query: ['limit', 'starting_after', 'ending_before', 'since', 'chat_id', 'q'],
     headers: [],
   },
   sendMessage: {

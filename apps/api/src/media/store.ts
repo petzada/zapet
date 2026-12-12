@@ -94,8 +94,8 @@ export interface ReceivedMediaInput {
   /** Data da mensagem (ISO 8601): o prazo conta a partir dela. */
   readonly receivedAt: string;
   /**
-   * Retenção da instância em dias (D-140: 7, 30 ou 90). Até a F8-02 passar o valor de cada
-   * instância, vale `DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS` (7).
+   * Retenção em dias (D-140: 7, 30 ou 90). Sem ela, a da instância (`instances.retention_days`,
+   * F8-02): a mídia segue a retenção do texto.
    */
   readonly retentionDays?: number;
   /** Conversa da mensagem (`chat_...`): apagar os dados do contato apaga a mídia (F3-08). */
@@ -115,7 +115,7 @@ export async function registerReceivedMedia(
   input: ReceivedMediaInput,
   now: Date = new Date(),
 ): Promise<string | null> {
-  const days = input.retentionDays ?? DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS;
+  const days = input.retentionDays ?? (await instanceRetentionDays(tx, scope));
   const parsed = Date.parse(input.receivedAt);
   const createdAt = Number.isNaN(parsed) ? now.getTime() : Math.min(parsed, now.getTime());
   const expiresAt = createdAt + days * DAY_MS;
@@ -143,6 +143,23 @@ export async function registerReceivedMedia(
     ],
   );
   return toPublicId('med', id);
+}
+
+/**
+ * Retenção da instância em dias (D-140, F8-02). Mudar o add-on do plano muda a da instância e,
+ * por gatilho no banco (migration 0022), o `expires_at` da mídia recebida dela. Sem a instância,
+ * a base (`DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS`).
+ */
+async function instanceRetentionDays(
+  tx: TenantTx,
+  scope: { readonly tenantId: string; readonly instanceId: string },
+): Promise<number> {
+  const [row] = await tx.query<{ retention_days: number }>(
+    'SELECT retention_days FROM instances WHERE tenant_id = $1 AND id = $2',
+    [scope.tenantId, scope.instanceId],
+  );
+  const days = Number(row?.retention_days);
+  return days === 7 || days === 30 || days === 90 ? days : DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS;
 }
 
 /** Apaga as linhas já expurgadas do R2. Só as vencidas: uma renovada no meio fica. */

@@ -1,9 +1,10 @@
 // Rotas da Inbox na API pública (F3-06, D-15), pela key do projeto (D-18). Contrato em
 // `@zapet/contracts/openapi.yaml` (`listChats`, `listContacts`, `listMessages`).
 //
-// - `GET /v1/instances/:id/chats`     → conversas com mensagem nos 90 dias (D-20).
+// - `GET /v1/instances/:id/chats`     → conversas com mensagem na retenção da instância (D-140).
 // - `GET /v1/instances/:id/contacts`  → contatos (pessoas) da instância.
-// - `GET /v1/instances/:id/messages`  → mensagens; `?chat_id=` filtra por conversa.
+// - `GET /v1/instances/:id/messages`  → mensagens; `?chat_id=` filtra por conversa e `?q=` busca
+//   por trecho no texto e na legenda (F8-02).
 //
 // LGPD (F3-08, D-63, D-93.11), em `lgpd.ts`:
 // - `GET    /v1/instances/:id/chats/:chat_id/data` → exporta (JSON ou `?format=csv`).
@@ -70,6 +71,7 @@ export function inboxRoutes(options: InboxRoutesOptions = {}): Hono<ApiKeyEnv> {
     const page = await listMessages(c.get('db'), await scope(c), {
       ...paging(c),
       chatId: c.req.query('chat_id') ?? null,
+      q: c.req.query('q') ?? null,
     });
     return send(c, { data: page.data, has_more: page.hasMore });
   });

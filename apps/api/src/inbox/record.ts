@@ -11,8 +11,9 @@
 //   `failed` só antes de `sent`; um eco atrasado corrige `failed` para `sent`, D-122.3).
 // - `message.edited`: conteúdo novo e `edited_at`. `message.deleted`: conteúdo apagado.
 //
-// Mensagem com data fora dos 90 dias (D-20) não é gravada: sairia no próximo expurgo. Nada aqui
-// escreve log: os eventos têm conteúdo e telefone (D-40).
+// Mensagem com data fora da retenção da instância (D-140: 7, 30 ou 90 dias, `instances.
+// retention_days`) não é gravada: sairia na próxima limpeza. Nada aqui escreve log: os eventos
+// têm conteúdo e telefone (D-40).
 //
 // Instância com a Inbox desligada (modo "só relay", F3-08, D-63): nada é gravado nem atualizado.
 // Só `message.deleted` ainda vale, para tirar o conteúdo do que ficou guardado de antes.
@@ -20,9 +21,13 @@ import type { WebhookEvent, WebhookEventSource } from '@zapet/contracts';
 import type { TenantTx } from '@zapet/db';
 import { fromPublicId } from '../ids.js';
 
-/** Retenção da Inbox para texto e metadados (D-20). Constante no código (D-110). */
+/**
+ * Teto da retenção da Inbox (D-140): o maior add-on, 90 dias, e a janela das partições mensais.
+ * A retenção de cada instância (7, 30 ou 90) fica em `instances.retention_days` (F8-02).
+ */
 export const INBOX_RETENTION_DAYS = 90;
-export const INBOX_RETENTION_MS = INBOX_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const INBOX_RETENTION_MS = INBOX_RETENTION_DAYS * DAY_MS;
 
 const MESSAGE_ID_RE = /^msg_[A-Za-z0-9]{22}$/;
 const CHAT_ID_RE = /^chat_[A-Za-z0-9]{22}$/;
@@ -52,19 +57,19 @@ export async function recordInbox(
   events: readonly WebhookEvent[],
   now: Date = new Date(),
 ): Promise<InboxRecordResult> {
-  const cutoff = now.getTime() - INBOX_RETENTION_MS;
-  const enabled = new Map<string, boolean>();
+  const settings = new Map<string, InstanceInbox>();
   let stored = 0;
   let updated = 0;
   for (const event of events) {
     const instanceId = fromPublicId('inst', event.instance_id);
     if (!instanceId) continue;
-    let on = enabled.get(instanceId);
-    if (on === undefined) {
-      on = await inboxEnabled(tx, tenantId, instanceId);
-      enabled.set(instanceId, on);
+    let inbox = settings.get(instanceId);
+    if (inbox === undefined) {
+      inbox = await instanceInbox(tx, tenantId, instanceId);
+      settings.set(instanceId, inbox);
     }
-    if (!on && event.type !== 'message.deleted') continue;
+    if (!inbox.enabled && event.type !== 'message.deleted') continue;
+    const cutoff = now.getTime() - inbox.retentionDays * DAY_MS;
     const at = { tenantId, instanceId };
     const data = event.data ?? {};
     switch (event.type) {
@@ -162,13 +167,32 @@ export async function recordInbox(
   return { stored, updated };
 }
 
-/** `false` no modo só relay (ou se a instância não existe mais). */
-async function inboxEnabled(tx: TenantTx, tenantId: string, instanceId: string): Promise<boolean> {
-  const [row] = await tx.query<{ inbox_enabled: boolean }>(
-    'SELECT inbox_enabled FROM instances WHERE tenant_id = $1 AND id = $2',
+interface InstanceInbox {
+  /** `false` no modo só relay (ou se a instância não existe mais). */
+  readonly enabled: boolean;
+  /** Retenção da instância em dias (D-140). */
+  readonly retentionDays: number;
+}
+
+async function instanceInbox(
+  tx: TenantTx,
+  tenantId: string,
+  instanceId: string,
+): Promise<InstanceInbox> {
+  const [row] = await tx.query<{ inbox_enabled: boolean; retention_days: number }>(
+    'SELECT inbox_enabled, retention_days FROM instances WHERE tenant_id = $1 AND id = $2',
     [tenantId, instanceId],
   );
-  return row?.inbox_enabled ?? false;
+  return {
+    enabled: row?.inbox_enabled ?? false,
+    retentionDays: retentionOf(row?.retention_days),
+  };
+}
+
+/** Retenção válida (7, 30 ou 90); valor fora disso (ou instância sumida) vira a base, 7. */
+export function retentionOf(raw: unknown): number {
+  const days = Number(raw);
+  return days === 7 || days === 30 || days === 90 ? days : 7;
 }
 
 /**

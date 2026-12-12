@@ -136,6 +136,13 @@ export interface Db {
    */
   maintainInbox(): Promise<InboxMaintenanceResult>;
   /**
+   * Um lote da limpeza da Inbox pela retenção de cada instância (F8-02, D-140): apaga até
+   * `limit` (1 a 10.000) mensagens que passaram do corte da própria instância (7 ou 30 dias; o
+   * teto de 90 é das partições, em `maintainInbox`). Devolve quantas apagou; quem chama repete
+   * enquanto vier o lote cheio. Para todos os tenants, pela função `SECURITY DEFINER` do banco.
+   */
+  purgeInboxRetention(limit: number): Promise<number>;
+  /**
    * Mídia hospedada que passou do prazo (F3-07, D-23, D-140), dos tenants todos, as que venceram
    * primeiro, até `limit` (1 a 1000). Não apaga: quem chama apaga o objeto no R2 e depois a linha
    * dentro de `withTenant`. Pela função `SECURITY DEFINER` do banco (Cron diário).
@@ -362,6 +369,13 @@ export function createDb(options: DbOptions): Db {
         purgedMessages: Number(row?.purged_messages ?? 0),
         purgedProviderMessages: Number(row?.purged_provider_messages ?? 0),
       };
+    },
+
+    async purgeInboxRetention(limit: number): Promise<number> {
+      const [row] = await sql.unsafe('SELECT app.purge_inbox_retention($1) AS purged', [
+        Math.trunc(limit),
+      ]);
+      return Number(row?.purged ?? 0);
     },
 
     async expiredMedia(limit: number): Promise<ExpiredMedia[]> {

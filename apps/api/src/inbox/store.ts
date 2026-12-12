@@ -4,21 +4,27 @@
 // RLS como segunda barreira (PLANO §1.2 regra 3).
 //
 // A instância já vem conferida pela rota (projeto e modo da key, `getInstance`). Só aparece o
-// que está nos 90 dias da retenção (D-20): o expurgo diário apaga o resto, e a consulta já não
-// mostra o que passou do corte entre um expurgo e outro.
+// que está na retenção da instância (D-140: 7, 30 ou 90 dias, `instances.retention_days`): a
+// limpeza diária apaga o resto, e a consulta já não mostra o que passou do corte entre uma
+// limpeza e outra.
 //
 // - Conversas: as com mensagem na janela, pela última mensagem (`since` filtra por ela).
 // - Contatos: pessoas (não grupos) que a instância conheceu, pela data em que o Zapet as viu.
 // - Mensagens: pela data da mensagem; `chat_id` filtra por conversa, seguindo as conversas
-//   fundidas nela (LID + telefone, D-19).
+//   fundidas nela (LID + telefone, D-19). `q` busca por trecho no texto e na legenda (F8-02):
+//   `LIKE lower(trecho)` sobre `app.inbox_search_text(content)` (já em minúsculas), a expressão
+//   do índice de trigramas da migration 0022. O termo buscado nunca vai para log (D-40).
 import type { InboxChat, InboxContact, InboxMessage, WebhookEventSource } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
 import { ApiError } from '../errors.js';
 import { toPublicId } from '../ids.js';
-import { INBOX_RETENTION_MS } from './record.js';
+import { DAY_MS, retentionOf } from './record.js';
 
 export const INBOX_LIMIT_DEFAULT = 50;
 export const INBOX_LIMIT_MAX = 100;
+/** Busca: trecho de 3 a 100 caracteres (o trigrama precisa de 3 para usar o índice). */
+export const INBOX_SEARCH_MIN = 3;
+export const INBOX_SEARCH_MAX = 100;
 
 export interface InboxListOptions {
   limit?: string | null;
@@ -29,6 +35,8 @@ export interface InboxListOptions {
 
 export interface MessageListOptions extends InboxListOptions {
   chatId?: string | null;
+  /** Trecho buscado no texto e na legenda (`?q=`). */
+  q?: string | null;
 }
 
 export interface InboxScope {
@@ -76,7 +84,7 @@ export type MessageRow = {
 
 export const CHAT_ID_RE = /^chat_[A-Za-z0-9]{22}$/;
 
-/** Conversas com mensagem nos 90 dias, da última mensagem para a mais antiga. */
+/** Conversas com mensagem na retenção da instância, da última mensagem para a mais antiga. */
 export async function listChats(
   db: Db,
   scope: InboxScope,
@@ -85,7 +93,7 @@ export async function listChats(
 ): Promise<InboxPage<InboxChat>> {
   const page = parsePagination(options);
   return db.withTenant(scope.tenantId, async (tx) => {
-    const params: unknown[] = [scope.tenantId, scope.instanceId, retentionCutoff(now)];
+    const params: unknown[] = [scope.tenantId, scope.instanceId, await cutoffOf(tx, scope, now)];
     const where = [
       'tenant_id = $1',
       'instance_id = $2',
@@ -182,7 +190,10 @@ export async function listContacts(
   });
 }
 
-/** Mensagens dos 90 dias, da mais nova para a mais antiga; `chatId` filtra por conversa. */
+/**
+ * Mensagens na retenção da instância, da mais nova para a mais antiga; `chatId` filtra por
+ * conversa e `q` busca por trecho no texto e na legenda.
+ */
 export async function listMessages(
   db: Db,
   scope: InboxScope,
@@ -197,9 +208,14 @@ export async function listMessages(
       hint: 'Use o `chat_id` de um evento `message.*` ou o `id` de GET /v1/instances/{instance_id}/chats.',
     });
   }
+  const q = parseSearch(options.q);
   return db.withTenant(scope.tenantId, async (tx) => {
-    const params: unknown[] = [scope.tenantId, scope.instanceId, retentionCutoff(now)];
+    const params: unknown[] = [scope.tenantId, scope.instanceId, await cutoffOf(tx, scope, now)];
     const where = ['tenant_id = $1', 'instance_id = $2', 'created_at >= $3'];
+    if (q !== null) {
+      params.push(`%${escapeLike(q)}%`);
+      where.push(`app.inbox_search_text(content) LIKE lower($${params.length})`);
+    }
     if (chatId !== null) {
       const family = await chatFamily(tx, scope, chatId);
       // Conversa que não existe nesta instância: lista vazia (não é um erro do cliente).
@@ -365,8 +381,32 @@ function invalidCursor(what: string): ApiError {
   });
 }
 
-function retentionCutoff(now: Date): Date {
-  return new Date(now.getTime() - INBOX_RETENTION_MS);
+/** Corte de leitura da instância: `now` menos a retenção dela (D-140). Também na exportação LGPD. */
+export async function cutoffOf(tx: TenantTx, scope: InboxScope, now: Date): Promise<Date> {
+  const [row] = await tx.query<{ retention_days: number }>(
+    'SELECT retention_days FROM instances WHERE tenant_id = $1 AND id = $2',
+    [scope.tenantId, scope.instanceId],
+  );
+  return new Date(now.getTime() - retentionOf(row?.retention_days) * DAY_MS);
+}
+
+/** `q`: trecho de 3 a 100 caracteres, sem espaços nas pontas; ausente ou vazio, `null`. */
+function parseSearch(raw: string | null | undefined): string | null {
+  const value = presentOrNull(raw);
+  if (value === null) return null;
+  const length = [...value].length;
+  if (length < INBOX_SEARCH_MIN || length > INBOX_SEARCH_MAX) {
+    throw new ApiError('validation_failed', {
+      detail: `\`q\` precisa ter de ${INBOX_SEARCH_MIN} a ${INBOX_SEARCH_MAX} caracteres.`,
+      hint: 'Busque por um trecho do texto ou da legenda, ex.: q=pedido',
+    });
+  }
+  return value;
+}
+
+/** Escapa os curingas do `LIKE` (`%`, `_` e a barra, o escape padrão): o trecho vale literal. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 function presentOrNull(raw: string | null | undefined): string | null {

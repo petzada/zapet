@@ -17,6 +17,7 @@ function fakeDb(run: () => Promise<unknown>) {
       purgedMessages: 0,
       purgedProviderMessages: 0,
     }),
+    purgeInboxRetention: async () => 0,
     end: async () => {
       state.ended = true;
     },
