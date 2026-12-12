@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { themeInitScript } from '@zapet/ui';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /** Aplica o tema salvo antes da primeira pintura (DESIGN.md, "Sem piscar"). */
@@ -13,8 +13,38 @@ function themeBeforePaint(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * Configuração do painel publicado em app.zapet.dev (F0-09), usada no `vite build` (modo
+ * `production`) quando a variável não vem do ambiente nem de um `.env.production.local`. Tudo
+ * aqui é público e vai no bundle; nada de segredo. Valor vazio: o item aparece como texto.
+ *
+ * - A API recusa o painel se `https://app.zapet.dev` não estiver em AUTH_TRUSTED_ORIGINS.
+ * - A sitekey é a do widget invisível do site (apps/web, SITE_DEFAULTS), que aceita `app.`.
+ */
+const PRODUCTION_ENV = {
+  VITE_API_URL: 'https://api.zapet.dev',
+  VITE_DOCS_URL: 'https://docs.zapet.dev',
+  /** Ainda não há página de status. */
+  VITE_STATUS_URL: '',
+  /** Termos de uso chegam na F4-09. */
+  VITE_TERMS_URL: '',
+  VITE_PRIVACY_URL: 'https://zapet.dev/privacidade',
+  VITE_TURNSTILE_SITE_KEY: '0x4AAAAAAGpsgKlIWyZomx6H',
+} as const;
+
+/** O que falta no ambiente do build de produção, como `define` de `import.meta.env.*`. */
+function productionDefaults(mode: string, env: Record<string, string>): Record<string, string> {
+  if (mode !== 'production') return {};
+  const define: Record<string, string> = {};
+  for (const [key, value] of Object.entries(PRODUCTION_ENV)) {
+    if (!env[key] && value) define[`import.meta.env.${key}`] = JSON.stringify(value);
+  }
+  return define;
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react(), themeBeforePaint()],
+  define: productionDefaults(mode, loadEnv(mode, process.cwd(), 'VITE_')),
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
@@ -28,4 +58,4 @@ export default defineConfig({
     },
     passWithNoTests: true,
   },
-});
+}));

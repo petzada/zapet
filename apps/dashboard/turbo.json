@@ -2,6 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "env": ["VITE_*"],
       "outputs": ["dist/**"]
     }
   }
