@@ -1,5 +1,5 @@
-// Envio do e-mail do link mágico. O provedor real (MillionSend, D-96) chega em `packages/emails`
-// (F6-01); até lá o Worker publicado não tem mailer e o link mágico responde erro, sem vazar o
+// Envio do e-mail do link mágico. O provedor real (MillionSend, D-96) vem de `packages/emails`
+// (F6-01), ligado em `auth/routes.ts`; sem a config de e-mail, o link mágico responde erro, sem vazar o
 // link em log (ele é uma credencial). Nos testes entra um mailer falso que guarda as mensagens.
 
 export interface MagicLinkMessage {

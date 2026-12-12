@@ -21,6 +21,7 @@ import {
   provisionAccount,
   recordTermsAcceptance,
 } from '@zapet/db';
+import { magicLinkSenderFromEnv } from '@zapet/emails';
 import { Hono } from 'hono';
 import postgres from 'postgres';
 import type { Env } from '../env.js';
@@ -33,14 +34,24 @@ import {
   signupRefused,
 } from '../invites/gate.js';
 import { type InviteRouteDeps, requestInvite, signupStatus } from '../invites/routes.js';
-import { type Auth, CONSENT_COOKIE, createAuth, readCookie } from './better-auth.js';
+import {
+  type Auth,
+  CONSENT_COOKIE,
+  createAuth,
+  MAGIC_LINK_EXPIRES_IN_SECONDS,
+  readCookie,
+} from './better-auth.js';
 import { type AuthConfig, authConfigFromEnv } from './config.js';
-import type { MagicLinkMailer } from './mailer.js';
+import { type MagicLinkMailer, unconfiguredMailer } from './mailer.js';
 import { CURRENT_TERMS_VERSION, SIGNUP_CONSENT_TTL_SECONDS } from './terms.js';
 import { type FetchLike, verifyTurnstile } from './turnstile.js';
 
 export interface AuthDeps {
-  readonly mailer: MagicLinkMailer;
+  /**
+   * Envio do link mágico. Sem ele, usa o MillionSend do ambiente (`packages/emails`, F6-01) e,
+   * sem a configuração de e-mail completa, recusa sem logar o link.
+   */
+  readonly mailer?: MagicLinkMailer;
   /** `fetch` do siteverify do Turnstile; nos testes, um falso. */
   readonly fetch?: FetchLike;
   /** Só nos testes: o Better Auth confere as tabelas a cada instância. */
@@ -70,6 +81,7 @@ const MAX_CONNECTIONS = 2;
 const MAX_EMAIL_LENGTH = 320;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TURNSTILE_HEADER = 'X-Turnstile-Token';
+const MAGIC_LINK_EXPIRES_IN_MINUTES = MAGIC_LINK_EXPIRES_IN_SECONDS / 60;
 
 export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>();
@@ -99,7 +111,10 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
         config,
         sql,
         db,
-        mailer: deps.mailer,
+        mailer:
+          deps.mailer ??
+          magicLinkSenderFromEnv(c.env, { expiresInMinutes: MAGIC_LINK_EXPIRES_IN_MINUTES }) ??
+          unconfiguredMailer,
         signupOpen,
         ...(deps.onProvisionError && { onProvisionError: deps.onProvisionError }),
         ...(deps.validateSchema !== undefined && { validateSchema: deps.validateSchema }),
