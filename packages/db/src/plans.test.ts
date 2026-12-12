@@ -207,13 +207,13 @@ describe('planos, franquia, extras e retenção no banco (D-133, D-134, D-140, D
     const venc = await requestExtraPurchase(
       db,
       t.tenantId,
-      extra({ expiresAt: new Date(Date.now() + 50) }),
+      extra({ expiresAt: new Date(Date.now() + 1_500) }),
     );
     expect(venc.status).toBe('pending');
     expect((await requestExtraPurchase(db, t.tenantId, extra())).status).toBe(
       'extras_limit_reached',
     );
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 1_600));
     expect((await loadPlan(db, t.tenantId))?.usage.pendingExtras).toBe(2);
     expect((await requestExtraPurchase(db, t.tenantId, extra())).status).toBe('pending');
   });

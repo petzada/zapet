@@ -57,6 +57,10 @@
 //   wrangler secret put CONNECT_BASE_URL  (opcional: base da URL do link; padrão conectar.zapet.dev)
 // O status ao vivo da página usa o DO LiveInspector abaixo, num objeto por link.
 //
+// CLI (F5-02): `npx zapet login` em /cli/login (código conferido no painel) e o túnel do
+// `npx zapet listen` em /cli/listen. Usa os DOs CliLogin e LiveInspector abaixo e o login do
+// painel. Só a página do painel é opcional:
+//   wrangler secret put CLI_VERIFY_URL  (opcional: padrão <primeira origem do painel>/cli)
 // MCP remoto (F5-03), em /mcp, com OAuth pelo mesmo Better Auth do login (/auth/oauth2/*) e a
 // descoberta em /.well-known/*. Usa os secrets do login; só a página de autorização é opcional:
 //   wrangler secret put MCP_AUTHORIZE_URL  (opcional: padrão <primeira origem do painel>/autorizar)
@@ -120,20 +124,25 @@
   // Sandbox das instâncias de teste (F2-06, D-26): um DO por instância, com storage SQLite.
   // Idempotência do envio (F2-08, D-47): um DO por tenant, com storage SQLite.
   // Rate limit (F2-09, D-49): um DO por balde (envio por instância, leitura por key), só memória.
-  // Inspetor ao vivo (F2-12, D-27): um DO por projeto, só com os WebSockets do painel.
+  // Inspetor ao vivo (F2-12, D-27): um DO por projeto, só com os WebSockets do painel e, presos
+  // ao modo da key, os do túnel do `zapet listen` (F5-02).
+  // Login do CLI (F5-02, D-94): um DO por código de confirmação, com storage SQLite; apaga tudo
+  // 1 h depois de o pedido vencer.
   "durable_objects": {
     "bindings": [
       { "name": "SANDBOX", "class_name": "SandboxInstance" },
       { "name": "IDEMPOTENCY", "class_name": "IdempotencyStore" },
       { "name": "RATE_LIMIT", "class_name": "RateLimiter" },
-      { "name": "LIVE_INSPECTOR", "class_name": "LiveInspector" }
+      { "name": "LIVE_INSPECTOR", "class_name": "LiveInspector" },
+      { "name": "CLI_LOGIN", "class_name": "CliLogin" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SandboxInstance"] },
     { "tag": "v2", "new_sqlite_classes": ["IdempotencyStore"] },
     { "tag": "v3", "new_sqlite_classes": ["RateLimiter"] },
-    { "tag": "v4", "new_sqlite_classes": ["LiveInspector"] }
+    { "tag": "v4", "new_sqlite_classes": ["LiveInspector"] },
+    { "tag": "v5", "new_sqlite_classes": ["CliLogin"] }
   ],
   // Filas (D-55). Um Worker tem um só handler `queue`: o index.ts despacha por `batch.queue`.
   //
