@@ -563,6 +563,39 @@ export interface AgentUpdateRequest {
   enabled?: boolean;
 }
 /**
+ * Gatilho do agente (D-138).
+ */
+export interface AgentStartRequest {
+  /**
+   * Telefone do contato em qualquer formato (DDD + número, ou +DDI), ou o `chat_id` de
+   * uma conversa individual do número do agente.
+   */
+  to: string;
+  /**
+   * Por que o agente está escrevendo, para ele usar na primeira mensagem. Não é enviado
+   * ao contato como está.
+   */
+  context: string;
+}
+/**
+ * Uma execução do agente iniciada por gatilho.
+ */
+export interface AgentRun {
+  id: string;
+  agent_id: string;
+  instance_id: string;
+  /**
+   * Conversa do contato (D-19), a mesma dos eventos.
+   */
+  chat_id: string;
+  /**
+   * `queued` na fila; `sending` escrevendo; `replied` mensagem enviada; `skipped` o
+   * agente não escreveu (pausado, fora do horário, franquia); `failed` falhou.
+   */
+  status: 'queued' | 'sending' | 'replied' | 'skipped' | 'failed';
+  created_at: string;
+}
+/**
  * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
  * `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
  * Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
