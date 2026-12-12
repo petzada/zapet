@@ -41,7 +41,12 @@ export interface CreateApiKeyInput {
   projectId?: unknown;
   mode: unknown;
   name?: unknown;
+  /** Quem cria: o painel (padrão) ou o login do CLI (F5-02, coluna `api_keys.source`). */
+  source?: ApiKeySource;
 }
+
+/** Origem da key: o painel ou o `npx zapet login` (F5-02). */
+export type ApiKeySource = 'dashboard' | 'cli';
 
 export interface ListApiKeysFilter {
   /** `?project_id=`: id público, `all` ou ausente (seletor global, D-80). */
@@ -95,10 +100,18 @@ export async function createApiKey(
       });
     }
     const [row] = await tx.query<ApiKeyRow>(
-      `INSERT INTO api_keys (tenant_id, project_id, mode, name, prefix, key_hash)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO api_keys (tenant_id, project_id, mode, name, prefix, key_hash, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, project_id, mode, name, prefix, last_used_at, revoked_at, created_at`,
-      [tenantId, projectUuid, mode, name, generated.prefix, generated.hash],
+      [
+        tenantId,
+        projectUuid,
+        mode,
+        name,
+        generated.prefix,
+        generated.hash,
+        input.source ?? 'dashboard',
+      ],
     );
     if (!row) throw new Error('api_keys: INSERT sem retorno');
     return { apiKey: toApiKey(row), secret: generated.key };

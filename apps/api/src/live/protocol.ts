@@ -49,6 +49,26 @@ export const LIVE_READY_HEADER = 'X-Zapet-Ready';
 /** Cabeçalho interno do `/broadcast`: `1` fecha as conexões depois de mandar (`LIVE_CLOSE_DONE`). */
 export const LIVE_CLOSE_HEADER = 'X-Zapet-Close';
 
+// Túnel do `zapet listen` (F5-02): a mesma conexão, presa a um modo.
+/** Cabeçalho interno do `/connect`: `test` ou `live` recebe só os eventos daquele modo. */
+export const LIVE_MODE_HEADER = 'X-Zapet-Mode';
+
+export type LiveMode = 'test' | 'live';
+
+/** Modo do cabeçalho, ou `undefined` (ausente ou desconhecido: os dois modos). */
+export function parseLiveMode(raw: string | null | undefined): LiveMode | undefined {
+  return raw === 'test' || raw === 'live' ? raw : undefined;
+}
+
+/** A conexão presa a `mode` recebe o evento? Sem modo, recebe todos. */
+export function liveModeAccepts(
+  mode: LiveMode | undefined,
+  event: { readonly livemode: boolean },
+): boolean {
+  if (!mode) return true;
+  return event.livemode === (mode === 'live');
+}
+
 /** Nome do DO do inspetor de um projeto (uuid interno) de um tenant. */
 export function liveObjectName(tenantId: string, projectId: string): string {
   return `live:${tenantId}:${projectId}`;

@@ -9,6 +9,9 @@
 // - `POST /broadcast` com uma mensagem já pronta (texto) no corpo: repassa como veio. Usado pela
 //   página do link de conexão (F3-05), num DO próprio por link; com `X-Zapet-Close: 1`, fecha as
 //   conexões depois (estado final). No `/connect`, `X-Zapet-Ready` traz a 1ª mensagem pronta.
+// - No `/connect`, `X-Zapet-Mode` (`test` ou `live`) restringe a conexão aos eventos daquele modo
+//   (`livemode`): é o túnel do `zapet listen` (F5-02), aberto com uma key de um modo só. Sem ele,
+//   a conexão recebe os dois modos (o painel).
 //
 // Não guarda nada no storage e não escreve log: o evento passa direto para o painel (D-40).
 // Classe sem herdar de `DurableObject`, como o `SandboxInstance`: o módulo carrega no Node.
@@ -18,17 +21,23 @@ import {
   LIVE_CLOSE_EXPIRED,
   LIVE_CLOSE_HEADER,
   LIVE_CLOSE_REPLACED,
+  LIVE_MODE_HEADER,
   LIVE_PING,
   LIVE_PONG,
   LIVE_PROJECT_HEADER,
   LIVE_READY_HEADER,
   type LiveMessage,
+  type LiveMode,
+  liveModeAccepts,
   MAX_LIVE_SOCKET_AGE_MS,
   MAX_LIVE_SOCKETS,
+  parseLiveMode,
 } from './protocol.js';
 
 interface Attachment {
   readonly openedAt: number;
+  /** Só os eventos deste modo (túnel do CLI). Ausente: os dois (painel). */
+  readonly mode?: LiveMode;
 }
 
 export class LiveInspector {
@@ -79,7 +88,11 @@ export class LiveInspector {
     const client = pair[0];
     const server = pair[1];
     this.#ctx.acceptWebSocket(server);
-    server.serializeAttachment({ openedAt: Date.now() } satisfies Attachment);
+    const mode = parseLiveMode(request.headers.get(LIVE_MODE_HEADER));
+    server.serializeAttachment({
+      openedAt: Date.now(),
+      ...(mode && { mode }),
+    } satisfies Attachment);
     const ready = request.headers.get(LIVE_READY_HEADER);
     server.send(
       ready ?? JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage),
@@ -95,7 +108,9 @@ export class LiveInspector {
       return new Response(null, { status: 400 });
     }
     const message = JSON.stringify({ type: 'event', event } satisfies LiveMessage);
-    return Response.json({ listeners: this.#send(message, false) });
+    return Response.json({
+      listeners: this.#send(message, false, (ws) => liveModeAccepts(modeOf(ws), event)),
+    });
   }
 
   async #broadcast(request: Request): Promise<Response> {
@@ -105,7 +120,7 @@ export class LiveInspector {
     return Response.json({ listeners: this.#send(message, close) });
   }
 
-  #send(message: string, close: boolean): number {
+  #send(message: string, close: boolean, accepts: (ws: WebSocket) => boolean = () => true): number {
     const now = Date.now();
     let listeners = 0;
     for (const ws of this.#ctx.getWebSockets()) {
@@ -113,6 +128,7 @@ export class LiveInspector {
         safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
         continue;
       }
+      if (!accepts(ws)) continue;
       try {
         ws.send(message);
         listeners += 1;
@@ -128,6 +144,11 @@ export class LiveInspector {
 function openedAt(ws: WebSocket): number {
   const attachment = ws.deserializeAttachment() as Attachment | null;
   return attachment?.openedAt ?? 0;
+}
+
+function modeOf(ws: WebSocket): LiveMode | undefined {
+  const attachment = ws.deserializeAttachment() as Attachment | null;
+  return attachment?.mode;
 }
 
 function safeClose(ws: WebSocket, code: number, reason: string): void {
