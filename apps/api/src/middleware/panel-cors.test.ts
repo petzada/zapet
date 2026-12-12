@@ -35,6 +35,8 @@ describe('CORS do painel em /auth e /dashboard', () => {
       expect(response.headers.get('Access-Control-Allow-Credentials')).toBe('true');
       expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
       expect(response.headers.get('Access-Control-Allow-Headers')).toContain('Content-Type');
+      // O login do painel manda o token do Turnstile neste header; sem ele, o preflight barra.
+      expect(response.headers.get('Access-Control-Allow-Headers')).toContain('X-Turnstile-Token');
     },
   );
 
