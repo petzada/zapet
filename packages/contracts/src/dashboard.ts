@@ -16,6 +16,18 @@
 //                                                              no webhook salvo; o passo
 //                                                              `first_webhook` conclui quando o app
 //                                                              responde 2xx.
+// - `POST /dashboard/inicio/{project_id}/live-key`           → cria a key `zp_live_` do projeto
+//                                                              (passo 5, D-81); a resposta traz a
+//                                                              key em claro em `live_key`, a única
+//                                                              vez que ela aparece.
+// - `POST /dashboard/inicio/{project_id}/live-webhook`       → copia a URL do webhook de teste
+//                                                              para o webhook de produção do
+//                                                              projeto; ao criar, o segredo novo
+//                                                              vem uma vez em
+//                                                              `live_webhook_secret`.
+//
+// O passo `production` só conclui com a 1ª chamada real com `zp_live_` (o 1º envio por instância
+// de produção, F2-13), nunca pela tela.
 //
 // Campos em inglês e snake_case (D-17), datas em ISO 8601 UTC. Erros em problem+json (D-21).
 
@@ -53,6 +65,16 @@ export interface InicioInstanceBody {
   readonly connected: boolean;
 }
 
+/** O que o passo 5 ("Levar seu app para produção", D-81) precisa saber do projeto. */
+export interface InicioProductionBody {
+  /** Instância de produção do projeto (`inst_...`), a conectada mais nova; `null` sem nenhuma. */
+  readonly instance_id: string | null;
+  /** Prefixo visível da key `zp_live_` ativa mais nova do projeto; `null` sem nenhuma. */
+  readonly key_prefix: string | null;
+  /** URL do webhook de produção do projeto; `null` enquanto não existe. */
+  readonly webhook_url: string | null;
+}
+
 export interface InicioSnapshotBody {
   /** Id público do projeto, `proj_...`. */
   readonly project_id: string;
@@ -73,6 +95,15 @@ export interface InicioSnapshotBody {
    * a única vez que ele sai do Zapet. Trocar a URL depois não muda o segredo.
    */
   readonly webhook_secret?: string;
+  /** Passo 5: instância, key e webhook de produção do projeto. */
+  readonly production: InicioProductionBody;
+  /** Key `zp_live_` em claro: só na resposta do `POST .../live-key`, a única vez que ela sai. */
+  readonly live_key?: string;
+  /**
+   * Segredo do webhook de produção (`whsec_...`): só na resposta do `POST .../live-webhook` que
+   * criou o endpoint de produção.
+   */
+  readonly live_webhook_secret?: string;
 }
 
 export interface InicioCreateInstanceRequest {
@@ -102,7 +133,27 @@ export function isInicioSnapshotBody(value: unknown): value is InicioSnapshotBod
     return false;
   }
   if (v.webhook_secret !== undefined && typeof v.webhook_secret !== 'string') return false;
+  if (!isProduction(v.production)) return false;
+  if (v.live_key !== undefined && !(typeof v.live_key === 'string' && isLiveKey(v.live_key))) {
+    return false;
+  }
+  if (v.live_webhook_secret !== undefined && typeof v.live_webhook_secret !== 'string') {
+    return false;
+  }
   return true;
+}
+
+function isProduction(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const id = value.instance_id;
+  if (id !== null && !(typeof id === 'string' && id.startsWith('inst_'))) return false;
+  const prefix = value.key_prefix;
+  if (prefix !== null && !(typeof prefix === 'string' && isLiveKey(prefix))) return false;
+  return value.webhook_url === null || typeof value.webhook_url === 'string';
+}
+
+function isLiveKey(value: string): boolean {
+  return value.startsWith('zp_live_');
 }
 
 function isStep(value: unknown): boolean {
