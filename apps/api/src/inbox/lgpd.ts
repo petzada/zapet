@@ -20,7 +20,14 @@ import { toPublicId } from '../ids.js';
 import type { MediaBucket } from '../media/config.js';
 import { removeExpiredMedia } from '../media/purge.js';
 import { type ExpiredMedia, expireReceivedMedia } from '../media/store.js';
-import { CHAT_ID_RE, chatFamily, type InboxScope, type MessageRow, messageBody } from './store.js';
+import {
+  CHAT_ID_RE,
+  chatFamily,
+  cutoffOf,
+  type InboxScope,
+  type MessageRow,
+  messageBody,
+} from './store.js';
 
 /** Teto de mensagens numa exportação (memória do Worker). Constante no código (D-110). */
 export const EXPORT_MAX_MESSAGES = 10_000;
@@ -102,9 +109,17 @@ export async function exportChatData(
         WHERE tenant_id = $1 AND instance_id = $2
           AND (chat_id = ANY(string_to_array($3, ','))
                OR sender_chat_id = ANY(string_to_array($3, ',')))
+          AND created_at >= $5
         ORDER BY created_at ASC, id ASC
         LIMIT $4`,
-      [scope.tenantId, scope.instanceId, family.join(','), EXPORT_MAX_MESSAGES + 1],
+      [
+        scope.tenantId,
+        scope.instanceId,
+        family.join(','),
+        EXPORT_MAX_MESSAGES + 1,
+        // Só o que está na retenção da instância (D-140, F8-02): o vencido não é mais da Inbox.
+        await cutoffOf(tx, scope, now),
+      ],
     );
     const instanceId = toPublicId('inst', scope.instanceId);
     const lastMessageAt = chats

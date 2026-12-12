@@ -1,4 +1,4 @@
-import type { Instance } from '@zapet/contracts';
+import type { DashboardInstance } from '@zapet/contracts';
 import { describe, expect, it } from 'vitest';
 import { createInstanciasApi, InstanciasRequestError, toInstance } from './http';
 
@@ -6,7 +6,7 @@ const BASE = 'https://api.exemplo.test';
 const PROJECT = 'proj_0123456789abcdefghijkl';
 const ID = 'inst_0123456789abcdefghijkl';
 
-const instance = (over: Partial<Instance> = {}): Instance => ({
+const instance = (over: Partial<DashboardInstance> = {}): DashboardInstance => ({
   id: ID,
   project_id: PROJECT,
   name: 'Loja',
@@ -15,6 +15,7 @@ const instance = (over: Partial<Instance> = {}): Instance => ({
   connected_phone: '+5511900001234',
   created_at: '2026-12-10T12:00:00.000Z',
   updated_at: '2026-12-10T12:00:00.000Z',
+  down_since: null,
   ...over,
 });
 
@@ -34,7 +35,8 @@ describe('createInstanciasApi (F2-24)', () => {
   it('fala com /dashboard/instances pela sessão e converte a instância do contrato', async () => {
     const { calls, fetch } = recorder((method, url) => {
       if (method === 'DELETE') return new Response(null, { status: 204 });
-      if (url.endsWith('/settings')) return json({ store_conversations: true, mcp_send: false });
+      if (url.endsWith('/settings'))
+        return json({ store_conversations: false, retention_days: 30 });
       if (method === 'GET') return json({ data: [instance()], has_more: false });
       return json(instance({ name: 'Loja nova' }), method === 'POST' ? 201 : 200);
     });
@@ -45,17 +47,19 @@ describe('createInstanciasApi (F2-24)', () => {
         id: ID,
         projectId: PROJECT,
         name: 'Loja',
+        mode: 'test',
         phone: '+55 11 90000-1234',
         status: 'connected',
         createdAt: '2026-12-10T12:00:00.000Z',
+        downSince: null,
       },
     ]);
     expect((await api.create(PROJECT, 'Loja nova')).name).toBe('Loja nova');
     expect((await api.rename(ID, 'Loja nova')).name).toBe('Loja nova');
-    expect(await api.settings(ID)).toEqual({ storeConversations: true, mcpSend: false });
-    expect(await api.saveSettings(ID, { mcpSend: false })).toEqual({
-      storeConversations: true,
-      mcpSend: false,
+    expect(await api.settings(ID)).toEqual({ storeConversations: false, retentionDays: 30 });
+    expect(await api.saveSettings(ID, { storeConversations: false })).toEqual({
+      storeConversations: false,
+      retentionDays: 30,
     });
     await api.remove(ID);
 
@@ -72,7 +76,7 @@ describe('createInstanciasApi (F2-24)', () => {
       JSON.stringify({ project_id: PROJECT, mode: 'test', name: 'Loja nova' }),
     );
     expect(calls[2]?.init?.body).toBe(JSON.stringify({ name: 'Loja nova' }));
-    expect(calls[4]?.init?.body).toBe(JSON.stringify({ mcp_send: false }));
+    expect(calls[4]?.init?.body).toBe(JSON.stringify({ store_conversations: false }));
   });
 
   it('erro da API vira InstanciasRequestError com o problem+json', async () => {
@@ -99,7 +103,10 @@ describe('createInstanciasApi (F2-24)', () => {
   });
 
   it('sem número e com estado desconhecido: sem telefone e tratada como sem conexão', () => {
-    const body = instance({ connected_phone: null, status: 'paused' as Instance['status'] });
+    const body = instance({
+      connected_phone: null,
+      status: 'paused' as DashboardInstance['status'],
+    });
     expect(toInstance(body)).toMatchObject({ phone: null, status: 'disconnected' });
   });
 });

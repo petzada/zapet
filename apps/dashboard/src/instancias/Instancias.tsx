@@ -1,7 +1,7 @@
-// Instâncias (design/telas/instancias.html), no modo teste (F2-24): quadro 03 (lista e
+// Instâncias (design/telas/instancias.html). No modo teste (F2-24): quadro 03 (lista e
 // instância selecionada), 05 (carregando), 06 (configurações) e as folhas S1 a S3 no que vale
-// para a instância de teste: criar, renomear, configurações e excluir. A instância não muda de
-// projeto (D-105). As de produção (QR, franquia, excluídas recentemente) chegam na fase F3.
+// para a instância de teste: criar, renomear, configurações e excluir. Em produção (F3-20), a tela
+// é a de `Producao.tsx`. A instância não muda de projeto (D-105).
 import { mascot } from '@zapet/ui';
 import curioso from '@zapet/ui/mascote/curioso.webp';
 import preocupado from '@zapet/ui/mascote/preocupado.webp';
@@ -13,6 +13,7 @@ import { hasProblem, type InstanciasApi, TEST_INSTANCE_LIMIT, type TestInstance 
 import { Configuracoes } from './Configuracoes';
 import { CopyButton } from './CopyButton';
 import { CreateDialog, problemText, RemoveDialog, RenameDialog } from './dialogs';
+import { Producao } from './Producao';
 
 /** Quanto tempo o toast fica na tela. */
 export const TOAST_MS = 6000;
@@ -20,6 +21,10 @@ export const TOAST_MS = 6000;
 export interface InstanciasProps {
   readonly api: InstanciasApi;
   readonly toastMs?: number;
+  /** Relógio da tela de produção (testes). */
+  readonly now?: () => Date;
+  /** Segundos entre um QR e o próximo, em produção (testes). */
+  readonly qrRefreshSeconds?: number;
 }
 
 type Tab = 'geral' | 'cfg';
@@ -37,7 +42,21 @@ interface Toast {
 const byNewest = (a: TestInstance, b: TestInstance): number =>
   b.createdAt.localeCompare(a.createdAt);
 
-export function Instancias({ api, toastMs }: InstanciasProps) {
+export function Instancias(props: InstanciasProps) {
+  return useShell().mode === 'test' ? (
+    <Sandbox {...props} />
+  ) : (
+    <Producao
+      api={props.api}
+      toastMs={props.toastMs ?? TOAST_MS}
+      {...(props.now && { now: props.now })}
+      {...(props.qrRefreshSeconds !== undefined && { qrRefreshSeconds: props.qrRefreshSeconds })}
+    />
+  );
+}
+
+/** Modo teste (F2-24). */
+function Sandbox({ api, toastMs }: InstanciasProps) {
   const shell = useShell();
   const allProjects = shell.workspace.projects;
   /** Projetos em vista: o escolhido na casca, ou todos. */
@@ -59,12 +78,10 @@ export function Instancias({ api, toastMs }: InstanciasProps) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const isTest = shell.mode === 'test';
 
   // `attempt` entra para o "Tentar de novo" refazer a carga; `scopeKey` resume o `scope`.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` só dispara a nova tentativa.
   useEffect(() => {
-    if (!isTest) return;
     let current = true;
     setInstances(null);
     setFailed(null);
@@ -87,7 +104,7 @@ export function Instancias({ api, toastMs }: InstanciasProps) {
     return () => {
       current = false;
     };
-  }, [api, isTest, scopeKey, attempt]);
+  }, [api, scopeKey, attempt]);
 
   useEffect(() => {
     if (!toast) return;
@@ -96,26 +113,6 @@ export function Instancias({ api, toastMs }: InstanciasProps) {
   }, [toast, toastMs]);
 
   const closeDialog = useCallback(() => setDialog(null), []);
-
-  if (!isTest) {
-    return (
-      <div className="instancias">
-        <div className="head">
-          <div>
-            <h2>Instâncias</h2>
-            <p>Cada instância é um número de WhatsApp ligado ao seu app.</p>
-          </div>
-        </div>
-        <div className="empty fill">
-          <h3>As instâncias de produção ainda não aparecem aqui</h3>
-          <p>
-            Por enquanto esta tela mostra as instâncias de teste. Troque para Teste na barra lateral
-            para ver as suas.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   const projectName = (id: string): string =>
     allProjects.find((project) => project.id === id)?.name ?? 'Projeto';

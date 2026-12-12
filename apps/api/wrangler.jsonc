@@ -75,6 +75,16 @@
 // Eventos do fornecedor (F3-03): consome a fila que o apps/ingress grava. A DLQ é criada uma vez,
 // antes do primeiro deploy com o consumidor:
 //   wrangler queues create zapet-ingress-events-dlq
+//
+// Agente de IA (F8-04, D-132, D-133): consome a fila `zapet-agent-runs` abaixo e responde pelo
+// número de produção (só tenants com a flag `agents.runtime`: INTERNAL_TENANT_IDS até a prova
+// real). Usa também o fornecedor (WHATSMIAU_*) e o e-mail acima (avisos de 80% e 100% da franquia).
+// Sem a chave, o agente não responde e só registra um aviso no log:
+//   wrangler queues create zapet-agent-runs
+//   wrangler secret put ANTHROPIC_API_KEY     (obrigatório para o agente responder)
+//   wrangler secret put AGENT_PREMIUM_MODEL   (id do modelo de ponta do degrau Agência; só aqui,
+//                                              nunca no código. Sem ele, o Agência usa AGENT_MODEL)
+// O id do modelo da linha Agentes fica em `vars.AGENT_MODEL` (não é segredo).
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -146,7 +156,10 @@
   // Uma entrega por vez dentro do lote; falha temporária volta para a fila, e o que esgota as
   // tentativas vai para a DLQ `zapet-ingress-events-dlq`.
   "queues": {
-    "producers": [{ "binding": "WEBHOOK_DELIVERIES", "queue": "zapet-webhook-deliveries" }],
+    "producers": [
+      { "binding": "WEBHOOK_DELIVERIES", "queue": "zapet-webhook-deliveries" },
+      { "binding": "AGENT_RUNS", "queue": "zapet-agent-runs" }
+    ],
     "consumers": [
       {
         "queue": "zapet-webhook-deliveries",
@@ -162,9 +175,21 @@
         "max_batch_timeout": 5,
         "max_retries": 10,
         "dead_letter_queue": "zapet-ingress-events-dlq"
+      },
+      {
+        // Execuções do agente (F8-04): uma por vez; modelo fora (429, 5xx, overloaded) ou execução
+        // em andamento voltam com espera crescente (30 s, dobrando, até 10 min). A mesma mensagem
+        // nunca é respondida duas vezes (agent_runs no banco). `max_retries` acima das 5 tentativas
+        // da execução: a última entrega fecha a execução como `failed` e devolve a franquia.
+        "queue": "zapet-agent-runs",
+        "max_batch_size": 5,
+        "max_batch_timeout": 1,
+        "max_retries": 10
       }
     ]
   },
+  // Modelo da linha Agentes (D-133), o da SPEC. Não é segredo.
+  "vars": { "AGENT_MODEL": "claude-haiku-5-5" },
   // Cron Triggers, despachados por expressão em src/cron/index.ts:
   // - "*/5 * * * *" = INSTANCE_HEALTH_CRON (F3-10): health check das instâncias de produção e
   //   aviso de número desconectado. Também o expurgo da mídia vencida no R2 (F3-07).

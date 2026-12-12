@@ -28,6 +28,10 @@ const TABLES = [
   'agents',
   'abuse_signals',
   'abuse_pauses',
+  'agent_conversations',
+  'agent_runs',
+  'agent_clients_served',
+  'agent_usage_monthly',
 ] as const;
 
 interface Seed {
@@ -148,6 +152,26 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
     await tx.query(
       `INSERT INTO abuse_pauses (tenant_id, signal, observed, threshold, window_seconds)
        VALUES ($1, 'logged_out', 3, 3, 604800)`,
+      [tenantId],
+    );
+    // Execução do agente (F8-04, migration 0024): conversa, execução, cliente atendido e uso.
+    const agentChatId = `chat_${'A'.repeat(21)}${name.slice(0, 1)}`;
+    await tx.query(
+      `INSERT INTO agent_conversations (tenant_id, instance_id, chat_id) VALUES ($1, $2, $3)`,
+      [tenantId, instance?.id, agentChatId],
+    );
+    await tx.query(
+      `INSERT INTO agent_runs (tenant_id, instance_id, chat_id, kind, trigger_key)
+       VALUES ($1, $2, $3, 'reply', $4)`,
+      [tenantId, instance?.id, agentChatId, `msg_${'B'.repeat(22)}`],
+    );
+    await tx.query(
+      `INSERT INTO agent_clients_served (tenant_id, month, instance_id, chat_id)
+       VALUES ($1, '2026-12-01', $2, $3)`,
+      [tenantId, instance?.id, agentChatId],
+    );
+    await tx.query(
+      `INSERT INTO agent_usage_monthly (tenant_id, month, clients_served) VALUES ($1, '2026-12-01', 1)`,
       [tenantId],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };

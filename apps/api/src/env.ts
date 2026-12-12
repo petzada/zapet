@@ -1,4 +1,5 @@
 import type { EmailEnv } from '@zapet/emails';
+import type { AgentQueueMessage } from './agents/runtime/queue.js';
 import type { WebhookQueueMessage } from './webhooks/queue.js';
 
 // Bindings do Worker da API (wrangler.jsonc). Segredo nunca entra no código nem no
@@ -60,6 +61,17 @@ export interface Env extends EmailEnv {
   readonly WEBHOOK_DELIVERIES?: Queue<WebhookQueueMessage>;
   /** Chave que cifra os segredos dos endpoints no banco, 32+ caracteres (secret). */
   readonly WEBHOOK_SECRETS_KEY?: string;
+
+  // Agente de IA (F8-04, D-132, D-133). Sem a fila, o agente não responde; sem a chave ou o
+  // modelo, a execução registra um aviso sem dado pessoal e não responde.
+  /** Fila `zapet-agent-runs` (produtor e consumidor no wrangler.jsonc). */
+  readonly AGENT_RUNS?: Queue<AgentQueueMessage>;
+  /** Chave da API da Anthropic (secret). */
+  readonly ANTHROPIC_API_KEY?: string;
+  /** Id do modelo da linha Agentes (variável `vars` do wrangler.jsonc). */
+  readonly AGENT_MODEL?: string;
+  /** Id do modelo de ponta do degrau Agência: só variável/secret, nunca no código. */
+  readonly AGENT_PREMIUM_MODEL?: string;
 
   /**
    * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de

@@ -544,6 +544,114 @@ export function dataDeletion(data: DataDeletionData, _config: EmailConfig): Emai
 }
 
 // ------------------------------------------------------------------------------------------------
+// 08 · Franquia de IA da linha Agentes (D-136, D-95): avisos de 80% e 100%
+// ------------------------------------------------------------------------------------------------
+
+export interface AiAllowanceData {
+  /** Nome da organização (tenant) no Zapet. */
+  readonly organization: string;
+  /** Qual aviso: 80% da franquia ou a franquia inteira. */
+  readonly level: 80 | 100;
+  /** Nome do plano, ex.: `Agentes 1`. */
+  readonly planName: string;
+  /** Clientes atendidos no mês até agora. */
+  readonly served: number;
+  /** Franquia do mês (clientes atendidos). */
+  readonly included: number;
+  /** Franquia mais a tolerância de 20%: a partir dele o agente para. */
+  readonly hardLimit: number;
+  /** Quando a franquia volta (dia 1 do mês seguinte). */
+  readonly resetsAt: Date;
+  /** Onde mudar de plano. Padrão: Conta do painel. */
+  readonly upgradeUrl?: string;
+}
+
+/**
+ * Aviso da franquia de IA (D-136). É e-mail do plano: vai sempre para donos e admins (sem
+ * "desligar"), como os de pagamento. Nunca cita o modelo de IA (D-133).
+ */
+export function aiAllowance(data: AiAllowanceData, config: EmailConfig): EmailContent {
+  const served = count(data.served);
+  const included = count(data.included);
+  const hardLimit = count(data.hardLimit);
+  const resets = dayMonth(data.resetsAt);
+  const upgrade: Block = {
+    type: 'button',
+    label: 'Ver planos',
+    href: data.upgradeUrl ?? panelUrl(config, panelPaths.conta),
+  };
+  const footer: Block = {
+    type: 'footer',
+    lines: [
+      [
+        `E-mail sobre o plano da organização ${data.organization}: é sempre enviado para quem é dono ou admin.`,
+      ],
+      [SUPPORT_LINE],
+    ],
+  };
+  const table: Block = {
+    type: 'table',
+    rows: [
+      ['Plano', data.planName],
+      ['Clientes atendidos no mês', `${served} de ${included}`],
+      ['Tolerância até', `${hardLimit} clientes`],
+      ['A franquia volta em', resets],
+    ],
+  };
+  if (data.level === 80) {
+    return {
+      subject: 'Seus agentes já atenderam 80% da franquia do mês',
+      preheader: `${served} de ${included} clientes atendidos. A franquia volta em ${resets}.`,
+      blocks: [
+        { type: 'title', text: 'Você já usou 80% da franquia de IA' },
+        {
+          type: 'paragraph',
+          parts: [
+            `Seus agentes atenderam ${served} de ${included} clientes neste mês. Cada contato conta uma vez no mês, não importa o tamanho da conversa.`,
+          ],
+        },
+        table,
+        {
+          type: 'paragraph',
+          parts: [
+            `Passando de ${included}, eles seguem atendendo até ${hardLimit} clientes. Depois disso, o agente para até a franquia voltar ou até você subir de plano. `,
+            { b: 'O número, a API e o MCP continuam funcionando.' },
+          ],
+        },
+        upgrade,
+        footer,
+      ],
+    };
+  }
+  return {
+    subject: 'Seus agentes chegaram à franquia do mês',
+    preheader: `${served} de ${included} clientes atendidos. Tolerância até ${hardLimit}.`,
+    blocks: [
+      { type: 'title', text: 'A franquia de IA do mês chegou ao fim' },
+      {
+        type: 'alert',
+        tone: 'warn',
+        parts: [
+          `Seus agentes atenderam ${served} clientes, a franquia inteira do plano. Eles seguem na tolerância até `,
+          { b: `${hardLimit} clientes` },
+          '; depois param de atender clientes novos.',
+        ],
+      },
+      table,
+      {
+        type: 'paragraph',
+        parts: [
+          `Para não parar, suba de plano. Sem isso, o agente volta em ${resets}. `,
+          { b: 'O número, a API e o MCP continuam funcionando.' },
+        ],
+      },
+      upgrade,
+      footer,
+    ],
+  };
+}
+
+// ------------------------------------------------------------------------------------------------
 // 05 e 06 · Avisos (D-83): webhook pausado, número caiu, exportação pronta
 // ------------------------------------------------------------------------------------------------
 

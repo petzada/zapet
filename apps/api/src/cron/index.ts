@@ -96,8 +96,8 @@ async function webhookMaintenanceJob(
 }
 
 /**
- * Manutenção da Inbox (F3-06, D-20), uma vez por dia: partições mensais e retenção de 90 dias
- * por DROP da partição inteira. Para todos os tenants (função do banco).
+ * Manutenção da Inbox (F3-06, F8-02), uma vez por dia: partições mensais com teto de 90 dias por
+ * DROP da partição inteira e, abaixo dele, o corte de cada instância (D-140) em lotes.
  */
 async function inboxMaintenanceJob(
   env: CronEnv,
@@ -126,6 +126,7 @@ async function inboxMaintenanceJob(
     dropped_partitions: result.droppedPartitions,
     purged_messages: result.purgedMessages,
     purged_provider_messages: result.purgedProviderMessages,
+    purged_retention_messages: result.purgedRetentionMessages,
   });
 }
 

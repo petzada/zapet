@@ -31,6 +31,8 @@ export interface AccountEmails {
   readonly trial_ended_payment_failed: t.TrialEndedPaymentFailedData;
   readonly numbers_disconnected: t.NumbersDisconnectedData;
   readonly data_deletion: t.DataDeletionData;
+  /** Franquia de IA (D-136): avisos de 80% e 100%, para donos e admins. */
+  readonly ai_allowance: t.AiAllowanceData;
 }
 
 /** Avisos (D-83): respeitam as preferências; o link de desligar é montado aqui. */
@@ -65,6 +67,7 @@ const accountTemplates: {
   trial_ended_payment_failed: t.trialEndedPaymentFailed,
   numbers_disconnected: t.numbersDisconnected,
   data_deletion: t.dataDeletion,
+  ai_allowance: t.aiAllowance,
 };
 
 type NoticeData = {

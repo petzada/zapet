@@ -5,6 +5,8 @@ import type { HttpClient, RequestOptions } from './core.js';
 import type {
   Agent,
   AgentCreateRequest,
+  AgentRun,
+  AgentStartRequest,
   AgentUpdateRequest,
   CommunityCreateRequest,
   CommunityGroupCreateRequest,
@@ -162,8 +164,9 @@ export class Messages {
   }
 
   /**
-   * Mensagens guardadas na Inbox (D-15, 90 dias), da mais nova para a mais antiga. `chat_id`
-   * filtra por conversa; `since` traz só a partir de um instante. `for await` percorre todas.
+   * Mensagens guardadas na Inbox (D-15; retenção do plano, 7, 30 ou 90 dias, D-140), da mais
+   * nova para a mais antiga. `chat_id` filtra por conversa; `q` busca por trecho no texto e na
+   * legenda; `since` traz só a partir de um instante. `for await` percorre todas.
    */
   list(
     instanceId: string,
@@ -185,7 +188,7 @@ export class Messages {
 export class Chats {
   constructor(private readonly http: HttpClient) {}
 
-  /** Conversas com mensagem nos 90 dias da Inbox, da última mensagem para a mais antiga. */
+  /** Conversas com mensagem na retenção da Inbox, da última mensagem para a mais antiga. */
   list(
     instanceId: string,
     params: ListChatsQuery = {},
@@ -530,6 +533,14 @@ export class Agents {
   delete(agentId: string, options?: RequestOptions): Promise<void> {
     return this.http.call('deleteAgent', { path: { agent_id: agentId }, options });
   }
+
+  /**
+   * Gatilho: o agente escreve primeiro para o contato em `to`, usando o `context` (D-138). A
+   * execução vai para a fila (`status: queued`); a mensagem chega como `message.sent`.
+   */
+  start(agentId: string, body: AgentStartRequest, options?: RequestOptions): Promise<AgentRun> {
+    return this.http.call('startAgent', { path: { agent_id: agentId }, body, options });
+  }
 }
 
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
@@ -578,4 +589,5 @@ export const RESOURCE_OPERATIONS = {
   getAgent: 'zapet.agents.get()',
   updateAgent: 'zapet.agents.update()',
   deleteAgent: 'zapet.agents.delete()',
+  startAgent: 'zapet.agents.start()',
 } as const satisfies Record<OperationId, string>;
