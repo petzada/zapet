@@ -30,6 +30,13 @@ export interface ResolvedProviderInstance {
   mode: 'live' | 'test';
 }
 
+/** Link de conexão achado pelo hash do token (F3-05), antes de se saber o tenant. */
+export interface ResolvedConnectLink {
+  linkId: string;
+  tenantId: string;
+  tenantStatus: 'active' | 'suspended';
+}
+
 /** Membro da conta ligado a uma identidade de login (Better Auth, D-57). */
 export interface ResolvedAuthUser {
   userId: string;
@@ -100,6 +107,11 @@ export interface Db {
    * referência). Devolve o tenant para abrir a transação certa; `null` se não existe.
    */
   resolveProviderInstance(providerInstanceName: string): Promise<ResolvedProviderInstance | null>;
+  /**
+   * Link de conexão pelo SHA-256 (hex) do token, antes de se saber o tenant (F3-05). Devolve
+   * também link vencido ou cancelado; quem chama decide. `null` se o hash não existe.
+   */
+  resolveConnectLink(tokenHash: string): Promise<ResolvedConnectLink | null>;
   /** Grava o aceite dos termos dado no cadastro, antes de existir conta. Devolve o id. */
   recordSignupConsent(input: SignupConsentInput): Promise<string>;
   /** Entra na lista de espera, com dedupe pelo e-mail (F1-03). Não há tenant aqui. */
@@ -271,6 +283,21 @@ export function createDb(options: DbOptions): Db {
         tenantId: row.tenant_id as string,
         projectId: row.project_id as string,
         mode: row.mode as ResolvedProviderInstance['mode'],
+      };
+    },
+
+    async resolveConnectLink(tokenHash: string): Promise<ResolvedConnectLink | null> {
+      if (!KEY_HASH.test(tokenHash)) return null;
+      const rows = await sql.unsafe(
+        'SELECT link_id, tenant_id, tenant_status FROM app.resolve_connect_link($1)',
+        [tokenHash],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      return {
+        linkId: row.link_id as string,
+        tenantId: row.tenant_id as string,
+        tenantStatus: row.tenant_status as ResolvedConnectLink['tenantStatus'],
       };
     },
 

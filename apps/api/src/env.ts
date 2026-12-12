@@ -75,6 +75,13 @@ export interface Env extends EmailEnv {
   readonly GOOGLE_CLIENT_ID?: string;
   readonly GOOGLE_CLIENT_SECRET?: string;
 
+  // Link de conexão (F3-05, D-14). Configuração, não segredo (mas por `wrangler secret put`, como
+  // as origens do painel, para o deploy não sobrescrever).
+  /** Origens da página de conexão que chamam `/connect/*` do navegador, separadas por vírgula. */
+  readonly CONNECT_ORIGINS?: string;
+  /** Origem pública da página, base da URL do link. Sem ela, `https://conectar.zapet.dev`. */
+  readonly CONNECT_BASE_URL?: string;
+
   // Lista de espera do site (F1-03). Usa o `TURNSTILE_SECRET_KEY` e o banco acima.
   /** Origens do site que chamam `POST /v1/waitlist` do navegador, separadas por vírgula. */
   readonly SITE_ORIGINS?: string;

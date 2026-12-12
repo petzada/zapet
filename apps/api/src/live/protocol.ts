@@ -39,6 +39,15 @@ export const MAX_LIVE_SOCKET_AGE_MS = 12 * 60 * 60 * 1_000;
 /** Códigos de fechamento (faixa 4000–4999, livre para a aplicação). */
 export const LIVE_CLOSE_REPLACED = 4000;
 export const LIVE_CLOSE_EXPIRED = 4001;
+/** Estado final avisado (link de conexão, F3-05): o servidor fecha depois de mandar. */
+export const LIVE_CLOSE_DONE = 4002;
+
+// Reuso do mesmo DO pela página pública do link de conexão (F3-05), com outro nome de objeto
+// (`connect:<tenant>:<link>`), sem misturar com o inspetor do projeto:
+/** Cabeçalho interno do `/connect` com a 1ª mensagem já pronta (JSON); substitui o `ready`. */
+export const LIVE_READY_HEADER = 'X-Zapet-Ready';
+/** Cabeçalho interno do `/broadcast`: `1` fecha as conexões depois de mandar (`LIVE_CLOSE_DONE`). */
+export const LIVE_CLOSE_HEADER = 'X-Zapet-Close';
 
 /** Nome do DO do inspetor de um projeto (uuid interno) de um tenant. */
 export function liveObjectName(tenantId: string, projectId: string): string {

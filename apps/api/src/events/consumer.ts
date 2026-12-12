@@ -7,7 +7,8 @@
 //    destino (`EventSink`) dentro dela: falhou, desfaz tudo e a fila tenta de novo, gerando os
 //    mesmos `evt_...` (at-least-once, dedupe pelo `id`, D-93.6).
 // 4. Depois do commit, os eventos vão também para o inspetor ao vivo do painel (F2-12), por
-//    melhor esforço: falha ali não volta a mensagem para a fila.
+//    melhor esforço: falha ali não volta a mensagem para a fila. `instance.connected` também
+//    marca como usado o link de conexão que valia e avisa a página aberta dele (F3-05).
 // 5. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
 //
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
@@ -15,6 +16,7 @@
 import type { IngressEvent } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
+import { notifyConnectLinks } from '../connect/events.js';
 import type { Env } from '../env.js';
 import { recordInbox } from '../inbox/record.js';
 import type { LiveNamespace } from '../live/protocol.js';
@@ -113,6 +115,7 @@ export async function processIngressEvent(
   });
 
   await publishLiveEvents(deps.live, ctx.tenantId, result.events);
+  await notifyConnectLinks(deps.db, deps.live, ctx, result.events);
 
   for (const code of result.disconnectCodes) {
     deps.logger({ level: 'info', event: 'events_disconnect_code', ...meta, disconnect_code: code });

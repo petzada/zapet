@@ -839,6 +839,8 @@ components:
         - rate_limited
         - internal_error
         - provider_unavailable
+        - connect_link_expired
+        - connect_link_revoked
 
     Problem:
       title: Problem

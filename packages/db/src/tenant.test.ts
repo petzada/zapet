@@ -22,6 +22,7 @@ const TABLES = [
   'provider_messages',
   'instance_connections',
   'inbox_messages',
+  'connect_links',
 ] as const;
 
 interface Seed {
@@ -29,6 +30,8 @@ interface Seed {
   projectId: string;
   instanceId: string;
   apiKey: string;
+  /** Token em claro do link de conexão (F3-05); no banco só fica o hash. */
+  connectToken: string;
 }
 
 const hash = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -106,7 +109,14 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
        VALUES ($1, $2, $3, 'message.received', now(), '{}')`,
       [tenantId, endpoint?.id, `evt_${name}1`],
     );
-    return { tenantId, projectId, instanceId: String(instance?.id), apiKey };
+    // Link de conexão (F3-05, migration 0013).
+    const connectToken = randomUUID().replaceAll('-', '');
+    await tx.query(
+      `INSERT INTO connect_links (tenant_id, instance_id, token_hash, expires_at)
+       VALUES ($1, $2, $3, now() + interval '24 hours')`,
+      [tenantId, instance?.id, hash(connectToken)],
+    );
+    return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });
 }
 
@@ -278,6 +288,26 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
       tx.query('UPDATE api_keys SET revoked_at = now() WHERE tenant_id = $1', [b.tenantId]),
     );
     expect(await db.resolveApiKey(hash(b.apiKey))).toBeNull();
+  });
+
+  it('resolve o link de conexão pelo hash do token antes de saber o tenant (F3-05)', async () => {
+    expect(await db.resolveConnectLink(hash(a.connectToken))).toEqual({
+      linkId: expect.any(String),
+      tenantId: a.tenantId,
+      tenantStatus: 'active',
+    });
+    expect(await db.resolveConnectLink(hash('inexistente'))).toBeNull();
+    expect(await db.resolveConnectLink('nao-e-hash')).toBeNull();
+    // Cancelado continua resolvendo: a página precisa dizer "este link não vale mais".
+    await db.withTenant(b.tenantId, (tx) =>
+      tx.query('UPDATE connect_links SET revoked_at = now() WHERE tenant_id = $1', [b.tenantId]),
+    );
+    expect((await db.resolveConnectLink(hash(b.connectToken)))?.tenantId).toBe(b.tenantId);
+    // O tenant B não lê o link do A pela tabela.
+    const leak = await db.withTenant(b.tenantId, (tx) =>
+      tx.query('SELECT id FROM connect_links WHERE token_hash = $1', [hash(a.connectToken)]),
+    );
+    expect(leak).toEqual([]);
   });
 
   it('a role da aplicação não lê schema_migrations nem cria tabela', async () => {

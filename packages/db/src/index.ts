@@ -21,6 +21,7 @@ export type {
   InboxMaintenanceResult,
   ResolvedApiKey,
   ResolvedAuthUser,
+  ResolvedConnectLink,
   ResolvedProviderInstance,
   RoleReport,
   Row,
