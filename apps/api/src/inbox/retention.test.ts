@@ -394,6 +394,36 @@ describe('Inbox: retenção por número e busca de texto (F8-02)', () => {
     );
   });
 
+  it('busca sem diferenciar maiúsculas também nas letras acentuadas (ÁGUA acha água)', async () => {
+    const instance = await newInstance(ownerA);
+    const chat = await newChat(instance, '+5511900007211');
+    const at = (h: number) => new Date(Date.now() - h * HOUR);
+    await record(instance, [
+      text(instance, chat, at(3), 'Faltou ÁGUA na entrega'),
+      text(instance, chat, at(2), 'Manda uma garrafa de água'),
+      text(instance, chat, at(1), 'Sem relação'),
+    ]);
+    for (const q of ['ÁGUA', 'água', 'Água']) {
+      const found = await messages(keyA, instance, `?q=${encodeURIComponent(q)}`);
+      expect(found.map((m) => m.text)).toEqual([
+        'Manda uma garrafa de água',
+        'Faltou ÁGUA na entrega',
+      ]);
+    }
+  });
+
+  it('a exportação LGPD só traz o que está na retenção da instância', async () => {
+    const instance = await newInstance(ownerA); // sem add-on: 7 dias
+    const chat = await newChat(instance, '+5511900007221');
+    const now = Date.now();
+    const kept = await insertMessage(instance, chat, new Date(now - 2 * DAY), 'no prazo');
+    await insertMessage(instance, chat, new Date(now - 8 * DAY), 'vencida, ainda não limpa');
+    const res = await api(keyA, `/v1/instances/${instance.publicId}/chats/${chat}/data`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { messages: { id: string }[] };
+    expect(body.messages.map((m) => m.id)).toEqual([kept]);
+  });
+
   it('o tenant B não vê nem busca a Inbox do tenant A', async () => {
     const instanceA = await newInstance(ownerA);
     const instanceB = await newInstance(ownerB);

@@ -381,8 +381,8 @@ function invalidCursor(what: string): ApiError {
   });
 }
 
-/** Corte de leitura da instância: `now` menos a retenção dela (D-140). */
-async function cutoffOf(tx: TenantTx, scope: InboxScope, now: Date): Promise<Date> {
+/** Corte de leitura da instância: `now` menos a retenção dela (D-140). Também na exportação LGPD. */
+export async function cutoffOf(tx: TenantTx, scope: InboxScope, now: Date): Promise<Date> {
   const [row] = await tx.query<{ retention_days: number }>(
     'SELECT retention_days FROM instances WHERE tenant_id = $1 AND id = $2',
     [scope.tenantId, scope.instanceId],
