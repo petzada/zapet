@@ -203,7 +203,7 @@ export const AUDIENCE_PAGES: Readonly<Record<AudiencePageId, AudiencePage>> = {
     tiles: [
       {
         title: 'MCP',
-        text: '"Manda um oi pro meu WhatsApp", direto do Claude ou do Cursor. Lê, busca e envia.',
+        text: '"Manda um oi pro meu WhatsApp", direto do Claude Code ou do Cursor. Lê, busca e envia.',
       },
       {
         title: 'Webhook',
@@ -211,7 +211,7 @@ export const AUDIENCE_PAGES: Readonly<Record<AudiencePageId, AudiencePage>> = {
       },
       {
         title: 'Grupos e Inbox',
-        text: `Crie grupos, mande avisos e leia o histórico pela API. ${BASE_RETENTION_DAYS} dias de conversas em todos os planos.`,
+        text: `Crie grupos, cuide dos participantes e leia o histórico pela API. ${BASE_RETENTION_DAYS} dias de conversas em todos os planos.`,
       },
       {
         title: 'Quer um agente também?',

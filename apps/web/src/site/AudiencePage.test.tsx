@@ -81,7 +81,7 @@ describe('texto público na escada nova (D-133)', () => {
     // "Claude" só aparece como ferramenta do cliente (Claude Code, "direto do Claude").
     // Só o texto: atributos (como o caminho das imagens no dev) ficam de fora.
     const text = html.replace(/<[^>]*>/g, ' ').replace(/Claude Code|do Claude/g, '');
-    expect(text).not.toMatch(/claude|haiku|gpt-?\d|gemini|llama/i);
+    expect(text).not.toMatch(/claude|haiku|sonnet|opus|fable|gpt-?\d|gemini|llama/i);
     expect(html).toContain('modelo de ponta');
   });
 

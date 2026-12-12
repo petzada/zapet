@@ -432,5 +432,12 @@ body {
   .site .sfoot .r {
     margin-left: 0;
     flex-basis: 100%;
+    /* Com os links das páginas por público, a linha não cabe em 375 px: quebra. */
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+  }
+  .site .sfoot .r a,
+  .site .sfoot .r span {
+    white-space: nowrap;
   }
 }
