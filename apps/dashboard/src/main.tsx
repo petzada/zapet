@@ -76,6 +76,12 @@ async function services(): Promise<Services> {
       inicio: {
         api: inicioFakes.createFakeInicio({
           autoFirstMessageMs: 6000,
+          // `VITE_FAKE_INICIO=producao`: começa no passo 5, e o app "faz" a 1ª chamada com
+          // `zp_live_` 8 s depois da key criada, para ver o passo concluir.
+          ...(import.meta.env.VITE_FAKE_INICIO === 'producao' && {
+            snapshot: inicioFakes.fakeReadyForProduction(),
+            autoLiveCallMs: 8000,
+          }),
           // Exemplo visível do bloco "segredo mostrado uma vez"; não é segredo de nada.
           webhookSecret: inicioFakes.FAKE_WEBHOOK_SECRET,
         }),

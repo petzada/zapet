@@ -137,6 +137,28 @@ export type AgentTool =
  */
 export type AgentStatus = 'draft' | 'enabled' | 'disabled' | 'kept';
 export type AgentWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+/**
+ * Quem pode fazer algo no grupo. `null` quando o WhatsApp não informou.
+ */
+export type GroupAccess = 'all' | 'admins' | null;
+/**
+ * Mensagens temporárias, em segundos: `0` desliga, `86400` (24 h), `604800` (7 dias)
+ * ou `7776000` (90 dias). São os únicos valores que o WhatsApp aceita.
+ */
+export type DisappearingMessages = 0 | 86400 | 604800 | 7776000;
+/**
+ * Nome do grupo ou da comunidade, de 1 a 25 caracteres (limite do WhatsApp).
+ */
+export type GroupName = string;
+/**
+ * Pessoas, como o `to` do envio (D-19): telefone em qualquer formato
+ * (`11 99999-9999`, `+5511999999999`) ou `chat_id` de contato.
+ *
+ *
+ * @minItems 1
+ * @maxItems 256
+ */
+export type GroupMemberInput = [string, ...string[]];
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -692,6 +714,209 @@ export interface InboxContactList {
    * `true` se existem mais itens depois desta página.
    */
   has_more: boolean;
+}
+/**
+ * Configurações do grupo (D-139): quem envia mensagens (`send_messages`; `admins` = grupo
+ * só de avisos), quem muda nome, descrição e foto (`edit_info`) e quem adiciona
+ * participantes (`add_members`).
+ */
+export interface GroupSettings {
+  send_messages: GroupAccess;
+  edit_info: GroupAccess;
+  add_members: GroupAccess;
+  /**
+   * Mensagens temporárias em segundos (`0` = desligadas), ou `null` se não informado.
+   */
+  disappearing_messages: 0 | 86400 | 604800 | 7776000 | null;
+}
+/**
+ * Grupo ou comunidade do WhatsApp (D-139). O `chat_id` é o mesmo dos eventos, da Inbox
+ * e do envio (D-19); identificador do WhatsApp nunca sai da API.
+ */
+export interface Group {
+  chat_id: string;
+  /**
+   * Nome do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Descrição do grupo, ou `null` sem descrição.
+   */
+  description: string | null;
+  /**
+   * `true` quando é uma comunidade (o grupo pai dos subgrupos).
+   */
+  is_community: boolean;
+  /**
+   * `chat_id` da comunidade a que o grupo pertence, ou `null`.
+   */
+  community_chat_id: string | null;
+  /**
+   * Quantos participantes o grupo tem, quando informado.
+   */
+  size: number | null;
+  settings: GroupSettings;
+}
+/**
+ * Lista de grupos no formato do `ListEnvelope` (D-50).
+ */
+export interface GroupList {
+  data: Group[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Grupo novo (D-139).
+ */
+export interface GroupCreateRequest {
+  name: GroupName;
+  /**
+   * Descrição do grupo.
+   */
+  description?: string;
+  participants?: GroupMemberInput;
+  /**
+   * `true` para os participantes já entrarem como admins.
+   */
+  admins?: boolean;
+}
+/**
+ * Foto do grupo em JPEG, por `url` pública (https) ou `base64`. Mande só um.
+ */
+export interface GroupPicture {
+  url?: string;
+  /**
+   * Bytes do JPEG em base64, com ou sem o prefixo `data:image/jpeg;base64,`.
+   */
+  base64?: string;
+}
+/**
+ * Configurações a mudar. Mande só o que muda.
+ */
+export interface GroupSettingsUpdate {
+  send_messages?: 'all' | 'admins';
+  edit_info?: 'all' | 'admins';
+  add_members?: 'all' | 'admins';
+}
+/**
+ * O que muda no grupo (D-139). Pelo menos um campo.
+ */
+export interface GroupUpdateRequest {
+  name?: GroupName;
+  /**
+   * Descrição nova. String vazia remove a descrição.
+   */
+  description?: string;
+  picture?: GroupPicture;
+  settings?: GroupSettingsUpdate;
+  disappearing_messages?: DisappearingMessages;
+}
+/**
+ * Participante do grupo.
+ */
+export interface GroupParticipant {
+  chat: Chat;
+  /**
+   * `owner` é quem criou o grupo; `admin`, os outros admins.
+   */
+  role: 'member' | 'admin' | 'owner';
+}
+/**
+ * Participantes no formato do `ListEnvelope` (D-50).
+ */
+export interface GroupParticipantList {
+  data: GroupParticipant[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Mudança de participantes.
+ */
+export interface GroupParticipantsUpdateRequest {
+  action: 'add' | 'remove' | 'promote' | 'demote';
+  participants: GroupMemberInput;
+}
+/**
+ * Convite do grupo.
+ */
+export interface GroupInvite {
+  code: string;
+  /**
+   * Link para mandar a quem vai entrar.
+   */
+  url: string;
+}
+/**
+ * O grupo de um convite, visto de fora.
+ */
+export interface GroupInviteInfo {
+  name: string | null;
+  description: string | null;
+  size: number | null;
+}
+/**
+ * Comunidade nova (D-139).
+ */
+export interface CommunityCreateRequest {
+  name: GroupName;
+  description?: string;
+}
+/**
+ * O que muda na comunidade. Pelo menos um campo.
+ */
+export interface CommunityUpdateRequest {
+  /**
+   * `true`: quem entra pelo link espera um admin aprovar.
+   */
+  join_approval?: boolean;
+  /**
+   * Quem pode vincular grupos à comunidade.
+   */
+  add_groups?: 'all' | 'admins';
+}
+/**
+ * Grupo novo, já dentro da comunidade.
+ */
+export interface CommunityGroupCreateRequest {
+  name: GroupName;
+  participants?: GroupMemberInput;
+}
+/**
+ * Pedido de entrada pendente.
+ */
+export interface CommunityJoinRequest {
+  chat: Chat;
+  /**
+   * Quando a pessoa pediu (ISO 8601, UTC), se informado.
+   */
+  requested_at: string | null;
+}
+/**
+ * Pedidos pendentes no formato do `ListEnvelope` (D-50).
+ */
+export interface CommunityJoinRequestList {
+  data: CommunityJoinRequest[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Resposta aos pedidos de entrada.
+ */
+export interface CommunityJoinRequestsAnswer {
+  action: 'approve' | 'reject';
+  /**
+   * `chat_id` de quem pediu (da lista de pedidos). Sem o campo, todos.
+   *
+   * @minItems 1
+   * @maxItems 256
+   */
+  participants?: [string, ...string[]];
 }
 /**
  * Mensagem da Inbox (D-15). O conteúdo segue o `message` dos eventos e o corpo do

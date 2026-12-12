@@ -130,7 +130,9 @@ export type ProviderOperation =
   | 'status'
   | 'send'
   | 'disconnect'
-  | 'delete';
+  | 'delete'
+  /** Grupos e comunidades (`GroupProvider`, F8-06). */
+  | 'groups';
 
 /**
  * Sinal operacional que a implementação levanta sem interromper a chamada, para a API disparar o

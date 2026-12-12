@@ -30,6 +30,7 @@ describe('readInboundEvents', () => {
       quotedMessageId: null,
       recovered: false,
       history: false,
+      mentions: [],
     });
   });
 
@@ -126,10 +127,15 @@ describe('readInboundEvents', () => {
   });
 
   it('conexão: número do wuid (sem o aparelho) e queda sem tabela vira unknown', () => {
-    expect(only('connection.update.open')).toEqual({ kind: 'connected', phone: '+5511900009999' });
+    expect(only('connection.update.open')).toEqual({
+      kind: 'connected',
+      phone: '+5511900009999',
+      lid: null,
+    });
     expect(only('connection.update.open-other-number')).toEqual({
       kind: 'connected',
       phone: '+5511900008888',
+      lid: null,
     });
     expect(only('connection.update.close')).toEqual({
       kind: 'disconnected',
@@ -184,5 +190,52 @@ describe('readInboundEvents', () => {
     const data = body.data as { key: { remoteJid: string } };
     data.key.remoteJid = 'status@broadcast';
     expect(readInboundEvents(body)).toEqual([]);
+  });
+
+  describe('menção em grupo (F8-06, D-138)', () => {
+    it('mentionedJid por telefone vira menção com o número em E.164', () => {
+      expect(only('messages.upsert.group-mention')).toMatchObject({
+        kind: 'message',
+        chat: { kind: 'group', address: '120363000000000001@g.us' },
+        mentions: [
+          {
+            address: '5511900009999@s.whatsapp.net',
+            kind: 'user',
+            phone: '+5511900009999',
+            lid: null,
+          },
+        ],
+      });
+    });
+
+    it('mentionedJid como @lid fica opaco (nunca vira telefone), sem repetidos', () => {
+      const event = only('messages.upsert.group-mention-lid');
+      expect(event).toMatchObject({
+        sender: { kind: 'user', phone: null, lid: '100000000000002@lid' },
+        mentions: [
+          { address: '100000000000009@lid', kind: 'user', phone: null, lid: '100000000000009@lid' },
+          { address: '100000000000002@lid', kind: 'user', phone: null, lid: '100000000000002@lid' },
+        ],
+      });
+    });
+
+    it('mensagem sem contextInfo.mentionedJid não menciona ninguém', () => {
+      expect(only('messages.upsert.group')).toMatchObject({ mentions: [] });
+    });
+
+    it('eco do próprio número num grupo traz o LID dele como autor', () => {
+      expect(only('messages.upsert.group-from-me-lid')).toMatchObject({
+        fromMe: true,
+        sender: { phone: null, lid: '100000000000009@lid' },
+      });
+    });
+
+    it('connection.update com o LID do próprio número (campo assumido) tira o aparelho', () => {
+      expect(only('connection.update.open-with-lid')).toEqual({
+        kind: 'connected',
+        phone: '+5511900009999',
+        lid: '100000000000009@lid',
+      });
+    });
   });
 });
