@@ -9,6 +9,18 @@ export const LLMS_PATH = '/llms.txt';
 export const LLMS_FULL_PATH = '/llms-full.txt';
 export const OPENAPI_PATH = '/openapi.yaml';
 
+/**
+ * Guias além do início (`content/*.md`), um por arquivo. Lista fixa porque este arquivo não lê o
+ * disco; o teste de `paths.test.ts` garante que ela bate com os arquivos de `content/`.
+ */
+export const GUIDE_PATHS = [
+  '/agentes',
+  '/ferramentas-do-agente',
+  '/grupos',
+  '/historico-e-busca',
+  '/mcp',
+] as const;
+
 /** Caminho da página de um `code`, ex.: `/errors/instance_disconnected`. */
 export function errorPagePath(code: ErrorCode): string {
   return new URL(problemTypeUrl(code)).pathname;
@@ -23,6 +35,7 @@ export function errorsIndexPath(): string {
 export function prerenderPaths(): string[] {
   return [
     HOME_PATH,
+    ...GUIDE_PATHS,
     errorsIndexPath(),
     ...ERROR_CODES.map(errorPagePath),
     REFERENCE_PATH,

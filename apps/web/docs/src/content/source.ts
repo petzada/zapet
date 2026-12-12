@@ -15,7 +15,7 @@ import { errorPagePath, errorsIndexPath, OPENAPI_PATH, REFERENCE_PATH } from './
 
 export const DOCS_TITLE = 'Zapet Docs';
 export const DOCS_SUMMARY =
-  'Zapet é uma API de WhatsApp para quem constrói com IA. Esta documentação ensina a enviar e receber mensagens e a tratar cada erro da API.';
+  'Zapet é uma API de WhatsApp para quem constrói com IA. Esta documentação ensina a enviar e receber mensagens, montar agentes de IA que atendem o WhatsApp, usar grupos, o histórico e o MCP, e a tratar cada erro da API.';
 
 const REFERENCE_TITLE = 'Referência da API';
 

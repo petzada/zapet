@@ -441,6 +441,9 @@ importers:
       '@zapet/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../../../packages/pricing
       '@zapet/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -472,9 +475,18 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
       vite:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/billing:
     dependencies:

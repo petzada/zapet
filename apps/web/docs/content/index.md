@@ -29,6 +29,14 @@ A resposta `201` quer dizer que o WhatsApp aceitou o envio. A `202` quer dizer q
 
 Todo erro vem no mesmo formato, com um `code` fixo e um `hint` dizendo o que fazer. Veja o [catálogo de erros]({{errors}}): cada `code` tem a sua página.
 
+## Guias
+
+- [Agentes de IA](/agentes): um agente que responde o WhatsApp do número, com início de conversa por gatilho do seu sistema.
+- [Ferramentas do agente](/ferramentas-do-agente): base de conhecimento, transbordo, seu sistema, Google Agenda, leads e etiquetas, por plano.
+- [Grupos e comunidades](/grupos): criar e administrar grupos, mandar mensagem no grupo e saber quando o número é mencionado.
+- [Histórico e busca](/historico-e-busca): por quanto tempo as mensagens ficam guardadas e como buscar um trecho.
+- [MCP](/mcp): o Zapet dentro do Claude, Cursor e outras IAs, com o conteúdo de terceiros marcado.
+
 ## Para a sua IA
 
 Esta documentação também existe em texto puro, pronta para colar no Lovable, Bolt, Cursor ou Claude Code:
