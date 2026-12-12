@@ -10,6 +10,20 @@
 // - SPA: `/<token>` não é arquivo e devolve o index.html com 200; a página lê o token do caminho.
 // - A página chama api.zapet.dev sem cookie (o token é a credencial): a API só responde às
 //   origens de CONNECT_ORIGINS, que precisa ter https://conectar.zapet.dev.
+//
+// Endereço das agências (F7-02b, issue #78): `<slug>.zapet.dev/<token>` também é esta página (a
+// agência vem do Host; a API aceita `https://<slug>.zapet.dev` no CORS por regex, sem banco). Isso
+// pede uma ROTA `*.zapet.dev/*` (Custom Domain não aceita curinga) e um DNS `*` proxied. A rota
+// NÃO está aqui de propósito:
+//   1. Pela doc da Cloudflare (Workers > Routes), rota tem precedência sobre Custom Domain no mesmo
+//      hostname e roda antes dele. `*.zapet.dev/*` casaria com api/app/docs/conectar/www... e este
+//      Worker (só assets) responderia no lugar deles. Precisa de rotas SEM Worker para cada
+//      subdomínio do Zapet (a mais específica ganha), e isso o arquivo do wrangler não expressa.
+//   2. Rota no arquivo faz o `wrangler deploy` do CI chamar a API de rotas da zona, e o token do
+//      CI pode não ter essa permissão (quebraria o main, como no caso dos custom domains).
+// Por isso a rota curinga e as rotas sem Worker são ligadas pela API da Cloudflare, fora do CI,
+// como os custom domains (passo a passo no PR da F7-02b). O certificado é o Universal SSL da zona,
+// que cobre `zapet.dev` e `*.zapet.dev` (um nível só; por isso o slug não tem ponto).
 {
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
   "name": "zapet-connect",

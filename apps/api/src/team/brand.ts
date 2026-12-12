@@ -1,4 +1,5 @@
-// Marca do link de conexão (F7-02, D-14, D-135): nome, cor, logo e domínio próprio, por conta.
+// Marca do link de conexão (F7-02, D-14, D-135): nome, cor e logo, por conta. O endereço da
+// agência (`<slug>.zapet.dev`) mora em `subdomain.ts`.
 // Funções puras de validação (cor, logo) e o acesso ao banco, sempre dentro de `withTenant`.
 //
 // - Cor: só `#rrggbb`. A página usa a cor só se ela tiver contraste AA (4,5:1) com preto ou com
@@ -12,8 +13,8 @@ import {
   BRAND_LOGO_TYPES,
   BRAND_NAME_MAX_LENGTH,
   type BrandBody,
-  type BrandDomainStatus,
   type BrandLogoType,
+  type BrandSubdomain,
 } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
 import { ApiError } from '../errors.js';
@@ -136,13 +137,9 @@ export type BrandRow = {
   logo_type: BrandLogoType | null;
   logo_size: number | null;
   logo_updated_at: Date | null;
-  custom_domain: string | null;
-  domain_status: BrandDomainStatus | null;
-  domain_hostname_id: string | null;
 };
 
-const COLUMNS =
-  'display_name, accent_color, logo_key, logo_type, logo_size, logo_updated_at, custom_domain, domain_status, domain_hostname_id';
+const COLUMNS = 'display_name, accent_color, logo_key, logo_type, logo_size, logo_updated_at';
 
 const EMPTY: BrandRow = {
   display_name: null,
@@ -151,9 +148,6 @@ const EMPTY: BrandRow = {
   logo_type: null,
   logo_size: null,
   logo_updated_at: null,
-  custom_domain: null,
-  domain_status: null,
-  domain_hostname_id: null,
 };
 
 export async function readBrand(tx: TenantTx, tenantId: string): Promise<BrandRow> {
@@ -191,10 +185,7 @@ export async function saveBrand(
   });
 }
 
-export function brandBody(
-  row: BrandRow,
-  options: { domainAvailable: boolean; cnameTarget: string },
-): BrandBody {
+export function brandBody(row: BrandRow, subdomain: BrandSubdomain | null): BrandBody {
   const color = row.accent_color;
   const accent = color ? accentOn(color) : null;
   return {
@@ -210,14 +201,6 @@ export function brandBody(
             updated_at: new Date(row.logo_updated_at ?? Date.now()).toISOString(),
           }
         : null,
-    domain:
-      row.custom_domain && row.domain_status
-        ? {
-            hostname: row.custom_domain,
-            status: row.domain_status,
-            cname_target: options.cnameTarget,
-          }
-        : null,
-    domain_available: options.domainAvailable,
+    subdomain,
   };
 }

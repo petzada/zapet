@@ -1,17 +1,20 @@
-// Marca do link de conexão no painel (F7-02, D-14, D-135), em `/dashboard/brand`, pela sessão.
+// Marca do link de conexão no painel (F7-02, F7-02b, D-14, D-135), em `/dashboard/brand`, pela sessão.
 // Contrato em `@zapet/contracts` (`dashboard-team.ts`).
 //
-// - `GET    /dashboard/brand`               → nome, cor, logo e domínio
+// - `GET    /dashboard/brand`               → nome, cor, logo e endereço (`<slug>.zapet.dev`)
 // - `PATCH  /dashboard/brand`               → `{ display_name?, accent_color? }` (hex validado)
 // - `PUT    /dashboard/brand/logo`          → imagem crua (PNG, JPEG ou WebP, até 256 KB) → R2
 // - `GET    /dashboard/brand/logo`          → a imagem, para a prévia do painel
 // - `DELETE /dashboard/brand/logo`
-// - `PUT    /dashboard/brand/domain`        → `{ hostname }` (flag `connect.custom_domain`)
-// - `POST   /dashboard/brand/domain/check`  → pergunta à Cloudflare se o certificado saiu
-// - `DELETE /dashboard/brand/domain`
+// - `GET    /dashboard/brand/subdomain/check?slug=` → o endereço serve? (não muda nada)
+// - `PUT    /dashboard/brand/subdomain`     → `{ slug }`: passa a usar `<slug>.zapet.dev`
+// - `DELETE /dashboard/brand/subdomain`     → volta para `conectar.zapet.dev` (quarentena de 30 dias)
 //
 // Do Agentes 3 em diante (`402 plan_upgrade_required` abaixo). Escrita: dono e administrador
 // (`403 permission_denied` para membro), conferido pela sessão do painel.
+//
+// O domínio próprio da agência (Cloudflare for SaaS) saiu na F7-02b (issue #78): no lugar, o
+// subdomínio nosso, sem custo por endereço.
 import type { BrandBody, BrandUpdateRequest } from '@zapet/contracts';
 import { BRAND_LOGO_MAX_BYTES } from '@zapet/contracts';
 import { loadPlan } from '@zapet/db';
@@ -30,24 +33,9 @@ import {
   normalizeName,
   saveBrand,
 } from './brand.js';
-import {
-  type CustomHostnames,
-  cnameTarget,
-  customDomainEnabled,
-  customHostnamesFromEnv,
-  domainNotAvailable,
-  type FetchLike,
-  normalizeHostname,
-} from './domain.js';
 import { requireBrandPlan } from './roles.js';
 import { readJson } from './routes.js';
-
-export interface BrandRoutesOptions {
-  /** `fetch` da API da Cloudflare (Custom Hostnames); nos testes, um falso. */
-  readonly cloudflareFetch?: FetchLike;
-}
-
-const UNIQUE_VIOLATION = '23505';
+import { checkSubdomain, claimSubdomain, loadSubdomain, releaseSubdomain } from './subdomain.js';
 
 const LOGO_EXTENSIONS: Readonly<Record<NonNullable<BrandRow['logo_type']>, string>> = {
   'image/png': 'png',
@@ -55,7 +43,7 @@ const LOGO_EXTENSIONS: Readonly<Record<NonNullable<BrandRow['logo_type']>, strin
   'image/webp': 'webp',
 };
 
-export function brandRoutes(options: BrandRoutesOptions = {}): Hono<DashboardEnv> {
+export function brandRoutes(): Hono<DashboardEnv> {
   const app = new Hono<DashboardEnv>();
 
   app.use(dashboardSession({ originHint: 'Configure a marca pelo painel.' }));
@@ -65,23 +53,20 @@ export function brandRoutes(options: BrandRoutesOptions = {}): Hono<DashboardEnv
     await next();
   });
 
-  const body = (c: Context<DashboardEnv>, row: BrandRow): BrandBody =>
-    brandBody(row, {
-      domainAvailable: customDomainEnabled(c.env, c.get('tenantId')),
-      cnameTarget: cnameTarget(c.env),
-    });
+  const body = async (c: Context<DashboardEnv>, row?: BrandRow): Promise<BrandBody> => {
+    const db = c.get('db');
+    const tenantId = c.get('tenantId');
+    return brandBody(row ?? (await loadBrand(db, tenantId)), await loadSubdomain(db, tenantId));
+  };
 
-  const hostnames = (c: Context<DashboardEnv>): CustomHostnames | null =>
-    customHostnamesFromEnv(c.env, options.cloudflareFetch);
-
-  app.get('/', async (c) => noStore(c, body(c, await loadBrand(c.get('db'), c.get('tenantId')))));
+  app.get('/', async (c) => noStore(c, await body(c)));
 
   app.patch('/', async (c) => {
     const input = (await readJson(c.req.raw)) as Record<keyof BrandUpdateRequest, unknown>;
     const fields: Partial<BrandRow> = {};
     if ('display_name' in input) fields.display_name = normalizeName(input.display_name);
     if ('accent_color' in input) fields.accent_color = normalizeColor(input.accent_color);
-    return noStore(c, body(c, await saveBrand(c.get('db'), c.get('tenantId'), fields)));
+    return noStore(c, await body(c, await saveBrand(c.get('db'), c.get('tenantId'), fields)));
   });
 
   app.put('/logo', async (c) => {
@@ -101,7 +86,7 @@ export function brandRoutes(options: BrandRoutesOptions = {}): Hono<DashboardEnv
       logo_updated_at: new Date(),
     });
     if (previous.logo_key) await bucket.delete(previous.logo_key).catch(() => undefined);
-    return noStore(c, body(c, saved));
+    return noStore(c, await body(c, saved));
   });
 
   app.get('/logo', async (c) => {
@@ -123,80 +108,22 @@ export function brandRoutes(options: BrandRoutesOptions = {}): Hono<DashboardEnv
         .delete(previous.logo_key)
         .catch(() => undefined);
     }
-    return noStore(c, body(c, saved));
+    return noStore(c, await body(c, saved));
   });
 
-  app.put('/domain', async (c) => {
-    const tenantId = c.get('tenantId');
-    if (!customDomainEnabled(c.env, tenantId)) throw domainNotAvailable();
-    const hostname = normalizeHostname((await readJson(c.req.raw)).hostname);
-    const previous = await loadBrand(c.get('db'), tenantId);
-    if (previous.custom_domain === hostname) return noStore(c, body(c, previous));
-    const client = hostnames(c);
-    if (client && previous.domain_hostname_id) {
-      await client.remove(previous.domain_hostname_id).catch(() => undefined);
-    }
-    let saved: BrandRow;
-    try {
-      saved = await saveBrand(c.get('db'), tenantId, {
-        custom_domain: hostname,
-        domain_status: 'pending',
-        domain_hostname_id: null,
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new ApiError('validation_failed', {
-          detail: 'Este domínio já está ligado a outra conta do Zapet.',
-          hint: 'Use outro subdomínio, ou peça para a outra conta tirar o domínio de lá.',
-        });
-      }
-      throw error;
-    }
-    // Sem os secrets da Cloudflare, fica `pending`: o painel mostra o CNAME e nada é criado.
-    if (client) {
-      const state = await client.create(hostname).catch(() => null);
-      if (state) {
-        saved = await saveBrand(c.get('db'), tenantId, {
-          domain_hostname_id: state.id,
-          domain_status: state.status,
-        });
-      }
-    }
-    return noStore(c, body(c, saved));
+  app.get('/subdomain/check', async (c) => {
+    const slug = c.req.query('slug') ?? '';
+    return noStore(c, await checkSubdomain(c.get('db'), c.get('tenantId'), slug));
   });
 
-  app.post('/domain/check', async (c) => {
-    const tenantId = c.get('tenantId');
-    if (!customDomainEnabled(c.env, tenantId)) throw domainNotAvailable();
-    let brand = await loadBrand(c.get('db'), tenantId);
-    const client = hostnames(c);
-    if (client && brand.custom_domain) {
-      const state = brand.domain_hostname_id
-        ? await client.get(brand.domain_hostname_id).catch(() => null)
-        : await client.create(brand.custom_domain).catch(() => null);
-      if (state) {
-        brand = await saveBrand(c.get('db'), tenantId, {
-          domain_hostname_id: state.id,
-          domain_status: state.status,
-        });
-      }
-    }
-    return noStore(c, body(c, brand));
+  app.put('/subdomain', async (c) => {
+    await claimSubdomain(c.get('db'), c.get('tenantId'), (await readJson(c.req.raw)).slug);
+    return noStore(c, await body(c));
   });
 
-  app.delete('/domain', async (c) => {
-    const tenantId = c.get('tenantId');
-    const previous = await loadBrand(c.get('db'), tenantId);
-    const client = hostnames(c);
-    if (client && previous.domain_hostname_id) {
-      await client.remove(previous.domain_hostname_id).catch(() => undefined);
-    }
-    const saved = await saveBrand(c.get('db'), tenantId, {
-      custom_domain: null,
-      domain_status: null,
-      domain_hostname_id: null,
-    });
-    return noStore(c, body(c, saved));
+  app.delete('/subdomain', async (c) => {
+    await releaseSubdomain(c.get('db'), c.get('tenantId'));
+    return noStore(c, await body(c));
   });
 
   return app;
@@ -273,13 +200,4 @@ async function readLimited(request: Request, max: number): Promise<Uint8Array> {
 function noStore(c: Context<DashboardEnv>, payload: unknown): Response {
   c.header('Cache-Control', 'no-store');
   return c.json(payload, 200);
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === UNIQUE_VIOLATION
-  );
 }

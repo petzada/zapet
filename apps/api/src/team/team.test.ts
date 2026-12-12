@@ -3,6 +3,7 @@
 // são falsos; o fornecedor de WhatsApp é o `FakeProvider` (PLANO §1.2 regras 2 e 9).
 import {
   type BrandBody,
+  type BrandSubdomainCheckBody,
   type ConnectLinkCreatedBody,
   type ConnectPageBody,
   PROBLEM_CONTENT_TYPE,
@@ -681,7 +682,7 @@ describe('extras de agência (F7-02)', () => {
     it('Agentes 3 grava nome e cor validados', async () => {
       const empty = (await (await call(rui, 'GET', '/dashboard/brand')).json()) as BrandBody;
       expect(empty).toMatchObject({ display_name: null, accent_color: null, logo: null });
-      expect(empty.domain_available).toBe(false);
+      expect(empty.subdomain).toBeNull();
       for (const accent_color of ['red', '#fff', '#12345g', 'url(x)']) {
         await expectProblem(
           await call(rui, 'PATCH', '/dashboard/brand', { accent_color }),
@@ -743,14 +744,6 @@ describe('extras de agência (F7-02)', () => {
       expect(brandB.logo).toBeNull();
     });
 
-    it('domínio próprio: sem a flag, não existe', async () => {
-      await expectProblem(
-        await call(rui, 'PUT', '/dashboard/brand/domain', { hostname: 'conectar.pixel.com.br' }),
-        404,
-        'not_found',
-      );
-    });
-
     it('a página do link mostra a marca no Agentes 3+ e some abaixo', async () => {
       const { ref } = await provider.create();
       const [row] = await db.withTenant(rui.tenantId, (tx) =>
@@ -801,6 +794,209 @@ describe('extras de agência (F7-02)', () => {
       } finally {
         await changePlan(db, rui.tenantId, { plan: 'agents_3' });
       }
+    });
+  });
+  describe('endereço da agência em <slug>.zapet.dev (F7-02b)', () => {
+    const check = async (session: Session, slug: string) => {
+      const response = await call(
+        session,
+        'GET',
+        `/dashboard/brand/subdomain/check?slug=${encodeURIComponent(slug)}`,
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as BrandSubdomainCheckBody;
+    };
+    const claim = (session: Session, slug: unknown) =>
+      call(session, 'PUT', '/dashboard/brand/subdomain', { slug });
+
+    async function linkFor(session: Session) {
+      const { ref } = await provider.create();
+      const [row] = await db.withTenant(session.tenantId, (tx) =>
+        tx.query<{ id: string }>(
+          `INSERT INTO instances (tenant_id, project_id, mode, name, status, provider_instance_name)
+           VALUES ($1, $2, 'live', 'Loja', 'created', $3) RETURNING id`,
+          [session.tenantId, fromPublicId('proj', session.projectId), ref],
+        ),
+      );
+      const created = await call(session, 'POST', '/dashboard/connect-links', {
+        instance_id: toPublicId('inst', String(row?.id)),
+      });
+      expect(created.status).toBe(201);
+      return (await created.json()) as ConnectLinkCreatedBody;
+    }
+
+    const open = (token: string, origin?: string) =>
+      request(`/connect/${token}`, origin ? { headers: { Origin: origin } } : undefined);
+
+    it('abaixo do Agentes 3: 402 com o plano que libera', async () => {
+      const lone = await signUp('leo@sozinho.test');
+      await createSubscription(db, lone.tenantId, { plan: 'agents_1' });
+      const problem = await expectProblem(
+        await claim(lone, 'leo-pets'),
+        402,
+        'plan_upgrade_required',
+      );
+      expect(problem.hint).toContain('Agentes 3');
+      await expectProblem(
+        await call(lone, 'GET', '/dashboard/brand/subdomain/check?slug=leo-pets'),
+        402,
+        'plan_upgrade_required',
+      );
+    });
+
+    it('formato e reservados: recusa com problem+json; a consulta diz o porquê', async () => {
+      for (const slug of [
+        'ab',
+        '-pixel',
+        'pixel-',
+        'pi--xel',
+        'pixel.com',
+        'píxel',
+        'a'.repeat(31),
+        42,
+      ]) {
+        await expectProblem(await claim(rui, slug), 422, 'validation_failed');
+      }
+      for (const slug of [
+        'api',
+        'app',
+        'docs',
+        'connect',
+        'conectar',
+        'www',
+        'mail',
+        'status',
+        'admin',
+        'auth',
+        'clientes',
+        'zapet',
+        'media',
+        'mcp',
+        'pagar',
+        'send',
+      ]) {
+        const problem = await expectProblem(await claim(rui, slug), 422, 'validation_failed');
+        expect(problem.detail).toContain('reservado');
+        expect((await check(rui, slug)).reason).toBe('reserved');
+      }
+      expect(await check(rui, ' Pixel ')).toEqual({
+        slug: 'pixel',
+        available: true,
+        current: false,
+        reason: null,
+        url: 'https://pixel.zapet.dev',
+      });
+      expect((await check(rui, 'pi--xel')).reason).toBe('invalid');
+    });
+
+    it('único no Zapet: o de A não serve para B; tenant B não vê o endereço de A', async () => {
+      const saved = await claim(rui, 'Pixel');
+      expect(saved.status).toBe(200);
+      expect(((await saved.json()) as BrandBody).subdomain).toEqual({
+        slug: 'pixel',
+        url: 'https://pixel.zapet.dev',
+      });
+      expect(await check(rui, 'pixel')).toMatchObject({ available: true, current: true });
+
+      expect(await check(bia, 'pixel')).toMatchObject({ available: false, reason: 'taken' });
+      await expectProblem(await claim(bia, 'pixel'), 422, 'validation_failed');
+      const brandB = (await (await call(bia, 'GET', '/dashboard/brand')).json()) as BrandBody;
+      expect(brandB.subdomain).toBeNull();
+    });
+
+    it('troca: o antigo fica em quarentena (da conta, fora do alcance das outras) e pode voltar', async () => {
+      expect((await claim(rui, 'pixel-sp')).status).toBe(200);
+      expect(await check(bia, 'pixel')).toMatchObject({ available: false, reason: 'taken' });
+      await expectProblem(await claim(bia, 'pixel'), 422, 'validation_failed');
+      // A própria conta pode voltar ao antigo durante a quarentena.
+      expect(await check(rui, 'pixel')).toMatchObject({ available: true, current: false });
+      expect((await claim(rui, 'pixel')).status).toBe(200);
+      expect(await check(rui, 'pixel-sp')).toMatchObject({ available: true, current: false });
+      expect(await check(bia, 'pixel-sp')).toMatchObject({ available: false, reason: 'taken' });
+
+      // Passados 30 dias, outra conta pode usar.
+      await db.withTenant(rui.tenantId, (tx) =>
+        tx.query(
+          `UPDATE connect_subdomains SET created_at = now() - interval '60 days',
+                  released_at = now() - interval '31 days'
+            WHERE tenant_id = $1 AND slug = 'pixel-sp'`,
+          [rui.tenantId],
+        ),
+      );
+      expect(await check(bia, 'pixel-sp')).toMatchObject({ available: true, reason: null });
+      expect((await claim(bia, 'pixel-sp')).status).toBe(200);
+      expect(await check(rui, 'pixel-sp')).toMatchObject({ available: false, reason: 'taken' });
+    });
+
+    it('o link sai no endereço da agência e só vale nele: o de A em b.zapet.dev dá 404', async () => {
+      const link = await linkFor(rui);
+      expect(link.url).toBe(`https://pixel.zapet.dev/${link.token}`);
+
+      const own = await open(link.token, 'https://pixel.zapet.dev');
+      expect(own.status).toBe(200);
+      expect(own.headers.get('Access-Control-Allow-Origin')).toBe('https://pixel.zapet.dev');
+      expect(own.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+      expect(((await own.json()) as ConnectPageBody).brand).toMatchObject({
+        name: 'Agência Pixel',
+      });
+
+      // Endereço de outra conta (B tem `pixel-sp`) e endereço de ninguém: 404, como token inexistente.
+      await expectProblem(await open(link.token, 'https://pixel-sp.zapet.dev'), 404, 'not_found');
+      await expectProblem(await open(link.token, 'https://ninguem.zapet.dev'), 404, 'not_found');
+      await expectProblem(
+        await request(`/connect/${link.token}/qr`, {
+          method: 'POST',
+          headers: { Origin: 'https://pixel-sp.zapet.dev' },
+        }),
+        404,
+        'not_found',
+      );
+      // O link de B também não abre no endereço de A.
+      const linkB = await linkFor(bia);
+      expect(linkB.url).toBe(`https://pixel-sp.zapet.dev/${linkB.token}`);
+      await expectProblem(await open(linkB.token, 'https://pixel.zapet.dev'), 404, 'not_found');
+      expect((await open(linkB.token, 'https://pixel-sp.zapet.dev')).status).toBe(200);
+
+      // Na página do Zapet (e sem origem, como a imagem do logo), vale como antes.
+      expect((await open(link.token, PAGE_ORIGIN)).status).toBe(200);
+      expect((await open(link.token)).status).toBe(200);
+    });
+
+    it('CORS da página: só https://<slug>.zapet.dev de um nível, sem credenciais', async () => {
+      const preflight = (origin: string) =>
+        request('/connect/x/qr', {
+          method: 'OPTIONS',
+          headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' },
+        });
+      const ok = await preflight('https://pixel.zapet.dev');
+      expect(ok.status).toBe(204);
+      expect(ok.headers.get('Access-Control-Allow-Origin')).toBe('https://pixel.zapet.dev');
+      expect(ok.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+      for (const origin of [
+        'http://pixel.zapet.dev',
+        'https://pixel.zapet.dev:8443',
+        'https://a.pixel.zapet.dev',
+        'https://pixel.zapet.dev.evil.test',
+        'https://pixelzapet.dev',
+        'https://api.zapet.dev',
+        'https://pi--xel.zapet.dev',
+        'https://zapet.dev',
+      ]) {
+        const denied = await preflight(origin);
+        expect(denied.headers.get('Access-Control-Allow-Origin'), origin).toBeNull();
+      }
+    });
+
+    it('tirar o endereço: os links novos voltam para conectar.zapet.dev; os já enviados seguem', async () => {
+      const before = await linkFor(rui);
+      const removed = await call(rui, 'DELETE', '/dashboard/brand/subdomain');
+      expect(removed.status).toBe(200);
+      expect(((await removed.json()) as BrandBody).subdomain).toBeNull();
+      const after = await linkFor(rui);
+      expect(after.url).toBe(`${PAGE_ORIGIN}/${after.token}`);
+      // Em quarentena, o endereço ainda é da conta: o link enviado nele continua abrindo.
+      expect((await open(after.token, 'https://pixel.zapet.dev')).status).toBe(200);
+      expect(before.url.startsWith('https://pixel.zapet.dev/')).toBe(true);
     });
   });
 });

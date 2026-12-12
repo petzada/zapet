@@ -91,7 +91,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 ### Rodada 4: estrutura do produto
 
 - **D-13 · Organização:** **Conta → Projetos → (instâncias, API keys, webhook, inbox)**. A franquia do plano é da conta inteira e as instâncias são distribuídas livremente entre os projetos.
-- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.dev/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+** *(Agentes 3+, D-135)*: logo, cores e domínio próprios. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
+- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.dev/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+** *(Agentes 3+, D-135)*: logo, cores e endereço próprio em `<slug>.zapet.dev` (subdomínio nosso, sem custo por endereço; o domínio da agência via Cloudflare for SaaS saiu, issue #78). O link só vale no endereço da agência dona dele; trocar o endereço deixa o antigo em quarentena de 30 dias. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
 - **D-15 · Dados: Inbox API já no MVP.** O Zapet guarda mensagens, chats e contatos de cada instância e expõe listagens (`/chats`, `/contacts`, `/messages`). Consequências:
   - Banco e storage por tenant, com política de retenção e LGPD (retenção e mídia na rodada 5).
   - É o maior diferencial técnico frente a W-API e UAZapi para quem constrói CRM.
@@ -483,7 +483,7 @@ O Zapet passa a vender, além da API, um **agente de IA hospedado** que atende o
 - [ ] **WhatsMiau (opcional, nada bloqueia):** se retentam webhooks que falharam (D-118) e a tabela do `statusReason` (D-93.7). Validade do pareamento e tamanho de mídia já têm decisão (D-128, D-129) e são medidos na conta interna
 - [x] **Regime:** Simples com Fator R (D-113). Falta abrir/ajustar o CNPJ com o contador
 - [ ] **Meta Ads:** conta de anúncios de reserva e teste pequeno de criativos (D-64)
-- [ ] **Domínios:** zapet.dev e subdomínios (app, docs, conectar)
+- [ ] **Domínios:** zapet.dev e subdomínios (app, docs, conectar) e o `*` (proxied) com a rota `*.zapet.dev/*` do `zapet-connect` para os endereços das agências, com rotas sem Worker para cada subdomínio do Zapet (F7-02b)
 - [ ] **WhatsMiau:** aviso prévio de reajuste por escrito. *(Cobrança da vaga respondida: D-130. Reconciliação: não existe no fornecedor, D-118.)*
 - [ ] **Taxas reais** do AbacatePay e da Woovi para recalcular a margem (D-84)
 - [ ] **NFS-e em lote no beta** (D-88), no regime da D-113

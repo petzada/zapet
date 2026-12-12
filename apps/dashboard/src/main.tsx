@@ -183,7 +183,7 @@ async function services(): Promise<Services> {
             ? { tier: 'brand' }
             : import.meta.env.VITE_FAKE_TIME === 'none'
               ? { tier: 'none' }
-              : { domainAvailable: true },
+              : { takenSubdomains: ['ocupado'] },
       ),
       // `/cli?code=WDJB-MJHT` é um pedido de outra rede; `/cli?code=BCDF-GHJK`, da mesma rede.
       terminal: {

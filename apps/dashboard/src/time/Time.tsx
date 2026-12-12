@@ -1,11 +1,12 @@
-// "Time e marca" (F7-02, D-135, D-14): quem entra na conta e a cara do link de conexão.
+// "Time e marca" (F7-02, F7-02b, D-135, D-14): quem entra na conta e a cara do link de conexão.
 // Sem quadro próprio na F8-00: segue a aba "Marca" do quadro 08 de cliente-final.html (nome que o
-// cliente vê, logo, cor de destaque, domínio) e a lista/convite no padrão das outras telas.
+// cliente vê, logo, cor de destaque, endereço) e a lista/convite no padrão das outras telas.
 //
 // - Membros (Agentes 10 e Agência): convite por e-mail com papel, convites em aberto, troca de
 //   papel (só o dono) e remoção. Membro só vê.
 // - Marca (Agentes 3+): nome, cor com prévia (sem contraste, a página usa preto e branco), logo
-//   (PNG, JPEG ou WebP até 256 KB) e domínio próprio quando liberado para a conta.
+//   (PNG, JPEG ou WebP até 256 KB) e o endereço da agência em `<slug>.zapet.dev`, com a
+//   disponibilidade conferida enquanto digita e a prévia do link.
 //
 // O servidor confere papel e plano; a tela mostra o bloqueio (402) com o plano que libera.
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_TYPES, TEAM_ROLE_LABELS } from '@zapet/contracts';
@@ -18,6 +19,7 @@ import { useShell } from '../shell/Shell';
 import type {
   BrandBody,
   BrandLogoType,
+  BrandSubdomainCheckBody,
   TeamBody,
   TeamInviteCreatedBody,
   TeamInviteRole,
@@ -513,10 +515,8 @@ function BrandForm({
   const nameId = useId();
   const colorId = useId();
   const logoId = useId();
-  const domainId = useId();
   const [name, setName] = useState(brand.display_name ?? '');
   const [color, setColor] = useState(brand.accent_color ?? '');
-  const [hostname, setHostname] = useState(brand.domain?.hostname ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -675,85 +675,158 @@ function BrandForm({
           </span>
         )}
       </form>
-      <section className="card" aria-labelledby={`${domainId}-h`}>
-        <div className="card-h">
-          <h3 id={`${domainId}-h`}>Domínio próprio</h3>
-          {brand.domain && <DomainStatus status={brand.domain.status} />}
-        </div>
-        {brand.domain_available ? (
-          <div className="tdomain">
-            <div className="field grow">
-              <label htmlFor={domainId}>Subdomínio</label>
-              <input
-                id={domainId}
-                className="inp mono"
-                placeholder="conectar.suaagencia.com.br"
-                value={hostname}
-                disabled={!canEdit || busy}
-                onChange={(event) => setHostname(event.target.value)}
-              />
-            </div>
-            <div className="tacts">
-              <button
-                type="button"
-                className="btn sec"
-                disabled={!canEdit || busy || !hostname.trim()}
-                onClick={() => void run(() => api.setDomain(hostname.trim()))}
-              >
-                Salvar domínio
-              </button>
-              {brand.domain && (
-                <>
-                  <button
-                    type="button"
-                    className="btn gho"
-                    disabled={busy}
-                    onClick={() => void run(() => api.checkDomain())}
-                  >
-                    <Icon name="refresh" />
-                    Conferir
-                  </button>
-                  <button
-                    type="button"
-                    className="btn gho"
-                    disabled={!canEdit || busy}
-                    onClick={() => void run(() => api.removeDomain())}
-                  >
-                    Tirar
-                  </button>
-                </>
-              )}
-            </div>
-            {brand.domain && brand.domain.status !== 'active' && (
-              <p className="tnote">
-                No DNS do seu domínio, crie um <b>CNAME</b> de <code>{brand.domain.hostname}</code>{' '}
-                para <code>{brand.domain.cname_target}</code>. O certificado sai sozinho em alguns
-                minutos depois disso.
-              </p>
-            )}
-          </div>
-        ) : (
-          <p className="tnote">
-            Em breve: o link no seu próprio endereço, como conectar.suaagencia.com.br. Por enquanto
-            ele sai em conectar.zapet.dev, já com o seu nome, logo e cor.
-          </p>
-        )}
-      </section>
+      <Subdomain api={api} brand={brand} canEdit={canEdit} onSaved={onSaved} />
     </div>
   );
 }
 
-function DomainStatus({ status }: { readonly status: 'pending' | 'active' | 'failed' }) {
-  const view = {
-    pending: { cls: 'status s-wait', text: 'Aguardando o CNAME' },
-    active: { cls: 'status s-ok', text: 'Certificado ativo' },
-    failed: { cls: 'status s-off', text: 'Não conferiu' },
-  }[status];
+const SLUG_HINT = '3 a 30 letras minúsculas, números ou hífens, sem hífen no começo ou no fim.';
+
+function slugText(check: BrandSubdomainCheckBody): { cls: string; text: string } {
+  if (check.current) return { cls: 'hint ok', text: 'É o endereço atual da sua conta.' };
+  if (check.available) return { cls: 'hint ok', text: 'Disponível.' };
+  if (check.reason === 'reserved')
+    return { cls: 'hint err', text: 'Este nome é reservado do Zapet.' };
+  if (check.reason === 'taken') return { cls: 'hint err', text: 'Já é de outra conta do Zapet.' };
+  return { cls: 'hint err', text: `Use ${SLUG_HINT}` };
+}
+
+/**
+ * Endereço da agência (F7-02b): `<slug>.zapet.dev` abre a página de conexão com a marca dela. A
+ * disponibilidade é conferida enquanto a pessoa digita (sem gravar nada); salvar troca a base dos
+ * links novos. O endereço antigo fica preso à conta por 30 dias (os links já enviados seguem).
+ */
+function Subdomain({
+  api,
+  brand,
+  canEdit,
+  onSaved,
+}: {
+  readonly api: TimeApi;
+  readonly brand: BrandBody;
+  readonly canEdit: boolean;
+  readonly onSaved: (brand: BrandBody) => void;
+}) {
+  const slugId = useId();
+  const current = brand.subdomain;
+  const [slug, setSlug] = useState(current?.slug ?? '');
+  const [check, setCheck] = useState<BrandSubdomainCheckBody | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const typed = slug.trim().toLowerCase();
+
+  useEffect(() => {
+    setCheck(null);
+    if (!typed || typed === current?.slug) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      api.checkSubdomain(typed).then(
+        (result) => {
+          if (live) setCheck(result);
+        },
+        () => {
+          if (live) setCheck(null);
+        },
+      );
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, typed, current?.slug]);
+
+  async function run(task: () => Promise<BrandBody>): Promise<void> {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const saved = await task();
+      onSaved(saved);
+      setSlug(saved.subdomain?.slug ?? '');
+    } catch (error) {
+      setProblem(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const status = check && check.slug === typed ? slugText(check) : null;
+  const preview = typed ? `https://${typed}.zapet.dev` : null;
+  const canSave = canEdit && !busy && typed !== '' && typed !== current?.slug && !!check?.available;
+
   return (
-    <span className={view.cls}>
-      <span className="dot" />
-      {view.text}
-    </span>
+    <section className="card" aria-labelledby={`${slugId}-h`}>
+      <div className="card-h">
+        <h3 id={`${slugId}-h`}>Endereço da página</h3>
+        {current && (
+          <span className="status s-ok">
+            <span className="dot" />
+            No ar
+          </span>
+        )}
+      </div>
+      <form
+        className="tdomain"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSave) void run(() => api.setSubdomain(typed));
+        }}
+      >
+        <div className="field grow">
+          <label htmlFor={slugId}>Endereço da sua agência</label>
+          <div className="tslug">
+            <span className="tslug-fix">https://</span>
+            <input
+              id={slugId}
+              className="inp mono"
+              placeholder="agencia-pixel"
+              maxLength={30}
+              autoComplete="off"
+              spellCheck={false}
+              value={slug}
+              disabled={!canEdit || busy}
+              aria-describedby={`${slugId}-s`}
+              onChange={(event) => setSlug(event.target.value)}
+            />
+            <span className="tslug-fix">.zapet.dev</span>
+          </div>
+          <span id={`${slugId}-s`} className={status?.cls ?? 'hint'} role="status">
+            {status?.text ?? SLUG_HINT}
+          </span>
+        </div>
+        {preview && (
+          <p className="tnote">
+            Os links de conexão novos vão sair como <code>{preview}/…</code>, com o seu nome, logo e
+            cor.
+          </p>
+        )}
+        <div className="tacts">
+          <button type="submit" className="btn sec" disabled={!canSave}>
+            {current ? 'Trocar endereço' : 'Usar este endereço'}
+          </button>
+          {current && (
+            <button
+              type="button"
+              className="btn gho"
+              disabled={!canEdit || busy}
+              onClick={() => void run(() => api.removeSubdomain())}
+            >
+              Tirar
+            </button>
+          )}
+        </div>
+        {problem && (
+          <span className="hint err" role="alert">
+            {problem}
+          </span>
+        )}
+        <p className="tnote">
+          {current
+            ? 'Trocou ou tirou? O endereço antigo fica guardado para a sua conta por 30 dias e os links já enviados nele continuam abrindo.'
+            : 'Sem endereço próprio, o link sai em conectar.zapet.dev, já com o seu nome, logo e cor.'}
+        </p>
+      </form>
+    </section>
   );
 }
 

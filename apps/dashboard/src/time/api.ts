@@ -7,6 +7,7 @@
 import type {
   BrandBody,
   BrandLogoType,
+  BrandSubdomainCheckBody,
   TeamBody,
   TeamInvite,
   TeamInviteCreatedBody,
@@ -18,6 +19,7 @@ import type {
 export type {
   BrandBody,
   BrandLogoType,
+  BrandSubdomainCheckBody,
   TeamBody,
   TeamInvite,
   TeamInviteCreatedBody,
@@ -43,9 +45,10 @@ export interface TimeApi {
   removeLogo(): Promise<BrandBody>;
   /** Endereço da prévia do logo (com o cookie da sessão). `null` sem logo. */
   logoUrl(brand: BrandBody): string | null;
-  setDomain(hostname: string): Promise<BrandBody>;
-  checkDomain(): Promise<BrandBody>;
-  removeDomain(): Promise<BrandBody>;
+  /** O endereço `<slug>.zapet.dev` serve? Só consulta. */
+  checkSubdomain(slug: string): Promise<BrandSubdomainCheckBody>;
+  setSubdomain(slug: string): Promise<BrandBody>;
+  removeSubdomain(): Promise<BrandBody>;
 }
 
 /** Link do convite, antes da conta existir (Entrada, quadro 07). */

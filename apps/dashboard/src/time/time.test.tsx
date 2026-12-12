@@ -143,15 +143,39 @@ describe('Time e marca (F7-02)', () => {
     expect(await screen.findByRole('button', { name: 'Tirar' })).toBeTruthy();
   });
 
-  it('domínio liberado: mostra o CNAME até o certificado sair', async () => {
-    const { user } = open({ domainAvailable: true });
+  it('endereço da agência: confere enquanto digita, mostra a prévia e salva', async () => {
+    const { api, user } = open({ tier: 'brand', takenSubdomains: ['ocupado'] });
     await user.click(await screen.findByRole('tab', { name: 'Marca' }));
-    await user.type(await screen.findByLabelText('Subdomínio'), 'conectar.pixel.com.br');
-    await user.click(screen.getByRole('button', { name: 'Salvar domínio' }));
-    expect(await screen.findByText('Aguardando o CNAME')).toBeTruthy();
-    expect(screen.getByText('clientes.zapet.dev')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Conferir/ }));
-    expect(await screen.findByText('Certificado ativo')).toBeTruthy();
+    const field = await screen.findByLabelText('Endereço da sua agência');
+    const save = screen.getByRole('button', { name: 'Usar este endereço' });
+
+    await user.type(field, 'api');
+    expect(await screen.findByText('Este nome é reservado do Zapet.')).toBeTruthy();
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+
+    await user.clear(field);
+    await user.type(field, 'ocupado');
+    expect(await screen.findByText('Já é de outra conta do Zapet.')).toBeTruthy();
+
+    await user.clear(field);
+    await user.type(field, 'Pixel');
+    expect(await screen.findByText('Disponível.')).toBeTruthy();
+    expect(screen.getByText('https://pixel.zapet.dev/…')).toBeTruthy();
+    await user.click(save);
+    await waitFor(() =>
+      expect(api.state.brand.subdomain).toEqual({ slug: 'pixel', url: 'https://pixel.zapet.dev' }),
+    );
+    expect(await screen.findByText('No ar')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Tirar' }));
+    await waitFor(() => expect(api.state.brand.subdomain).toBeNull());
+  });
+
+  it('endereço da agência: abaixo do Agentes 3, a aba mostra o plano que libera', async () => {
+    const { user } = open({ tier: 'none' });
+    await user.click(await screen.findByRole('tab', { name: 'Marca' }));
+    expect(await screen.findByText(/marca própria no link de conexão é do Agentes 3/)).toBeTruthy();
+    expect(screen.queryByLabelText('Endereço da sua agência')).toBeNull();
   });
 });
 

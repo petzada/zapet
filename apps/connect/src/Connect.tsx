@@ -2,6 +2,10 @@
 // Uma coluna central, mobile-first (390 px). No celular, código de pareamento; no computador,
 // QR; troca manual entre os dois. Status ao vivo pelo WebSocket da API. Problema do link troca o
 // cartão inteiro; problema do QR ou do código fica nele.
+//
+// Endereço da agência (F7-02b): a mesma página atende `<slug>.zapet.dev/<token>`. A agência vem do
+// `Host` (`agency`); a API confere pela origem que o link é dela (de outra conta: `404`) e manda a
+// marca. Enquanto carrega num endereço de agência, o topo fica vazio em vez de piscar o Zapet.
 import { BRAND_COLOR_PATTERN, type ConnectBrand, type ConnectLiveMessage } from '@zapet/contracts';
 import {
   type CSSProperties,
@@ -29,6 +33,8 @@ export interface ConnectProps {
   readonly phoneDevice: boolean;
   /** Fábrica de WebSocket (o teste passa uma falsa). */
   readonly socket?: SocketFactory;
+  /** Slug do endereço da agência (`<slug>.zapet.dev`), ou `null` na página do Zapet. */
+  readonly agency?: string | null;
 }
 
 type GoneKind = 'expired' | 'revoked' | 'not_found';
@@ -46,7 +52,7 @@ type View =
     }
   | { readonly kind: 'waiting' };
 
-export function Connect({ token, api, phoneDevice, socket }: ConnectProps) {
+export function Connect({ token, api, phoneDevice, socket, agency = null }: ConnectProps) {
   const [view, setView] = useState<View>(token ? { kind: 'loading' } : gone('not_found'));
   const [page, setPage] = useState<ConnectPageBody | null>(null);
   const [method, setMethod] = useState<'qr' | 'code'>(phoneDevice ? 'code' : 'qr');
@@ -159,7 +165,7 @@ export function Connect({ token, api, phoneDevice, socket }: ConnectProps) {
   return (
     <div className="cn" style={brandStyle(brand)}>
       <header className="cn-top">
-        <BrandMark brand={brand} />
+        <BrandMark brand={brand} pending={agency !== null && view.kind === 'loading'} />
         {left && (
           <span className="valid">
             <Icon name="lock" />
@@ -404,7 +410,15 @@ function Gone({
  * Marca de quem gerou o link (F7-02, Agentes 3+): logo e nome no topo. Os valores chegam já
  * validados pela API; a página ainda confere antes de usar (nada de CSS ou HTML livre).
  */
-function BrandMark({ brand }: { readonly brand: ConnectBrand | null }) {
+function BrandMark({
+  brand,
+  pending,
+}: {
+  readonly brand: ConnectBrand | null;
+  /** Endereço de agência ainda carregando: nada no lugar da marca. */
+  readonly pending: boolean;
+}) {
+  if (pending) return <span className="wm" aria-hidden="true" />;
   const logo = brand?.logo_url && safeImageUrl(brand.logo_url) ? brand.logo_url : null;
   if (!brand || (!brand.name && !logo)) return <span className="wm">zapet</span>;
   return (

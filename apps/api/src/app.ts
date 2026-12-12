@@ -45,7 +45,7 @@ import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
-import { type BrandRoutesOptions, brandRoutes } from './team/brand-routes.js';
+import { brandRoutes } from './team/brand-routes.js';
 import { type TeamInviteRoutesOptions, teamInviteRoutes } from './team/invite-routes.js';
 import { type TeamRoutesOptions, teamRoutes } from './team/routes.js';
 import { tunnelRoutes } from './tunnel/routes.js';
@@ -99,7 +99,7 @@ export interface AppDeps {
   /** Ferramentas do agente (F8-05): nos testes, chave, OAuth do Google e flag falsos. */
   readonly agentTools?: AgentToolsOptions;
   /** Membros de time e marca do link (F7-02): envio do convite e Cloudflare, falsos nos testes. */
-  readonly team?: TeamRoutesOptions & TeamInviteRoutesOptions & BrandRoutesOptions;
+  readonly team?: TeamRoutesOptions & TeamInviteRoutesOptions;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -204,7 +204,7 @@ export function createApp(
     }),
   );
   app.route('/dashboard/team-invites', teamInviteRoutes(deps.team));
-  app.route('/dashboard/brand', brandRoutes(deps.team));
+  app.route('/dashboard/brand', brandRoutes());
   // CLI (F5-02, D-27, D-94): página "Autorizar o terminal" pela sessão; login por código e túnel
   // do `zapet listen`, fora de `/v1` e fora do navegador.
   app.route('/dashboard/cli-login', cliLoginDashboardRoutes({ ...deps.cli }));

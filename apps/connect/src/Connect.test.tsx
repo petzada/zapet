@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { connectSubdomainFromHost } from '@zapet/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConnectApi, tokenFromPath } from './api';
 import { Connect } from './Connect';
@@ -23,10 +24,18 @@ const NOW = new Date('2026-12-10T14:02:00');
 
 function open(
   fake: ReturnType<typeof createFakeApi>,
-  { phone = false, token = FAKE_TOKEN as string | null } = {},
+  { phone = false, token = FAKE_TOKEN as string | null, agency = null as string | null } = {},
 ) {
   const api = createConnectApi({ baseUrl: FAKE_API, fetch: fake.fetch });
-  render(<Connect token={token} api={api} phoneDevice={phone} socket={fakeSocketFactory} />);
+  render(
+    <Connect
+      token={token}
+      api={api}
+      phoneDevice={phone}
+      socket={fakeSocketFactory}
+      agency={agency}
+    />,
+  );
   return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
 }
 
@@ -442,5 +451,53 @@ describe('marca de quem gerou o link (F7-02)', () => {
     const root = document.querySelector('.cn') as HTMLElement;
     expect(root.style.getPropertyValue('--color-primary')).toBe('');
     expect(document.querySelector('.cn-top img')).toBeNull();
+  });
+});
+
+describe('endereço da agência em <slug>.zapet.dev (F7-02b)', () => {
+  it('a agência vem do Host: um nível, formato válido e fora dos reservados', () => {
+    expect(connectSubdomainFromHost('pixel.zapet.dev')).toBe('pixel');
+    expect(connectSubdomainFromHost('Agencia-Pixel.zapet.dev')).toBe('agencia-pixel');
+    for (const host of [
+      'conectar.zapet.dev',
+      'api.zapet.dev',
+      'a.pixel.zapet.dev',
+      'pixel.zapet.dev.evil.test',
+      'zapet.dev',
+      'pi--xel.zapet.dev',
+      'localhost',
+    ]) {
+      expect(connectSubdomainFromHost(host), host).toBeNull();
+    }
+  });
+
+  it('carregando num endereço de agência, o topo não pisca o Zapet; depois mostra a marca', async () => {
+    const brand = {
+      name: 'Agência Pixel',
+      logo_url: null,
+      accent_color: null,
+      accent_on: null,
+    };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fake = createFakeApi({ page: [json(200, pageBody({ brand }))] });
+    const slow: typeof fake = {
+      ...fake,
+      fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        await gate;
+        return fake.fetch(input, init);
+      }),
+    };
+    open(slow, { agency: 'pixel' });
+    expect(screen.queryByText('zapet')).toBeNull();
+    release();
+    expect(await screen.findByText('Agência Pixel')).toBeTruthy();
+  });
+
+  it('link de outra agência (404 da API): "Não achamos este link"', async () => {
+    open(createFakeApi({ page: [problem(404, 'not_found')] }), { agency: 'pixel' });
+    expect(await heading('Não achamos este link')).toBeTruthy();
   });
 });

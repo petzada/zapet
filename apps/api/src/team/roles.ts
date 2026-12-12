@@ -100,7 +100,7 @@ export function requireBrandPlan(plan: PlanId | null): void {
   const target = lowestPlanWith('branded_connect_link');
   throw new ApiError('plan_upgrade_required', {
     detail: 'O seu plano não tem link de conexão com a sua marca.',
-    hint: `Logo, cor e domínio próprios no link de conexão vêm a partir do ${target.name} (${target.price}/mês). Mude ${PLAN_PATH}.`,
+    hint: `Logo, cor e endereço próprio (sua-agencia.zapet.dev) no link de conexão vêm a partir do ${target.name} (${target.price}/mês). Mude ${PLAN_PATH}.`,
   });
 }
 

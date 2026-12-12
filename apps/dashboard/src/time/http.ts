@@ -3,6 +3,7 @@
 // problem+json pronto para a tela.
 import {
   type BrandBody,
+  type BrandSubdomainCheckBody,
   DASHBOARD_BRAND_PATH,
   DASHBOARD_TEAM_INVITES_PATH,
   DASHBOARD_TEAM_PATH,
@@ -94,9 +95,13 @@ export function createTimeApi(options: TimeApiOptions): TimeApi {
       brand.logo
         ? `${baseUrl}${DASHBOARD_BRAND_PATH}/logo?v=${encodeURIComponent(brand.logo.updated_at)}`
         : null,
-    setDomain: (hostname) => call<BrandBody>('PUT', `${DASHBOARD_BRAND_PATH}/domain`, { hostname }),
-    checkDomain: () => call<BrandBody>('POST', `${DASHBOARD_BRAND_PATH}/domain/check`),
-    removeDomain: () => call<BrandBody>('DELETE', `${DASHBOARD_BRAND_PATH}/domain`),
+    checkSubdomain: (slug) =>
+      call<BrandSubdomainCheckBody>(
+        'GET',
+        `${DASHBOARD_BRAND_PATH}/subdomain/check?slug=${encodeURIComponent(slug)}`,
+      ),
+    setSubdomain: (slug) => call<BrandBody>('PUT', `${DASHBOARD_BRAND_PATH}/subdomain`, { slug }),
+    removeSubdomain: () => call<BrandBody>('DELETE', `${DASHBOARD_BRAND_PATH}/subdomain`),
   };
 }
 
