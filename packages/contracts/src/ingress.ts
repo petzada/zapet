@@ -48,7 +48,10 @@ export interface MediaJob {
   readonly mime_type?: string;
 }
 
-/** Prefixo das cópias de mídia recebida no R2 (retenção de 30 dias, D-20). */
+/**
+ * Prefixo das cópias de mídia recebida no R2. Ficam pelo prazo de retenção da instância (D-140,
+ * 7 dias de base) e são apagadas pelo Cron da API (F3-07).
+ */
 export const INGRESS_MEDIA_PREFIX = 'inbound-media/';
 /** Prefixo dos corpos grandes demais para a fila no R2 (retenção curta: só até o consumo). */
 export const INGRESS_PAYLOAD_PREFIX = 'ingress-payloads/';

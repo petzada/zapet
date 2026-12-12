@@ -48,8 +48,10 @@
       }
     ]
   },
-  // Mídia recebida (inbound-media/, 30 dias, D-20) e corpos grandes para a fila
-  // (ingress-payloads/). O lifecycle por prefixo é configurado no bucket.
+  // Mídia recebida (inbound-media/, pelo prazo de retenção da instância: 7, 30 ou 90 dias, D-140;
+  // 7 até a F8-02) e corpos grandes para a fila (ingress-payloads/). Quem apaga a mídia no prazo é
+  // o Cron da apps/api (F3-07); o lifecycle por prefixo no bucket é só rede de segurança e não pode
+  // ser menor que o maior prazo (90 dias).
   "r2_buckets": [{ "binding": "MEDIA_BUCKET", "bucket_name": "zapet-media" }],
   // Um Durable Object por instância vigia o silêncio anormal (silence.ts).
   "durable_objects": {

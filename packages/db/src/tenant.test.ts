@@ -23,6 +23,7 @@ const TABLES = [
   'instance_connections',
   'inbox_messages',
   'connect_links',
+  'media',
 ] as const;
 
 interface Seed {
@@ -115,6 +116,12 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO connect_links (tenant_id, instance_id, token_hash, expires_at)
        VALUES ($1, $2, $3, now() + interval '24 hours')`,
       [tenantId, instance?.id, hash(connectToken)],
+    );
+    // Mídia hospedada (F3-07, migration 0015).
+    await tx.query(
+      `INSERT INTO media (id, tenant_id, project_id, mode, direction, kind, r2_key, expires_at)
+       VALUES ($1, $2, $3, 'test', 'upload', 'image', $4, now() + interval '24 hours')`,
+      [randomUUID(), tenantId, projectId, `uploads/${tenantId}/${name}`],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });
