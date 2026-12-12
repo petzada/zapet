@@ -1,0 +1,13 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../../apps/api/src/mcp/*.ts",
+        "../../apps/api/src/agents/catalog.ts",
+        "../../apps/api/src/webhooks/crypto.ts"
+      ]
+    }
+  }
+}

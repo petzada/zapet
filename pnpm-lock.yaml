@@ -545,7 +545,21 @@ importers:
 
   packages/pricing: {}
 
-  packages/prompts: {}
+  packages/prompts:
+    dependencies:
+      '@zapet/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/provider:
     dependencies:
