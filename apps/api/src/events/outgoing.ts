@@ -74,7 +74,9 @@ export function outgoingRecorder(db: () => Db) {
   return async (
     auth: { readonly tenantId: string },
     instance: { readonly id: string; readonly projectId: string; readonly mode: 'test' | 'live' },
-    registration: Omit<OutgoingRegistration, 'source'>,
+    registration: Omit<OutgoingRegistration, 'source'> & {
+      readonly source?: OutgoingRegistration['source'];
+    },
   ): Promise<void> => {
     const ctx: InstanceContext = {
       tenantId: auth.tenantId,
@@ -83,7 +85,7 @@ export function outgoingRecorder(db: () => Db) {
       mode: instance.mode,
     };
     await db().withTenant(ctx.tenantId, (tx) =>
-      registerOutgoing(tx, ctx, { ...registration, source: 'api' }),
+      registerOutgoing(tx, ctx, { ...registration, source: registration.source ?? 'api' }),
     );
   };
 }
