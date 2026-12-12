@@ -12,6 +12,11 @@
 // Marca própria (F7-02, D-14): do Agentes 3 em diante, a página recebe `brand` com o nome, a cor
 // (com contraste garantido) e o endereço do logo, todos validados no painel. Abaixo, `null`.
 //
+// Endereço da agência (F7-02b): a página aberta em `https://<slug>.zapet.dev` manda essa origem
+// (`Origin`, que a página não escolhe). O link só vale no endereço da conta dona dele (o atual ou um
+// ainda em quarentena): o de A aberto em `b.zapet.dev` responde `404`, igual a token inexistente.
+// Sem origem de agência (`conectar.zapet.dev`, imagem do logo), vale como antes.
+//
 // O fornecedor só aparece pelas funções de `instances/store.ts`, pela interface `Provider` (D-02),
 // com a mesma flag por tenant das instâncias de produção (D-109). A instância de teste conecta na
 // hora pelo sandbox, sem QR (D-26).
@@ -26,6 +31,7 @@ import {
   type ConnectPageBody,
   type ConnectPairingBody,
   type ConnectQrBody,
+  connectSubdomainFromOrigin,
 } from '@zapet/contracts';
 import { connectionStringFromEnv, createDb, type Db, openSql } from '@zapet/db';
 import type { ProviderAlert } from '@zapet/provider';
@@ -56,10 +62,12 @@ import type { RateLimitPolicy } from '../ratelimit/bucket.js';
 import { type RateLimitClient, rateLimitFromEnv } from '../ratelimit/client.js';
 import { logoResponse } from '../team/brand-routes.js';
 import { brandLogo, connectBrand } from '../team/public.js';
+import { holdsSubdomain } from '../team/subdomain.js';
 import { broadcastConnectStatus, maskPhone, openConnectSocket, statusMessage } from './live.js';
 import {
   findPublicLink,
   linkExpired,
+  linkNotFound,
   linkRevoked,
   markInstanceConnected,
   markOpened,
@@ -208,12 +216,22 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
     return settle(c, page, current);
   };
 
+  /** Link do path, só no endereço da conta dona dele (de A em `b.zapet.dev`: `404`). */
+  const findLink = async (c: Context<ConnectEnv>): Promise<PublicLink> => {
+    const page = await findPublicLink(c.get('db'), c.req.param('token') ?? '');
+    const slug = connectSubdomainFromOrigin(c.req.header('Origin') ?? '');
+    if (slug !== null && !(await holdsSubdomain(c.get('db'), page.tenantId, slug))) {
+      throw linkNotFound();
+    }
+    return page;
+  };
+
   /**
    * O link de novo, depois da chamada ao fornecedor: cancelado ou vencido enquanto ela rodava,
    * o QR ou código já gerado não sai (o `settle` com o link relido responde `410`).
    */
   const reread = (c: Context<ConnectEnv>, page: PublicLink): Promise<PublicLink> =>
-    findPublicLink(c.get('db'), c.req.param('token') ?? '').then((fresh) =>
+    findLink(c).then((fresh) =>
       fresh.link.id === page.link.id ? fresh : Promise.reject(linkRevoked()),
     );
 
@@ -237,7 +255,7 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
 
   /** Link do path, com o balde de leitura dele. */
   const open = async (c: Context<ConnectEnv>): Promise<PublicLink> => {
-    const page = await findPublicLink(c.get('db'), c.req.param('token') ?? '');
+    const page = await findLink(c);
     await limit(c, `ratelimit:connect:read:${page.tenantId}:${page.link.id}`, CONNECT_READ_POLICY);
     return page;
   };
@@ -282,7 +300,7 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
   });
 
   app.post('/:token/qr', async (c) => {
-    const page = await findPublicLink(c.get('db'), c.req.param('token') ?? '');
+    const page = await findLink(c);
     const state = await beforeProvider(c, page);
     const done = (qr: string | null, s: Snapshot): Response =>
       send(c, {
@@ -306,7 +324,7 @@ export function connectRoutes(options: ConnectRoutesOptions = {}): Hono<ConnectE
   });
 
   app.post('/:token/pairing-code', async (c) => {
-    const page = await findPublicLink(c.get('db'), c.req.param('token') ?? '');
+    const page = await findLink(c);
     const body = await readJson(c.req.raw);
     const state = await beforeProvider(c, page);
     const done = (code: string | null, s: Snapshot): Response =>

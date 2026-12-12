@@ -23,10 +23,9 @@
 //                                                igual ao arquivo), até `BRAND_LOGO_MAX_BYTES`
 // - `GET    /dashboard/brand/logo`              → a imagem
 // - `DELETE /dashboard/brand/logo`              → `BrandBody`
-// - `PUT    /dashboard/brand/domain`            → `BrandDomainRequest` → `BrandBody` (atrás da flag
-//                                                `connect.custom_domain`)
-// - `POST   /dashboard/brand/domain/check`      → `BrandBody`
-// - `DELETE /dashboard/brand/domain`            → `BrandBody`
+// - `GET    /dashboard/brand/subdomain/check?slug=` → `BrandSubdomainCheckBody` (só consulta)
+// - `PUT    /dashboard/brand/subdomain`         → `BrandSubdomainRequest` → `BrandBody`
+// - `DELETE /dashboard/brand/subdomain`         → `BrandBody` (o endereço fica em quarentena)
 //
 // Papéis (D-57): o dono faz tudo; o administrador opera a conta e convida membros; o membro só
 // consulta. Ação fora do papel: `403 permission_denied`. Campos em inglês e snake_case (D-17).
@@ -132,16 +131,6 @@ export const BRAND_NAME_MAX_LENGTH = 60;
 /** Cor só em hex de 6 dígitos, minúsculo na resposta. Nada de CSS livre. */
 export const BRAND_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
-export type BrandDomainStatus = 'pending' | 'active' | 'failed';
-
-export interface BrandDomain {
-  /** Ex.: `conectar.agenciapixel.com.br`. */
-  readonly hostname: string;
-  readonly status: BrandDomainStatus;
-  /** Para onde o CNAME do domínio tem que apontar. */
-  readonly cname_target: string;
-}
-
 export interface BrandLogo {
   readonly type: BrandLogoType;
   readonly size: number;
@@ -157,9 +146,8 @@ export interface BrandBody {
   /** `false`: a cor não tem contraste com preto nem com branco; a página usa a padrão. */
   readonly accent_usable: boolean;
   readonly logo: BrandLogo | null;
-  readonly domain: BrandDomain | null;
-  /** O domínio próprio ainda não foi liberado para a conta (flag `connect.custom_domain`). */
-  readonly domain_available: boolean;
+  /** Endereço da agência em `<slug>.zapet.dev`, ou `null` (o link sai em `conectar.zapet.dev`). */
+  readonly subdomain: BrandSubdomain | null;
 }
 
 export interface BrandUpdateRequest {
@@ -167,8 +155,163 @@ export interface BrandUpdateRequest {
   readonly accent_color?: string | null;
 }
 
-export interface BrandDomainRequest {
-  readonly hostname: string;
+export interface BrandSubdomain {
+  /** Ex.: `pixel`. */
+  readonly slug: string;
+  /** Ex.: `https://pixel.zapet.dev`: a base dos links de conexão novos. */
+  readonly url: string;
+}
+
+export interface BrandSubdomainRequest {
+  readonly slug: string;
+}
+
+/**
+ * Por que o endereço não serve: formato inválido, nome reservado do Zapet, ou já é (ou foi há
+ * menos de `CONNECT_SUBDOMAIN_QUARANTINE_DAYS` dias) de outra conta.
+ */
+export type BrandSubdomainUnavailable = 'invalid' | 'reserved' | 'taken';
+
+export interface BrandSubdomainCheckBody {
+  /** O que foi consultado, já em minúsculas e sem espaços. */
+  readonly slug: string;
+  readonly available: boolean;
+  /** `true` quando é o endereço atual da própria conta. */
+  readonly current: boolean;
+  readonly reason: BrandSubdomainUnavailable | null;
+  /** Prévia do endereço (`https://<slug>.zapet.dev`), ou `null` se o formato não vale. */
+  readonly url: string | null;
+}
+
+// ---- Subdomínio da agência (`<slug>.zapet.dev`) ----
+
+/** Zona dos subdomínios das agências. Um nível só: o Universal SSL cobre `*.zapet.dev`. */
+export const CONNECT_SUBDOMAIN_ZONE = 'zapet.dev';
+export const CONNECT_SUBDOMAIN_MIN_LENGTH = 3;
+export const CONNECT_SUBDOMAIN_MAX_LENGTH = 30;
+/**
+ * Depois de trocado ou tirado, o endereço fica preso à conta por este tempo antes de outra conta
+ * poder usar: um link antigo não vira a página de outra agência (sequestro de link).
+ */
+export const CONNECT_SUBDOMAIN_QUARANTINE_DAYS = 30;
+
+/** 3 a 30 de `[a-z0-9-]`, sem hífen no começo, no fim nem dois seguidos (evita `xn--`). */
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
+
+/**
+ * Nomes que não viram endereço de agência: os subdomínios que o Zapet usa ou pode usar (Workers,
+ * e-mail, autenticação) e nomes que confundem com o próprio Zapet.
+ */
+export const CONNECT_SUBDOMAIN_RESERVED: ReadonlySet<string> = new Set([
+  // Em uso pelos Workers e serviços do repositório.
+  'api',
+  'app',
+  'docs',
+  'conectar',
+  'connect',
+  'www',
+  'media',
+  'mcp',
+  'pagar',
+  'send',
+  'clientes',
+  'alerts',
+  'ingress',
+  // Infra, e-mail e autenticação.
+  'mail',
+  'email',
+  'smtp',
+  'imap',
+  'pop',
+  'mx',
+  'status',
+  'admin',
+  'auth',
+  'login',
+  'sso',
+  'oauth',
+  'id',
+  'account',
+  'accounts',
+  'conta',
+  'contas',
+  'painel',
+  'dashboard',
+  'billing',
+  'pagamento',
+  'pagamentos',
+  'checkout',
+  'cdn',
+  'static',
+  'assets',
+  'img',
+  'files',
+  'webhook',
+  'webhooks',
+  'ws',
+  'dev',
+  'staging',
+  'preview',
+  'test',
+  'teste',
+  'sandbox',
+  'blog',
+  'help',
+  'ajuda',
+  'suporte',
+  'support',
+  'security',
+  'seguranca',
+  'abuse',
+  'postmaster',
+  'noreply',
+  'no-reply',
+  'zapet',
+  'zap',
+  'whatsapp',
+  'oficial',
+]);
+
+/** Normaliza o que a pessoa digitou (`Pixel ` → `pixel`). Não valida. */
+export function normalizeConnectSubdomain(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+/** Formato válido: tamanho, caracteres, hífens. Não olha a lista de reservados. */
+export function isValidConnectSubdomain(slug: string): boolean {
+  return SLUG_PATTERN.test(slug) && !slug.includes('--');
+}
+
+export function isReservedConnectSubdomain(slug: string): boolean {
+  return CONNECT_SUBDOMAIN_RESERVED.has(slug);
+}
+
+/** `https://<slug>.zapet.dev`. */
+export function connectSubdomainUrl(slug: string): string {
+  return `https://${slug}.${CONNECT_SUBDOMAIN_ZONE}`;
+}
+
+/**
+ * O slug de um hostname `<slug>.zapet.dev` (um nível só, formato válido, fora dos reservados), ou
+ * `null`. É o que a página e a API usam para saber de que agência é o endereço.
+ */
+export function connectSubdomainFromHost(hostname: string): string | null {
+  const host = hostname.toLowerCase();
+  const suffix = `.${CONNECT_SUBDOMAIN_ZONE}`;
+  if (!host.endsWith(suffix)) return null;
+  const slug = host.slice(0, -suffix.length);
+  if (!isValidConnectSubdomain(slug) || isReservedConnectSubdomain(slug)) return null;
+  return slug;
+}
+
+/**
+ * O slug de uma origem `https://<slug>.zapet.dev` (sem porta, sem caminho), ou `null`. Regex
+ * ancorada, um nível só: `https://a.b.zapet.dev`, `http://...` e `https://x.zapet.dev.evil` não
+ * passam.
+ */
+export function connectSubdomainFromOrigin(origin: string): string | null {
+  const match = /^https:\/\/([a-z0-9-]{3,30})\.zapet\.dev$/.exec(origin);
+  return match?.[1] ? connectSubdomainFromHost(`${match[1]}.${CONNECT_SUBDOMAIN_ZONE}`) : null;
 }
 
 /** Marca que a página pública mostra no lugar da do Zapet. `null` no `ConnectPageBody`: sem marca. */

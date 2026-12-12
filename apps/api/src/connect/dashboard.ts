@@ -9,19 +9,19 @@
 //
 // A instância precisa ser da conta da sessão (outra conta: `404`). Ao cancelar (ou trocar) um
 // link, a página aberta dele recebe `revoked` pelo WebSocket.
-import type {
-  ConnectLinkBody,
-  ConnectLinkCreatedBody,
-  ConnectLinkListBody,
+import {
+  type ConnectLinkBody,
+  type ConnectLinkCreatedBody,
+  type ConnectLinkListBody,
+  connectSubdomainUrl,
 } from '@zapet/contracts';
 import { type Context, Hono } from 'hono';
 import { type DashboardEnv, dashboardSession } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import type { LiveNamespace } from '../live/protocol.js';
-import { loadBrand } from '../team/brand.js';
-import { customDomainEnabled } from '../team/domain.js';
 import { brandAllowed } from '../team/public.js';
+import { loadSubdomain } from '../team/subdomain.js';
 import { broadcastConnectStatus, statusMessage } from './live.js';
 import {
   type ConnectLink,
@@ -117,16 +117,15 @@ function linkIdParam(c: Context<DashboardEnv>): string {
 }
 
 /**
- * Origem do link: o domínio próprio da conta (F7-02, D-14), quando a flag está ligada para ela, o
- * degrau tem marca própria e o certificado já está ativo; senão, a página do Zapet.
+ * Origem do link: o endereço da agência (`<slug>.zapet.dev`, F7-02b, D-14) quando o degrau tem
+ * marca própria e a conta escolheu um; senão, a página do Zapet.
  */
 async function linkOrigin(c: Context<DashboardEnv>): Promise<string> {
+  const db = c.get('db');
   const tenantId = c.get('tenantId');
-  if (customDomainEnabled(c.env, tenantId) && (await brandAllowed(c.get('db'), tenantId))) {
-    const brand = await loadBrand(c.get('db'), tenantId);
-    if (brand.custom_domain && brand.domain_status === 'active') {
-      return `https://${brand.custom_domain}`;
-    }
+  if (await brandAllowed(db, tenantId)) {
+    const subdomain = await loadSubdomain(db, tenantId);
+    if (subdomain) return connectSubdomainUrl(subdomain.slug);
   }
   return baseUrl(c);
 }

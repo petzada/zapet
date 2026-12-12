@@ -271,6 +271,24 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+.time .tslug {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.time .tslug .inp {
+  flex: 1;
+  min-width: 0;
+}
+.time .tslug-fix {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.time .hint.ok {
+  color: var(--color-success-text);
+}
 
 /* ── Prévia do topo da página de conexão ── */
 .time .tpreview {

@@ -5,6 +5,11 @@ import {
   BRAND_COLOR_PATTERN,
   BRAND_LOGO_MAX_BYTES,
   type BrandBody,
+  type BrandSubdomainCheckBody,
+  CONNECT_SUBDOMAIN_RESERVED,
+  connectSubdomainUrl,
+  isValidConnectSubdomain,
+  normalizeConnectSubdomain,
   type TeamBody,
   type TeamInvite,
   type TeamInviteRole,
@@ -20,7 +25,8 @@ export interface FakeTimeOptions {
   readonly tier?: 'team' | 'brand' | 'none';
   readonly members?: readonly TeamMember[];
   readonly brand?: Partial<BrandBody>;
-  readonly domainAvailable?: boolean;
+  /** Endereços que já são de outras contas (para a consulta de disponibilidade). */
+  readonly takenSubdomains?: readonly string[];
 }
 
 const DAY = 86_400_000;
@@ -93,8 +99,7 @@ export function createFakeTime(options: FakeTimeOptions = {}): FakeTime {
       accent_on: null,
       accent_usable: true,
       logo: null,
-      domain: null,
-      domain_available: options.domainAvailable ?? false,
+      subdomain: null,
       ...options.brand,
     } satisfies BrandBody as BrandBody,
   };
@@ -124,6 +129,25 @@ export function createFakeTime(options: FakeTimeOptions = {}): FakeTime {
     const white = 1.05 / (l + 0.05);
     const dark = (l + 0.05) / (lum('#121212') + 0.05);
     return { on: white >= dark ? '#ffffff' : '#121212', usable: Math.max(white, dark) >= 4.5 };
+  };
+
+  const taken = new Set(options.takenSubdomains ?? []);
+  const checkSlug = (raw: string): BrandSubdomainCheckBody => {
+    const slug = normalizeConnectSubdomain(raw);
+    const reason = !isValidConnectSubdomain(slug)
+      ? 'invalid'
+      : CONNECT_SUBDOMAIN_RESERVED.has(slug)
+        ? 'reserved'
+        : taken.has(slug)
+          ? 'taken'
+          : null;
+    return {
+      slug,
+      available: reason === null,
+      current: state.brand.subdomain?.slug === slug,
+      reason,
+      url: reason === 'invalid' ? null : connectSubdomainUrl(slug),
+    };
   };
 
   return {
@@ -231,22 +255,36 @@ export function createFakeTime(options: FakeTimeOptions = {}): FakeTime {
       return state.brand;
     },
     logoUrl: (brand) => (brand.logo ? logo : null),
-    async setDomain(hostname) {
+    async checkSubdomain(raw) {
+      needBrand();
+      return checkSlug(raw);
+    },
+    async setSubdomain(raw) {
+      needBrand();
       needWrite();
+      const check = checkSlug(raw);
+      if (!check.available) {
+        throw problem(
+          422,
+          'validation_failed',
+          check.reason === 'taken'
+            ? 'Este endereço já é de outra conta do Zapet.'
+            : check.reason === 'reserved'
+              ? 'Este endereço é reservado do Zapet.'
+              : 'O endereço precisa ter de 3 a 30 letras minúsculas, números ou hífens.',
+          'Tente uma variação, como o nome da agência com a cidade.',
+        );
+      }
       state.brand = {
         ...state.brand,
-        domain: { hostname, status: 'pending', cname_target: 'clientes.zapet.dev' },
+        subdomain: { slug: check.slug, url: connectSubdomainUrl(check.slug) },
       };
       return state.brand;
     },
-    async checkDomain() {
-      const domain = state.brand.domain;
-      if (domain) state.brand = { ...state.brand, domain: { ...domain, status: 'active' } };
-      return state.brand;
-    },
-    async removeDomain() {
+    async removeSubdomain() {
+      needBrand();
       needWrite();
-      state.brand = { ...state.brand, domain: null };
+      state.brand = { ...state.brand, subdomain: null };
       return state.brand;
     },
   };

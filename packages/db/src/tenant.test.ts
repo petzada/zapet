@@ -38,6 +38,7 @@ const TABLES = [
   'agent_leads',
   'team_invites',
   'connect_brands',
+  'connect_subdomains',
 ] as const;
 
 interface Seed {
@@ -211,6 +212,11 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       "INSERT INTO connect_brands (tenant_id, display_name, accent_color) VALUES ($1, $2, '#0e7c66')",
       [tenantId, name],
     );
+    // Subdomínio da agência (F7-02b, migration 0028).
+    await tx.query('INSERT INTO connect_subdomains (slug, tenant_id) VALUES ($1, $2)', [
+      `agencia-${name}`,
+      tenantId,
+    ]);
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });
 }
@@ -403,6 +409,76 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
       tx.query('SELECT id FROM connect_links WHERE token_hash = $1', [hash(a.connectToken)]),
     );
     expect(leak).toEqual([]);
+  });
+
+  it('subdomínio da agência: único no Zapet, com quarentena de 30 dias depois de largado', async () => {
+    const holder = (slug: string) =>
+      db.withTenant(b.tenantId, (tx) =>
+        tx.query<{ tenant_id: string; is_current: boolean }>(
+          'SELECT tenant_id, is_current FROM app.connect_subdomain_holder($1)',
+          [slug],
+        ),
+      );
+    // B vê só de quem é o endereço do A, não a linha.
+    expect(await holder('agencia-a')).toEqual([{ tenant_id: a.tenantId, is_current: true }]);
+    expect(await holder('ninguem')).toEqual([]);
+    await expect(
+      db.withTenant(b.tenantId, (tx) =>
+        tx.query('INSERT INTO connect_subdomains (slug, tenant_id) VALUES ($1, $2)', [
+          'agencia-a',
+          b.tenantId,
+        ]),
+      ),
+    ).rejects.toThrow();
+    for (const slug of ['ab', '-abc', 'abc-', 'a--b', 'ABC', 'a.b.c', 'x'.repeat(31)]) {
+      await expect(
+        db.withTenant(b.tenantId, (tx) =>
+          tx.query('INSERT INTO connect_subdomains (slug, tenant_id) VALUES ($1, $2)', [
+            slug,
+            b.tenantId,
+          ]),
+        ),
+        slug,
+      ).rejects.toThrow();
+    }
+
+    // A larga o endereço: em quarentena, continua do A e o expurgo não apaga.
+    await db.withTenant(a.tenantId, (tx) =>
+      tx.query(
+        `UPDATE connect_subdomains SET created_at = now() - interval '40 days',
+                released_at = now() - interval '1 day' WHERE tenant_id = $1`,
+        [a.tenantId],
+      ),
+    );
+    expect(await holder('agencia-a')).toEqual([{ tenant_id: a.tenantId, is_current: false }]);
+    await db.withTenant(b.tenantId, (tx) =>
+      tx.query('SELECT app.purge_connect_subdomain($1)', ['agencia-a']),
+    );
+    expect(await holder('agencia-a')).toHaveLength(1);
+
+    // Passados 30 dias: livre, o expurgo apaga e B pode usar.
+    await db.withTenant(a.tenantId, (tx) =>
+      tx.query(
+        `UPDATE connect_subdomains SET released_at = now() - interval '31 days'
+          WHERE tenant_id = $1`,
+        [a.tenantId],
+      ),
+    );
+    expect(await holder('agencia-a')).toEqual([]);
+    await db.withTenant(b.tenantId, async (tx) => {
+      await tx.query('SELECT app.purge_connect_subdomain($1)', ['agencia-a']);
+      // Um atual por conta: o anterior do B vai para a quarentena.
+      await tx.query(
+        'UPDATE connect_subdomains SET released_at = now() WHERE tenant_id = $1 AND released_at IS NULL',
+        [b.tenantId],
+      );
+      await tx.query('INSERT INTO connect_subdomains (slug, tenant_id) VALUES ($1, $2)', [
+        'agencia-a',
+        b.tenantId,
+      ]);
+    });
+    expect(await holder('agencia-a')).toEqual([{ tenant_id: b.tenantId, is_current: true }]);
+    expect(await holder('agencia-b')).toEqual([{ tenant_id: b.tenantId, is_current: false }]);
   });
 
   it('a role da aplicação não lê schema_migrations nem cria tabela', async () => {

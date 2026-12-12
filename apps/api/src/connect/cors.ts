@@ -3,11 +3,13 @@
 // página não tem sessão nem cookie, a credencial é o token no caminho. Fora da lista, nenhum
 // `Access-Control-*` sai e o navegador barra a leitura.
 //
-// Domínio próprio (F7-02, D-14): a página aberta no domínio do cliente (`https://conectar.agencia...`)
-// também passa, se o domínio estiver ativo numa conta com a flag `connect.custom_domain` ligada.
+// Subdomínio da agência (F7-02b, D-14): a página aberta em `https://<slug>.zapet.dev` também passa,
+// por uma regex ancorada de um nível só (`connectSubdomainFromOrigin`), sem consulta ao banco e sem
+// credenciais. Origem com porta, `http://`, dois níveis ou nome reservado não passa. Se o slug é de
+// alguma conta, e se o link é dela, quem decide é a rota (`404` fora do endereço da conta).
+import { connectSubdomainFromOrigin } from '@zapet/contracts';
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../env.js';
-import { isActiveConnectDomain } from '../team/public.js';
 
 const ALLOW_METHODS = 'GET, POST';
 const ALLOW_HEADERS = 'Content-Type, Accept';
@@ -27,7 +29,7 @@ export function connectCors(): MiddlewareHandler<{ Bindings: Env }> {
     const origin = c.req.header('Origin');
     const allowed =
       origin !== undefined &&
-      (connectOrigins(c.env).includes(origin) || (await isActiveConnectDomain(c.env, origin)));
+      (connectOrigins(c.env).includes(origin) || connectSubdomainFromOrigin(origin) !== null);
 
     if (c.req.method === 'OPTIONS' && c.req.header('Access-Control-Request-Method')) {
       if (!allowed) return new Response(null, { status: 204, headers: { Vary: 'Origin' } });

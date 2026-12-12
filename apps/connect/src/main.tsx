@@ -1,6 +1,7 @@
 import '@zapet/ui/tokens.css';
 import '@zapet/ui/components.css';
 import './connect.css';
+import { connectSubdomainFromHost } from '@zapet/contracts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type ConnectApi, createConnectApi, tokenFromPath } from './api';
@@ -33,6 +34,7 @@ createRoot(root).render(
       token={tokenFromPath(window.location.pathname)}
       api={api}
       phoneDevice={phone}
+      agency={connectSubdomainFromHost(window.location.hostname)}
       {...(socket && { socket })}
     />
   </StrictMode>,
