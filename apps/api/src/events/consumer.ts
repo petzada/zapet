@@ -12,7 +12,10 @@
 // 5. Kill-switch (F6-05, D-142): quedas `logged_out` e trocas de número entram como sinais na
 //    mesma transação (idempotentes pelo `evt_...`); havendo sinal novo, a avaliação e a pausa
 //    automática rodam depois do commit, por melhor esforço.
-// 6. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
+// 6. Agente de IA (F8-04, D-138): mensagem recebida numa conversa de número com agente ligado vira
+//    execução na fila `zapet-agent-runs` (com atraso, para juntar a sequência), e a resposta do
+//    dono pelo celular pausa o agente naquela conversa. Na mesma transação: desfez, nada fica.
+// 7. Corpo grande apagado do R2 depois do sucesso (retenção só até o consumo).
 //
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
@@ -20,6 +23,12 @@ import { INGRESS_MEDIA_PREFIX, type IngressEvent, type IngressMedia } from '@zap
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
 import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
+import {
+  AGENT_DEBOUNCE_SECONDS,
+  type AgentQueue,
+  agentQueueFromEnv,
+} from '../agents/runtime/queue.js';
+import { agentWorkFromEvents } from '../agents/runtime/signals.js';
 import { notifyConnectLinks } from '../connect/events.js';
 import type { Env } from '../env.js';
 import { groupsEnabled } from '../groups/flag.js';
@@ -58,6 +67,8 @@ export interface ConsumerDeps {
   readonly groupMentions?: (tenantId: string) => boolean;
   /** Kill-switch (F6-05). Sem ele, os sinais de conexão não são gravados nem avaliados. */
   readonly killSwitch?: KillSwitch | undefined;
+  /** Fila do agente de IA (F8-04). Sem ela, o agente não responde nem pausa. */
+  readonly agents?: AgentQueue | null | undefined;
 }
 
 export type ProcessOutcome =
@@ -130,6 +141,12 @@ export async function processIngressEvent(
     const signals = deps.killSwitch
       ? await deps.killSwitch.recordEvents(tx, ctx.tenantId, translated.events)
       : 0;
+    if (deps.agents) {
+      const jobs = await agentWorkFromEvents(tx, ctx, translated.events);
+      for (const job of jobs) {
+        await deps.agents.send(job, { delaySeconds: AGENT_DEBOUNCE_SECONDS });
+      }
+    }
     return { ...translated, signals };
   });
 
@@ -215,6 +232,7 @@ export async function handleIngressQueue(
       live: env.LIVE_INSPECTOR,
       groupMentions: (tenantId) => groupsEnabled(env, tenantId),
       killSwitch: createKillSwitch(),
+      agents: agentQueueFromEnv(env),
     });
   } finally {
     await db.end();
