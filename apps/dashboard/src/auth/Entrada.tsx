@@ -332,7 +332,8 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
   const title = nextTitle(next);
   // Veio da autorização de uma ferramenta de IA (F5-08, ferramentas.html, S1): depois de entrar,
   // volta para ela. Sem sessão a página não sabe o nome da ferramenta.
-  const authorizing = next?.split(/[?#]/)[0] === paths.autorizar;
+  const nextPath = next?.split(/[?#]/)[0];
+  const authorizing = nextPath === paths.autorizar || nextPath === paths.cli;
 
   return (
     <div className="auth entrada">

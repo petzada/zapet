@@ -8,6 +8,7 @@ import type {
   ConnectedTool,
   FerramentasApi,
 } from '../api';
+import type { CliLoginApi, CliLoginView } from '../cli';
 import { FerramentasRequestError } from '../http';
 
 const MINUTE = 60_000;
@@ -185,6 +186,94 @@ export function createFakeFerramentas(options: FakeFerramentasOptions = {}): Fak
         ...tools,
       ];
       return { redirectUrl: `${redirectUri}?code=fake_code&state=fake`, authorizationId: id };
+    },
+  };
+}
+
+/* ── Login do terminal (F5-02) ── */
+
+export interface FakeCliLoginOptions {
+  /** Pedidos por código (`WDJB-MJHT`); padrão: um de outra rede e um da mesma rede. */
+  readonly logins?: CliLoginView[];
+  readonly now?: () => Date;
+  readonly signedOut?: boolean;
+  /** O pedido vence entre a página abrir e o clique. */
+  readonly expireOnDecide?: boolean;
+}
+
+export interface FakeCliLogin extends CliLoginApi {
+  readonly calls: { view: string[]; approve: [string, string][]; deny: string[] };
+}
+
+/** Pedido de exemplo: `WDJB-MJHT` de outra rede (São Paulo), como no quadro 06. */
+export function fakeCliLogin(
+  now: Date = new Date(),
+  rest: Partial<CliLoginView> = {},
+): CliLoginView {
+  return {
+    status: 'pending',
+    userCode: 'WDJB-MJHT',
+    deviceName: 'MacBook-da-Rafaela',
+    createdAt: new Date(now.getTime() - 40_000).toISOString(),
+    expiresAt: new Date(now.getTime() + 560_000).toISOString(),
+    requestIp: '200.155.10.24',
+    requestCountry: 'BR',
+    requestCity: 'São Paulo',
+    sameNetwork: false,
+    ...rest,
+  };
+}
+
+export function createFakeCliLogin(options: FakeCliLoginOptions = {}): FakeCliLogin {
+  const now = options.now ?? (() => new Date());
+  const logins = new Map(
+    (
+      options.logins ?? [
+        fakeCliLogin(now()),
+        fakeCliLogin(now(), { userCode: 'BCDF-GHJK', sameNetwork: true }),
+      ]
+    ).map((login) => [login.userCode, login]),
+  );
+  const calls: FakeCliLogin['calls'] = { view: [], approve: [], deny: [] };
+  const find = (code: string): CliLoginView => {
+    if (options.signedOut) {
+      throw new FerramentasRequestError(401, { code: 'invalid_api_key', detail: 'Sem sessão.' });
+    }
+    const login = logins.get(code);
+    if (!login) {
+      throw new FerramentasRequestError(404, {
+        code: 'not_found',
+        detail: 'Nenhum pedido de login com este código.',
+      });
+    }
+    return login;
+  };
+  const decide = (code: string, status: CliLoginView['status']): CliLoginView => {
+    const login = find(code);
+    const next: CliLoginView = {
+      ...login,
+      status: options.expireOnDecide
+        ? 'expired'
+        : login.status === 'pending'
+          ? status
+          : login.status,
+    };
+    logins.set(code, next);
+    return next;
+  };
+  return {
+    calls,
+    async view(code) {
+      calls.view.push(code);
+      return find(code);
+    },
+    async approve(code, projectId) {
+      calls.approve.push([code, projectId]);
+      return decide(code, 'approved');
+    },
+    async deny(code) {
+      calls.deny.push(code);
+      return decide(code, 'denied');
     },
   };
 }

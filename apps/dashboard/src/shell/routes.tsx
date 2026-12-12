@@ -49,6 +49,8 @@ export interface ShellRoutesOptions {
   readonly entrada?: ReactNode;
   /** Autorização das ferramentas de IA (F5-08), fora da casca. Sem ela, a rota não existe. */
   readonly autorizar?: ReactNode;
+  /** Autorização do terminal (F5-08 com a F5-02), fora da casca. Sem ela, a rota não existe. */
+  readonly terminal?: ReactNode;
   /** Página não encontrada dentro do painel (F2-27). */
   readonly notFound?: ReactNode;
   /** Entrar de novo sem sair da tela, no modal de sessão expirada (F2-27). */
@@ -92,5 +94,6 @@ export function shellRoutes(options: ShellRoutesOptions): RouteObject[] {
     },
     { path: paths.entrar, element: options.entrada ?? <EntradaStub /> },
     ...(options.autorizar ? [{ path: paths.autorizar, element: options.autorizar }] : []),
+    ...(options.terminal ? [{ path: paths.cli, element: options.terminal }] : []),
   ];
 }

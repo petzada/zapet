@@ -19,6 +19,14 @@ export type {
   ToolMode,
 } from './api';
 export {
+  type CliLoginApi,
+  type CliLoginStatus,
+  type CliLoginView,
+  createCliLoginApi,
+  normalizeCliCode,
+  toCliLoginView,
+} from './cli';
+export {
   CAN,
   CANNOT,
   cursorInstallLink,
@@ -45,3 +53,4 @@ export {
   FerramentasRequestError,
   toConnectedTool,
 } from './http';
+export { countryName, placeText, Terminal, type TerminalProps } from './Terminal';

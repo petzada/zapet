@@ -13,7 +13,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
-import { Autorizar, createFerramentasApi, type FerramentasApi } from './ferramentas';
+import {
+  Autorizar,
+  type CliLoginApi,
+  createCliLoginApi,
+  createFerramentasApi,
+  type FerramentasApi,
+  Terminal,
+} from './ferramentas';
 import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import { createInstanciasApi, Instancias, type InstanciasApi } from './instancias';
 import { createKeysApi, Keys, type KeysApi } from './keys';
@@ -21,6 +28,7 @@ import { createPlaygroundApi, Playground, type PlaygroundApi } from './playgroun
 import {
   createProjectsApi,
   createSessionApi,
+  type ProjectsApi,
   type ShellServices,
   shellRoutes,
   workspaceFromProjects,
@@ -49,6 +57,8 @@ interface Services {
     readonly apiOrigin: string;
     readonly redirect?: (url: string) => void;
   };
+  /** Autorizar o terminal (F5-02): rotas `/dashboard/cli-login/*`, ou o fake no dev. */
+  readonly terminal?: { readonly api: CliLoginApi; readonly projects: ProjectsApi };
 }
 
 async function services(): Promise<Services> {
@@ -125,6 +135,11 @@ async function services(): Promise<Services> {
         // No dev não há ferramenta esperando: a página fica no "conectado".
         redirect: () => undefined,
       },
+      // `/cli?code=WDJB-MJHT` é um pedido de outra rede; `/cli?code=BCDF-GHJK`, da mesma rede.
+      terminal: {
+        api: ferramentasFakes.createFakeCliLogin(),
+        projects: { list: async () => [...workspace.projects] },
+      },
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -150,18 +165,27 @@ async function services(): Promise<Services> {
     keys: createKeysApi({ baseUrl: apiUrl }),
     playground: { api: createPlaygroundApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
     ferramentas: { api: createFerramentasApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
+    terminal: {
+      api: createCliLoginApi({ baseUrl: apiUrl }),
+      projects: createProjectsApi({ baseUrl: apiUrl }),
+    },
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada, inicio, instancias, webhooks, keys, playground, ferramentas } =
+const { shell, entrada, inicio, instancias, webhooks, keys, playground, ferramentas, terminal } =
   await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,
     entrada: <Entrada services={entrada} />,
+    ...(terminal && {
+      terminal: (
+        <Terminal api={terminal.api} session={shell.session} projects={terminal.projects} />
+      ),
+    }),
     ...(ferramentas && {
       autorizar: (
         <Autorizar
