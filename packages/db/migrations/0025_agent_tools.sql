@@ -12,7 +12,7 @@
 --   precisam de lista fechada: `customer_api` (URL do sistema do cliente, descrição e schema da
 --   resposta), `google_calendar` (agenda, fuso, duração e horário) e `labels` (etiquetas que o
 --   agente pode usar). Segredo de terceiro (token do sistema do cliente, refresh token do Google)
---   fica só cifrado pela aplicação (AES-GCM com a chave do secret `AGENT_SECRETS_KEY` do Worker,
+--   fica só cifrado pela aplicação (AES-GCM, chave HKDF do secret `AGENT_SECRETS_KEY` do Worker,
 --   amarrado a tenant, agente e tipo); o banco nunca vê o valor em claro.
 -- - `agent_leads`: o contato salvo pelo agente (`save_lead`) e as etiquetas da conversa
 --   (`labels`), um por conversa do número. É dado do cliente do Zapet: sai junto quando a
@@ -65,7 +65,7 @@ CREATE TABLE public.agent_integrations (
   kind text NOT NULL CHECK (kind IN ('customer_api', 'google_calendar', 'labels')),
   -- Configuração validada na API (sem segredo): URL, descrição, schema, agenda, etiquetas.
   config jsonb NOT NULL CHECK (jsonb_typeof(config) = 'object'),
-  -- `v1:<iv base64>:<cifrado base64>`. Nunca o segredo em claro.
+  -- `v1:<id da chave>:<iv base64>:<cifrado base64>` (id da chave para rotação). Nunca em claro.
   secret_ciphertext text CHECK (secret_ciphertext LIKE 'v1:%'),
   -- Google Agenda: `pending` até o OAuth voltar; `connected` com o refresh token cifrado.
   status text NOT NULL DEFAULT 'connected' CHECK (status IN ('pending', 'connected')),

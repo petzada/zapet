@@ -853,6 +853,20 @@ describe('agente: ferramentas (F8-05)', { timeout: 120_000 }, () => {
     );
     expect(rows).toHaveLength(0);
 
+    // LGPD (F3-08): o lead entra na exportação da conversa e sai quando ela é apagada.
+    const lead = page.data[0] as { instance_id: string; chat_id: string };
+    const dataPath = `/v1/instances/${lead.instance_id}/chats/${lead.chat_id}/data`;
+    const validateExport = schema('InboxChatExport');
+    const exported = await api(owner.live, 'GET', dataPath);
+    const exportBody = (await exported.json()) as { agent_leads: Record<string, unknown>[] };
+    expect(exported.status).toBe(200);
+    expect(validateExport(exportBody), JSON.stringify(validateExport.errors)).toBe(true);
+    expect(exportBody.agent_leads).toHaveLength(1);
+    expect(exportBody.agent_leads[0]).toMatchObject({ name: 'Maria', labels: ['quente'] });
+    expect((await api(owner.live, 'DELETE', dataPath)).status).toBe(200);
+    const afterDelete = await api(owner.live, 'GET', `/v1/agents/${pub}/leads`);
+    expect(((await afterDelete.json()) as { data: unknown[] }).data).toHaveLength(0);
+
     const logText = JSON.stringify(logs);
     expect(logText).not.toContain('maria@exemplo.com.br');
     expect(logText).not.toContain('Plano mensal');

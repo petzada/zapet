@@ -75,6 +75,7 @@ export interface Env extends EmailEnv {
   /**
    * Chave que cifra os tokens das integrações do agente no banco (token do sistema do cliente,
    * refresh token da Google Agenda), 32+ caracteres (secret, F8-05). Sem ela, nada é guardado.
+   * Rotação: várias chaves separadas por vírgula; a primeira cifra, todas abrem.
    * A Google Agenda usa o mesmo cliente OAuth do login (`GOOGLE_CLIENT_ID`/`SECRET`).
    */
   readonly AGENT_SECRETS_KEY?: string;

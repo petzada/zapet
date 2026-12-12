@@ -98,9 +98,7 @@ export async function pkceVerifier(masterKey: string, nonce: string): Promise<st
 
 /** `code_challenge` S256 do verifier. */
 export async function pkceChallenge(verifier: string): Promise<string> {
-  return base64url(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier))),
-  );
+  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier))));
 }
 
 /** Carga do `state` do OAuth: quem pediu, qual agente, nonce de uso único e validade. */
@@ -192,7 +190,12 @@ async function derive(masterKey: string, label: string): Promise<ArrayBuffer> {
     'deriveBits',
   ]);
   return crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('zapet-agent-secrets'), info: encoder.encode(label) },
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: encoder.encode('zapet-agent-secrets'),
+      info: encoder.encode(label),
+    },
     ikm,
     256,
   );

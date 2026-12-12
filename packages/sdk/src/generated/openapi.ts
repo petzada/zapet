@@ -1401,6 +1401,10 @@ export interface InboxChatExport {
    */
   messages: InboxMessage[];
   /**
+   * Lead e etiquetas que o agente de IA salvou nesta conversa (F8-05). Vazio se não há.
+   */
+  agent_leads: AgentLead[];
+  /**
    * `true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram.
    */
   truncated: boolean;
