@@ -1557,7 +1557,7 @@ components:
         detail: A franquia da conta é de 1 instância de produção, e todas estão em uso.
         instance: /v1/instances
         code: quota_exceeded
-        hint: Confirme uma instância extra (R$ 39,90/mês, pró-rata) no painel, em Instâncias. Pela API, nenhuma instância é criada acima da franquia.
+        hint: "Confirme um número extra no painel, em Instâncias, pelo unitário do plano API: R$ 37,00/mês, pró-rata (D-134). Pela API, nenhuma instância é criada acima da franquia."
         request_id: req_3Kp7Yd
 
     ProblemIdempotencyKeyReused:

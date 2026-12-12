@@ -12,6 +12,7 @@ import {
   formatBRL,
   formatCount,
   hasFeature,
+  MAX_EXTRAS_WITHOUT_REVIEW,
   PLAN_FEATURES,
   PLANS,
   type PlanFeature,
@@ -226,8 +227,12 @@ describe('recommendPlan · linha Agentes', () => {
       '**Agentes 10 + 2 números extras: R$ 596,40/mês**, R$ 49,70 por número. Acima de 10, vale conversar sobre o Agência.',
     ],
     [
-      50,
-      'Com **50+ números**, o plano é o **Agência**, com modelo de ponta e preço combinado por volume. Fale com a gente pelo chat.',
+      15,
+      '**Agentes 10 + 5 números extras: R$ 745,50/mês**, R$ 49,70 por número. Acima de 10, vale conversar sobre o Agência.',
+    ],
+    [
+      16,
+      'Com **16+ números**, o plano é o **Agência**, com modelo de ponta e preço combinado por volume. Fale com a gente pelo chat.',
     ],
   ];
 
@@ -238,7 +243,7 @@ describe('recommendPlan · linha Agentes', () => {
   });
 
   it('plano e extras de cada caso', () => {
-    const resumo = [1, 2, 3, 4, 7, 8, 10, 12, 50].map((n) => {
+    const resumo = [1, 2, 3, 4, 7, 8, 10, 12, 15, 16, 50].map((n) => {
       const r = recommendPlan(n, 'agents');
       return [n, r.plan, r.kind === 'self_serve' ? r.extras : null];
     });
@@ -251,6 +256,8 @@ describe('recommendPlan · linha Agentes', () => {
       [8, 'agents_10', 0],
       [10, 'agents_10', 0],
       [12, 'agents_10', 2],
+      [15, 'agents_10', 5],
+      [16, 'agency', null],
       [50, 'agency', null],
     ]);
   });
@@ -259,24 +266,31 @@ describe('recommendPlan · linha Agentes', () => {
     expect(recommendPlan(9, 'agents').text).toContain('aqui sobra 1 vaga.');
   });
 
-  it('49 ainda é Agentes 10 com extras, com milhar no preço', () => {
-    expect(recommendPlan(49, 'agents').text).toBe(
-      'Agentes 10 + 39 números extras: R$ 2.435,30/mês, R$ 49,70 por número. Acima de 10, vale conversar sobre o Agência.',
-    );
+  it('nunca recomenda mais de 5 extras sem análise (D-86): acima disso, o Agência', () => {
+    expect(AGENCY_FROM).toBe(16);
+    for (let n = 1; n <= 500; n++) {
+      const r = recommendPlan(n, 'agents');
+      if (r.kind === 'self_serve') {
+        expect(r.extras).toBeLessThanOrEqual(MAX_EXTRAS_WITHOUT_REVIEW);
+        expect(n).toBeLessThan(AGENCY_FROM);
+      } else {
+        expect(n).toBeGreaterThanOrEqual(AGENCY_FROM);
+      }
+    }
   });
 
-  it('Agência a partir de 50, sem preço nenhum no texto (D-85)', () => {
-    for (const n of [AGENCY_FROM, 60, 500]) {
+  it('Agência a partir de 16, sem preço nenhum no texto (D-85)', () => {
+    for (const n of [AGENCY_FROM, 49, 60, 500]) {
       const r = recommendPlan(n, 'agents');
       expect(r.kind).toBe('agency');
       expect(r.text).not.toMatch(/R\$/);
-      expect(r.text).toContain('50+ números');
+      expect(r.text).toContain('16+ números');
       expect(r.text).toContain('modelo de ponta');
       if (r.kind === 'agency') expect(r.cta).toBe('Falar com a gente');
     }
   });
 
-  it('o recomendado é sempre o mais barato da linha no total do mês, de 1 a 49', () => {
+  it('o recomendado é sempre o mais barato da linha no total do mês, de 1 a 15', () => {
     for (let n = 1; n < AGENCY_FROM; n++) {
       const r = recommendPlan(n, 'agents');
       if (r.kind !== 'self_serve') throw new Error('esperava autoatendimento');

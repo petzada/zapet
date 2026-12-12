@@ -15,7 +15,7 @@ import { WaitlistLink } from './WaitlistLink.tsx';
 /** Quadro 01 abre com 3 números: Agentes 3 em destaque. */
 const START_NUMBERS = 3;
 
-/** O contador fica entre 1 e "50+"; a conta em si é do @zapet/pricing (F1-02). */
+/** O contador fica entre 1 e "16+" (`AGENCY_FROM`); a conta em si é do @zapet/pricing (F1-02). */
 export function clampNumbers(n: number): number {
   if (!Number.isFinite(n)) return MIN_NUMBERS;
   return Math.min(AGENCY_FROM, Math.max(MIN_NUMBERS, Math.trunc(n)));

@@ -139,21 +139,21 @@ describe('preços (quadros 06 e 07)', () => {
     expect(picked()[0]).toContain('Agentes 10');
   });
 
-  it('o botão de menos desliga em 1 e o de mais em 50+', () => {
+  it('o botão de menos desliga em 1 e o de mais em 16+', () => {
     const { root, more, less, press } = pricing();
     press(less, 5);
     expect(section(root, '.stepper .v').textContent).toBe('1');
     expect((less as HTMLButtonElement).disabled).toBe(true);
     press(more, 60);
-    expect(section(root, '.stepper .v').textContent).toBe('50+');
+    expect(section(root, '.stepper .v').textContent).toBe('16+');
     expect((more as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('50+: Agência, com "Falar com a gente" e nenhum preço (D-85)', () => {
+  it('16+: Agência, com "Falar com a gente" e nenhum preço (D-85)', () => {
     const { root, more, out, picked, press } = pricing();
     press(more, 60);
     expect(out.textContent).toBe(
-      'Com 50+ números, o plano é o Agência, com modelo de ponta e preço combinado por volume. Fale com a gente pelo chat.',
+      'Com 16+ números, o plano é o Agência, com modelo de ponta e preço combinado por volume. Fale com a gente pelo chat.',
     );
     expect(
       within(section(root, '.reco')).getByRole('link', { name: 'Falar com a gente' }),

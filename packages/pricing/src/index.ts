@@ -62,8 +62,8 @@ export const FRONTIER_MODEL_LABEL = 'modelo de ponta';
 /** Menor quantidade aceita pelo recomendador. */
 export const MIN_NUMBERS = 1;
 
-/** Na linha Agentes, a partir daqui o recomendador indica o Agência, sem preço (D-85). */
-export const AGENCY_FROM = 50;
+/** Extras que uma conta compra sozinha; acima disso, só depois de análise (D-86, D-134). */
+export const MAX_EXTRAS_WITHOUT_REVIEW = 5;
 
 export function getPlan(id: SelfServePlanId): SelfServePlan {
   const plan = PLANS.find((p) => p.id === id);
@@ -106,6 +106,13 @@ export function agencyUnitCents(contract: {
   }
   return Math.round(contract.monthlyCents / contract.included);
 }
+
+/**
+ * Na linha Agentes, a partir daqui o recomendador indica o Agência, sem preço (D-85): o maior
+ * degrau com o teto de extras sem análise (D-86) já não cabe. 10 + 5 extras = 15; com 16, Agência.
+ */
+export const AGENCY_FROM =
+  Math.max(...plansOf('agents').map((p) => p.included)) + MAX_EXTRAS_WITHOUT_REVIEW + 1;
 
 /** Total do mês de um plano de autoatendimento com `numbers` números (plano + extras). */
 export function planTotalCents(id: SelfServePlanId, numbers: number): number {
@@ -370,16 +377,16 @@ export function planOptions(numbers: number, line: PlanLine = 'api'): PlanOption
 /**
  * Recomenda o plano da linha que sai mais barato no total do mês.
  * - API: R$ 37 por número, qualquer quantidade; a frase compara com o agente de IA.
- * - Agentes: o degrau mais barato com extras pelo unitário (D-134); de 50 números em diante,
- *   indica o Agência sem mostrar preço (D-85).
+ * - Agentes: o degrau mais barato com extras pelo unitário (D-134), sem passar do teto de extras
+ *   sem análise (D-86); quando nenhum degrau cabe (a partir de `AGENCY_FROM`), indica o Agência
+ *   sem mostrar preço (D-85).
  */
 export function recommendPlan(numbers: number, line: PlanLine = 'api'): Recommendation {
   assertNumbers(numbers);
 
-  if (line === 'agents' && numbers >= AGENCY_FROM) return agencyRecommendation(numbers);
-
   const options = planOptions(numbers, line);
-  const best = options[0] as PlanOption;
+  const best = options.find((o) => o.extras <= MAX_EXTRAS_WITHOUT_REVIEW);
+  if (!best) return agencyRecommendation(numbers);
   const perNumberCents = Math.round(best.totalCents / numbers);
 
   const extrasText =

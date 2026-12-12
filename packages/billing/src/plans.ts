@@ -7,6 +7,7 @@ import {
   BASE_RETENTION_DAYS,
   getPlan,
   isRetentionDays,
+  MAX_EXTRAS_WITHOUT_REVIEW,
   type PlanId,
   type RetentionDays,
   retentionAddonCents,
@@ -14,8 +15,8 @@ import {
 } from '@zapet/pricing';
 import { MIN_CHARGE_CENTS } from './abacatepay/gateway.js';
 
-/** Extras que uma conta compra sozinha. Acima disso, só depois de análise (D-86, D-134). */
-export const MAX_EXTRAS_WITHOUT_REVIEW = 5;
+/** Extras que uma conta compra sozinha (D-86, D-134). Mora no `@zapet/pricing`, que o recomendador também usa. */
+export { MAX_EXTRAS_WITHOUT_REVIEW };
 
 /** Contrato do Agência: franquia e preço combinados com vendas (D-85). */
 export interface AgencyContract {
