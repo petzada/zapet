@@ -316,8 +316,8 @@ async function sendThroughPublicRoute(
 }
 
 /** Gasta uma ficha de leitura da credencial; sem ficha, `rate_limited` com `retry_after`. */
-async function consumeRead(
-  ctx: MessageToolsContext,
+export async function consumeRead(
+  ctx: Pick<MessageToolsContext, 'auth' | 'logger' | 'requestId'>,
   client: Pick<RateLimitClient, 'consume'> | null,
   tool: string,
 ): Promise<void> {
