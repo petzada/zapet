@@ -11,13 +11,10 @@
 import type { WebhookEvent } from '@zapet/contracts';
 import type { TenantTx } from '@zapet/db';
 import type { InstanceContext } from '../../events/chats.js';
+import { pauseAgentConversation } from './pause.js';
 import type { AgentQueueMessage } from './queue.js';
 
-/**
- * Quanto o agente fica pausado numa conversa depois da última resposta do dono pelo celular.
- * Constante no código (D-110).
- */
-export const AGENT_HANDOFF_PAUSE_HOURS = 12;
+export { AGENT_HANDOFF_PAUSE_HOURS } from './pause.js';
 
 const MESSAGE_ID_RE = /^msg_[A-Za-z0-9]{22}$/;
 const CHAT_ID_RE = /^chat_[A-Za-z0-9]{22}$/;
@@ -74,25 +71,10 @@ export async function agentWorkFromEvents(
     // Transbordo pelo celular: pausa a conversa e descarta a execução desta entrega.
     jobs.delete(chatId);
     const messageId = typeof data.message_id === 'string' ? data.message_id : null;
-    await tx.query(
-      `INSERT INTO agent_conversations
-         (tenant_id, instance_id, chat_id, paused_until, paused_reason, paused_message_id)
-       VALUES ($1, $2, $3, now() + make_interval(hours => $4), 'phone', $5)
-       ON CONFLICT (instance_id, chat_id) DO UPDATE
-         SET paused_until = GREATEST(
-               COALESCE(agent_conversations.paused_until, EXCLUDED.paused_until),
-               EXCLUDED.paused_until),
-             paused_reason = 'phone',
-             paused_message_id = EXCLUDED.paused_message_id,
-             updated_at = now()`,
-      [
-        ctx.tenantId,
-        ctx.instanceId,
-        chatId,
-        AGENT_HANDOFF_PAUSE_HOURS,
-        messageId && MESSAGE_ID_RE.test(messageId) ? messageId : null,
-      ],
-    );
+    await pauseAgentConversation(tx, ctx, chatId, {
+      reason: 'phone',
+      messageId: messageId && MESSAGE_ID_RE.test(messageId) ? messageId : null,
+    });
   }
   return [...jobs.values()];
 }
