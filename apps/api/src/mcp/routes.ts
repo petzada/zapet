@@ -87,7 +87,10 @@ async function serveWithOAuth(
 ): Promise<Response> {
   const { auth, db, config } = instance;
   const resource = mcpResource(config.baseURL);
-  // Tipo do `verification` do Better Auth difere entre o core e o plugin; o objeto é o mesmo.
+  // Só tipo: o `requireMcpAuth` declara `options.verification` como `{ storeInDatabase? }` (para o
+  // guarda de replay do DPoP), e o nosso traz `modelName`/`fields`; o TypeScript recusa por não
+  // haver propriedade em comum. Em tempo de execução ele lê só `$context` (baseURL, plugin `jwt`
+  // e as chaves locais), que é o mesmo objeto. Uma cópia só de `better-auth` no lockfile.
   const protect = requireMcpAuth(
     auth as unknown as Parameters<typeof requireMcpAuth>[0],
     async (request, claims) => {

@@ -21,6 +21,12 @@ export const AUTHORIZATION_CLAIM = 'https://zapet.dev/mcp_authorization';
 export const MCP_SCOPES = ['openid', 'offline_access'] as const;
 /** Access token curto: a desconexão corta na hora de qualquer jeito (o MCP confere o banco). */
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+/**
+ * Registro dinâmico aberto (RFC 7591), por IP (`cf-connecting-ip`): uma ferramenta se registra
+ * uma vez por conexão, então 10 por hora sobra para uso normal e segura o abuso (PLANO §1.2
+ * regra 8). Abaixo do padrão do plugin (5 por minuto).
+ */
+export const CLIENT_REGISTRATION_RATE_LIMIT = { window: 60 * 60, max: 10 } as const;
 /** A escolha de projeto e modo vale até o primeiro token sair, como o pedido OAuth (10 min). */
 export const PENDING_AUTHORIZATION_TTL_SECONDS = 10 * 60;
 

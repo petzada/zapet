@@ -25,6 +25,7 @@ import { fromPublicId, toPublicId } from '../ids.js';
 import { openAuthInstance } from './auth-instance.js';
 import {
   createPendingAuthorization,
+  discardPendingAuthorization,
   listAuthorizations,
   type McpAuthorization,
   type McpMode,
@@ -89,7 +90,7 @@ export function mcpDashboardRoutes(): Hono<McpDashboardEnv> {
     const input = await readAuthorize(c.req.raw);
     const account = c.get('account');
     const db = c.get('db');
-    let authorizationId: string | null = null;
+    let pendingId: string | null = null;
     if (input.accept) {
       const projectId = await requireProject(db, account.tenantId, input.projectId);
       const clientId = new URLSearchParams(input.oauthQuery).get('client_id');
@@ -109,12 +110,19 @@ export function mcpDashboardRoutes(): Hono<McpDashboardEnv> {
         clientId,
         clientName: client.name,
       });
-      authorizationId = toPublicId('mcpa', pending.id);
+      pendingId = pending.id;
     }
-    const redirectUrl = await consent(c, input.accept, input.oauthQuery);
+    let redirectUrl: string;
+    try {
+      redirectUrl = await consent(c, input.accept, input.oauthQuery);
+    } catch (error) {
+      // Pedido OAuth expirado ou adulterado: a escolha não fica esperando um código que não sai.
+      if (pendingId) await discardPendingAuthorization(db, account.tenantId, pendingId);
+      throw error;
+    }
     return send(c, {
       redirect_url: redirectUrl,
-      authorization_id: authorizationId,
+      authorization_id: pendingId ? toPublicId('mcpa', pendingId) : null,
     } satisfies McpAuthorizeResultBody);
   });
 

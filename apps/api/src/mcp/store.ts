@@ -107,6 +107,25 @@ export async function createPendingAuthorization(
   });
 }
 
+/**
+ * Descarta uma escolha ainda pendente (o consentimento falhou: pedido OAuth expirado ou
+ * adulterado). Não toca autorização que já vale.
+ */
+export async function discardPendingAuthorization(
+  db: Db,
+  tenantId: string,
+  authorizationId: string,
+): Promise<void> {
+  if (!isUuid(authorizationId)) return;
+  await db.withTenant(tenantId, (tx) =>
+    tx.query(
+      `UPDATE mcp_authorizations SET revoked_at = now(), auth_session_id = NULL
+        WHERE tenant_id = $1 AND id = $2 AND authorized_at IS NULL AND revoked_at IS NULL`,
+      [tenantId, authorizationId],
+    ),
+  );
+}
+
 /** Escolha pendente da sessão do painel, dentro dos 10 minutos. `null` se não há. */
 export async function findPendingAuthorization(
   db: Db,

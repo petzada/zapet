@@ -16,6 +16,7 @@ import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTHORIZATION_CLAIM,
   authorizePageUrl,
+  CLIENT_REGISTRATION_RATE_LIMIT,
   MCP_SCOPES,
   mcpResource,
 } from './config.js';
@@ -60,6 +61,12 @@ export function mcpOAuthPlugins(input: McpOAuthInput) {
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
       clientRegistrationDefaultApplicationType: 'infer',
+      // Registro aberto com teto por IP (o limite do Better Auth já está ligado, no banco).
+      rateLimit: { register: { ...CLIENT_REGISTRATION_RATE_LIMIT } },
+      // Ninguém gerencia cliente OAuth pela sessão do painel (`/oauth2/create-client`,
+      // `get-clients`, `update-client`...): as ferramentas só entram pelo registro dinâmico,
+      // que não leva sessão. Sem isto, qualquer conta logada criaria clientes sem o teto acima.
+      clientPrivileges: () => false,
       // Better Auth criado por requisição: a semeadura do recurso não relê o banco a cada vez.
       resourceSeedScope: 'process',
       schema: OAUTH_SCHEMA,

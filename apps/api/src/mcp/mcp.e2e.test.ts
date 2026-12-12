@@ -22,7 +22,7 @@ import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
-import { AUTHORIZATION_CLAIM } from './config.js';
+import { AUTHORIZATION_CLAIM, CLIENT_REGISTRATION_RATE_LIMIT } from './config.js';
 import { MCP_TOOL_NAMES } from './server.js';
 
 const BASE = 'http://localhost:8787';
@@ -79,6 +79,13 @@ describe('E2E: MCP remoto com OAuth por projeto e modo (F5-03)', () => {
     const req = new Request(new URL(path, BASE), init);
     ip += 1;
     req.headers.set('cf-connecting-ip', `10.9.${Math.floor(ip / 250)}.${(ip % 250) + 1}`);
+    return app.request(req, undefined, env);
+  };
+
+  /** Mesma requisição, mas sempre do mesmo IP (para o limite por IP). */
+  const requestFrom = (from: string, path: string, init?: RequestInit) => {
+    const req = new Request(new URL(path, BASE), init);
+    req.headers.set('cf-connecting-ip', from);
     return app.request(req, undefined, env);
   };
 
@@ -609,6 +616,151 @@ describe('E2E: MCP remoto com OAuth por projeto e modo (F5-03)', () => {
       await request('/dashboard/mcp/authorizations', { headers: { Cookie: ana.cookie } })
     ).json()) as { data: { id: string }[] };
     expect(again.data.some((a) => a.id === authorizationId)).toBe(false);
+  });
+
+  it('PKCE obrigatório e redirect_uri exato: nenhum código sai fora disso', async () => {
+    const clientId = await registerClient('Cursor');
+    const base = {
+      response_type: 'code',
+      client_id: clientId,
+      scope: 'openid offline_access',
+      state: 'estado',
+      resource: `${BASE}/mcp`,
+    };
+    // Sem code_challenge: volta para a ferramenta com invalid_request, sem código.
+    const noPkce = await request(
+      `/auth/oauth2/authorize?${new URLSearchParams({ ...base, redirect_uri: REDIRECT_URI })}`,
+      { redirect: 'manual', headers: { Cookie: ana.cookie } },
+    );
+    const back = new URL(String(noPkce.headers.get('Location')));
+    expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
+    expect(back.searchParams.get('error')).toBe('invalid_request');
+    expect(back.searchParams.get('code')).toBeNull();
+    // Com `plain`: recusado também (só S256).
+    const plain = await request(
+      `/auth/oauth2/authorize?${new URLSearchParams({
+        ...base,
+        redirect_uri: REDIRECT_URI,
+        code_challenge: 'a'.repeat(43),
+        code_challenge_method: 'plain',
+      })}`,
+      { redirect: 'manual', headers: { Cookie: ana.cookie } },
+    );
+    expect(String(plain.headers.get('Location'))).not.toContain('code=');
+    // redirect_uri fora do registrado: nunca redireciona para ele.
+    const { challenge } = await pkce();
+    for (const other of ['https://malicioso.test/callback', 'http://127.0.0.1:33418/outro']) {
+      const wrong = await request(
+        `/auth/oauth2/authorize?${new URLSearchParams({
+          ...base,
+          redirect_uri: other,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        })}`,
+        { redirect: 'manual', headers: { Cookie: ana.cookie } },
+      );
+      expect(String(wrong.headers.get('Location') ?? '')).not.toContain(
+        new URL(other).host + new URL(other).pathname,
+      );
+    }
+    // Código trocado sem o verifier certo: recusado.
+    const flow = await pkce();
+    const page = await startAuthorize(ana, clientId, flow.challenge);
+    const done = await authorizeOnPanel(ana, page, {
+      accept: true,
+      project_id: ana.projectId,
+      mode: 'test',
+    });
+    const code = new URL(
+      ((await done.json()) as { redirect_url: string }).redirect_url,
+    ).searchParams.get('code');
+    const badVerifier = await request('/auth/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: String(code),
+        redirect_uri: REDIRECT_URI,
+        client_id: clientId,
+        code_verifier: `${flow.verifier}x`,
+        resource: `${BASE}/mcp`,
+      }),
+    });
+    expect(badVerifier.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('pedido OAuth adulterado: 400 e a escolha pendente não sobra', async () => {
+    const clientId = await registerClient('Cursor');
+    const { challenge } = await pkce();
+    const page = await startAuthorize(ana, clientId, challenge);
+    const tampered = new URLSearchParams(page.search);
+    tampered.set('scope', 'openid offline_access profile');
+    const response = await request('/dashboard/mcp/authorize', {
+      method: 'POST',
+      headers: { Cookie: ana.cookie, Origin: PANEL, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accept: true,
+        project_id: ana.projectId,
+        mode: 'live',
+        oauth_query: tampered.toString(),
+      }),
+    });
+    await expectProblem(response, 400, 'invalid_request');
+    const pending = await db.withTenant(ana.tenantId, (tx) =>
+      tx.query<{ id: string }>(
+        `SELECT id FROM mcp_authorizations
+          WHERE tenant_id = $1 AND authorized_at IS NULL AND revoked_at IS NULL`,
+        [ana.tenantId],
+      ),
+    );
+    expect(pending).toEqual([]);
+  });
+
+  it('registro aberto com teto por IP; gestão de clientes pela sessão fechada', async () => {
+    const body = JSON.stringify({
+      client_name: 'Robô',
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: 'none',
+    });
+    const statuses: number[] = [];
+    for (let i = 0; i <= CLIENT_REGISTRATION_RATE_LIMIT.max; i += 1) {
+      const registered = await requestFrom('10.77.0.1', '/auth/oauth2/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      statuses.push(registered.status);
+    }
+    expect(statuses.slice(0, -1).every((s) => s < 300)).toBe(true);
+    expect(statuses.at(-1)).toBe(429);
+    // Outro IP continua registrando.
+    expect(
+      (
+        await requestFrom('10.77.0.2', '/auth/oauth2/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        })
+      ).status,
+    ).toBeLessThan(300);
+
+    // Conta logada não cria, lista nem altera cliente OAuth pela sessão.
+    const created = await request('/auth/oauth2/create-client', {
+      method: 'POST',
+      headers: { Cookie: ana.cookie, Origin: PANEL, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Meu', redirect_uris: [REDIRECT_URI] }),
+    });
+    expect(created.status).toBe(401);
+    const listed = await request('/auth/oauth2/get-clients', { headers: { Cookie: ana.cookie } });
+    expect(listed.status).toBe(401);
+  });
+
+  it('o access token do MCP só vale no /mcp', { timeout: 60_000 }, async () => {
+    const { tokens } = await connectTool(ana, { project_id: lojaB, mode: 'test' }, 'Claude');
+    const auth = { Authorization: `Bearer ${tokens.access_token}` };
+    await expectProblem(await request('/v1/instances', { headers: auth }), 401, 'invalid_api_key');
+    const panel = await request('/dashboard/mcp/authorizations', { headers: auth });
+    expect(panel.status).toBe(401);
   });
 
   it('a key no Authorization continua valendo para automação (D-94)', async () => {
