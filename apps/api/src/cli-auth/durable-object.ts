@@ -3,7 +3,7 @@
 // "entregar ao CLI" nunca correm entre si, e a entrega acontece uma vez só.
 //
 // Protocolo interno (o DO só é alcançado pelo binding `CLI_LOGIN`; corpos em JSON):
-// - `POST /start`   `{ device_hash, device_name, ttl_ms, interval_ms }` → `201`, ou `409` se o
+// - `POST /start`   `{ device_hash, device_name, origin, ttl_ms, interval_ms }` → `201`, ou `409` se o
 //                   código já tem um pedido (o Worker sorteia outro).
 // - `POST /poll`    `{ device_hash }` → `CliPollResult`. Aprovado: marca como entregue e devolve
 //                   a autorização (o Worker cria a key). Segredo errado conta falha; na 5ª, o
@@ -13,12 +13,14 @@
 // - `POST /decide`  `{ decision: 'approve' | 'deny', grant? }` → `CliLoginView`. Só muda pedido
 //                   pendente e dentro do prazo; nos outros casos, devolve como está.
 //
-// Guarda só hashes, o nome do aparelho e a autorização (tenant, projeto, modo e e-mail): nunca a
+// Guarda só hashes, o nome do aparelho, de onde veio o pedido (IP, país e cidade, para o painel
+// mostrar contra phishing; some com o pedido) e a autorização (tenant, projeto, modo e e-mail): nunca a
 // key, que nasce na entrega. Um alarme apaga tudo 1 h depois do vencimento. Nada de log.
 // Classe sem herdar de `DurableObject`, como o `LiveInspector`: o módulo carrega no Node.
 import {
   CLI_LOGIN_CLEANUP_MS,
   type CliGrant,
+  type CliLoginOrigin,
   type CliLoginView,
   type CliPollResult,
   MAX_DEVICE_CODE_FAILURES,
@@ -30,6 +32,8 @@ type Status = 'pending' | 'approved' | 'denied' | 'consumed' | 'invalid';
 interface LoginRecord {
   readonly deviceHash: string;
   readonly deviceName: string | null;
+  /** Ausente nos pedidos gravados antes deste campo existir. */
+  readonly origin?: CliLoginOrigin;
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly intervalMs: number;
@@ -107,6 +111,7 @@ export class CliLogin {
     const record: LoginRecord = {
       deviceHash,
       deviceName: typeof body.device_name === 'string' ? body.device_name : null,
+      origin: toOrigin(body.origin),
       createdAt: now,
       expiresAt: now + ttl,
       intervalMs: interval,
@@ -194,6 +199,7 @@ export class CliLogin {
     return {
       status: viewStatus(record, this.#now()),
       deviceName: record.deviceName,
+      origin: record.origin ?? NO_ORIGIN,
       createdAt: record.createdAt,
       expiresAt: record.expiresAt,
     };
@@ -212,6 +218,15 @@ function viewStatus(record: LoginRecord, now: number): CliLoginView['status'] {
       // Pendente ou aprovado sem ter sido buscado: depois do prazo, não vale mais.
       return now >= record.expiresAt ? 'expired' : record.status;
   }
+}
+
+const NO_ORIGIN: CliLoginOrigin = { ip: null, country: null, city: null };
+
+function toOrigin(value: unknown): CliLoginOrigin {
+  if (typeof value !== 'object' || value === null) return NO_ORIGIN;
+  const o = value as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return { ip: text(o.ip), country: text(o.country), city: text(o.city) };
 }
 
 function isGrant(value: unknown): value is CliGrant {

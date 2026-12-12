@@ -35,6 +35,13 @@ export const MAX_LIVE_SOCKETS = 20;
  * precisa reconectar (e passar de novo pela sessão).
  */
 export const MAX_LIVE_SOCKET_AGE_MS = 12 * 60 * 60 * 1_000;
+/**
+ * Idade máxima do túnel do `zapet listen` (conexão presa a um modo, F5-02). A key foi conferida
+ * só na abertura: um alarme do DO fecha o túnel com `LIVE_CLOSE_EXPIRED` e o CLI reconecta,
+ * passando de novo pela key. Key revogada (logout ou "Desconectar", D-94) para de receber
+ * eventos em até 5 minutos, sem consulta ao banco a cada evento.
+ */
+export const MAX_TUNNEL_SOCKET_AGE_MS = 5 * 60 * 1_000;
 
 /** Códigos de fechamento (faixa 4000–4999, livre para a aplicação). */
 export const LIVE_CLOSE_REPLACED = 4000;

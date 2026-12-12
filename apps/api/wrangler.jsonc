@@ -61,6 +61,9 @@
 // `npx zapet listen` em /cli/listen. Usa os DOs CliLogin e LiveInspector abaixo e o login do
 // painel. Só a página do painel é opcional:
 //   wrangler secret put CLI_VERIFY_URL  (opcional: padrão <primeira origem do painel>/cli)
+// MCP remoto (F5-03), em /mcp, com OAuth pelo mesmo Better Auth do login (/auth/oauth2/*) e a
+// descoberta em /.well-known/*. Usa os secrets do login; só a página de autorização é opcional:
+//   wrangler secret put MCP_AUTHORIZE_URL  (opcional: padrão <primeira origem do painel>/autorizar)
 //
 // Mídia (F3-07), em /v1/media e no download por URL assinada (/media/<token>). Usa o R2 abaixo.
 // Sem o segredo, /v1/media responde 404 e o envio por base64/media_id fica indisponível:

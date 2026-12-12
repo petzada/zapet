@@ -9,6 +9,9 @@
 // - `messages.set` é histórico (`history: true`); `messages.undecryptable` é só o aviso, e a
 //   cópia, se vier, chega depois em `messages.upsert` com `recovered: true`.
 // - `statusReason` não tem tabela na doc (D-93.7): o que não está confirmado vira `unknown`.
+// - Menção (F8-06, D-138): `contextInfo.mentionedJid` vira `mentions`, cada uma com o telefone ou
+//   o LID (`@lid`) que veio; quem decide se a menção é ao próprio número é a API, que guarda o
+//   telefone e o LID da instância.
 // Nada daqui vai para log: o resultado tem texto de mensagem e telefone (D-40).
 import { isE164 } from './validation.js';
 
@@ -98,6 +101,8 @@ export type InboundEvent =
       readonly recovered: boolean;
       /** Veio do histórico (`messages.set`), não da conversa ao vivo. */
       readonly history: boolean;
+      /** Quem a mensagem menciona (`contextInfo.mentionedJid`), por telefone ou LID. */
+      readonly mentions: readonly InboundParty[];
     })
   | (MessageRef & {
       readonly kind: 'message_undecryptable';
@@ -116,6 +121,11 @@ export type InboundEvent =
       readonly kind: 'connected';
       /** Número conectado (do `wuid`), em E.164. */
       readonly phone: string | null;
+      /**
+       * LID do próprio número (`...@lid`), se o evento trouxer. A doc não mostra o campo:
+       * ASSUMIDO em `wuid` com `@lid`, `lid`, `wuidLid` ou `ownerLid` (a confirmar no F8-14).
+       */
+      readonly lid: string | null;
     }
   | {
       readonly kind: 'disconnected';
@@ -196,6 +206,7 @@ function readMessage(data: unknown, fallbackTime: string | null, history: boolea
     quotedMessageId: context ? stringOrNull(context.stanzaId) : null,
     recovered: data.recovered === true,
     history,
+    mentions: mentionsOf(context),
   } satisfies InboundEvent;
 }
 
@@ -392,6 +403,21 @@ function contextOf(data: Json, message: Json | null): Json | null {
   return null;
 }
 
+/** `mentionedJid` (lista de JIDs de telefone ou `@lid`), sem repetidos e sem o que não é pessoa. */
+function mentionsOf(context: Json | null): InboundParty[] {
+  const list = context?.mentionedJid;
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const parties: InboundParty[] = [];
+  for (const jid of list.slice(0, 256)) {
+    const party = partyOf(jid, [], null);
+    if (party?.kind !== 'user' || seen.has(party.address)) continue;
+    seen.add(party.address);
+    parties.push(party);
+  }
+  return parties;
+}
+
 /** `waid=5511...` do vCard do contato compartilhado. */
 function phoneFromVcard(vcard: unknown): string | null {
   if (typeof vcard !== 'string') return null;
@@ -407,7 +433,7 @@ function phoneFromVcard(vcard: unknown): string | null {
 function readConnection(data: unknown): InboundEvent | null {
   if (!isRecord(data)) return null;
   if (data.state === 'open') {
-    return { kind: 'connected', phone: phoneOfJid(data.wuid) };
+    return { kind: 'connected', phone: phoneOfJid(data.wuid), lid: ownLidOf(data) };
   }
   if (data.state === 'close') {
     const code = typeof data.statusReason === 'number' ? data.statusReason : null;
@@ -416,6 +442,17 @@ function readConnection(data: unknown): InboundEvent | null {
       reason: (code !== null && CONFIRMED_DISCONNECT_CODES[code]) || 'unknown',
       code,
     };
+  }
+  return null;
+}
+
+/** LID do próprio número no `connection.update` (campos ASSUMIDOS: a doc não mostra nenhum). */
+function ownLidOf(data: Json): string | null {
+  for (const value of [data.wuid, data.lid, data.wuidLid, data.ownerLid]) {
+    if (typeof value === 'string' && jidKind(value) === 'lid') {
+      const lid = normalizeLid(value);
+      if (lid) return lid;
+    }
   }
   return null;
 }
@@ -518,6 +555,19 @@ function partyOf(
   // Para responder, o telefone é o endereço mais estável; sem ele, o LID (§5).
   const address = phone ? `${phone.slice(1)}@s.whatsapp.net` : (lid as string);
   return { address, kind: 'user', phone, lid, name };
+}
+
+/**
+ * Parte (contato ou grupo) a partir de um JID e dos alternativos, como nos eventos. Para quem
+ * lê outras respostas do fornecedor dentro do pacote (grupos, F8-06); nunca sai do pacote como
+ * JID: o `address` é opaco para o resto do monorepo.
+ */
+export function partyFromJid(
+  primary: unknown,
+  alternates: unknown[],
+  name: string | null,
+): InboundParty | null {
+  return partyOf(primary, alternates, name);
 }
 
 // ---------------------------------------------------------------------------------------------

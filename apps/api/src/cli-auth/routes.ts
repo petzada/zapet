@@ -34,8 +34,10 @@ import { type RateLimitClient, rateLimitFromEnv } from '../ratelimit/client.js';
 import {
   CLI_LOGIN_ORIGIN,
   type CliLoginNamespace,
+  type CliLoginOrigin,
   type CliPollResult,
   cleanDeviceName,
+  cleanShortText,
   cliLoginStub,
   displayUserCode,
   generateDeviceCode,
@@ -86,6 +88,7 @@ export function cliAuthRoutes(options: CliAuthRoutesOptions = {}): Hono<CliEnv> 
         internal('/start', {
           device_hash: await sha256Hex(deviceCode),
           device_name: deviceName,
+          origin: requestOrigin(c.req.raw),
           ttl_ms: CLI_LOGIN_TTL_SECONDS * 1_000,
           interval_ms: CLI_LOGIN_POLL_INTERVAL_SECONDS * 1_000,
         }),
@@ -230,6 +233,21 @@ export function cliOnly(): MiddlewareHandler {
       });
     }
     await next();
+  };
+}
+
+/**
+ * De onde veio a requisição, como a Cloudflare vê: `CF-Connecting-IP`, `CF-IPCountry` e a cidade
+ * de `request.cf` (ausente fora da Cloudflare). Só para o painel mostrar no "Autorizar o terminal".
+ */
+export function requestOrigin(request: Request): CliLoginOrigin {
+  const cf = (request as Request & { cf?: { city?: unknown } }).cf;
+  const country = cleanShortText(request.headers.get('cf-ipcountry'), 2);
+  return {
+    ip: cleanShortText(request.headers.get('cf-connecting-ip'), 45),
+    // `XX` (desconhecido) e `T1` (Tor) da Cloudflare não são país: viram `null`.
+    country: country && /^[A-Z]{2}$/.test(country) && country !== 'XX' ? country : null,
+    city: cleanShortText(cf?.city, 80),
   };
 }
 

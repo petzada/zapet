@@ -20,12 +20,15 @@ import {
 } from './dashboard/playground.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
+import { type GroupsRoutesOptions, groupsRoutes } from './groups/routes.js';
 import { inboxRoutes } from './inbox/routes.js';
 import { instancesRoutes } from './instances/routes.js';
 import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { mcpDashboardRoutes } from './mcp/dashboard.js';
+import { type McpRoutesOptions, mcpDiscoveryRoutes, mcpRoutes } from './mcp/routes.js';
 import { type MediaDownloadOptions, mediaDownloadRoutes, mediaRoutes } from './media/routes.js';
 import { messagesRoutes } from './messages/routes.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
@@ -68,10 +71,14 @@ export interface AppDeps {
   readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
   /** Página do link de conexão (F3-05): nos testes, o `FakeProvider` e o rate limit falso. */
   readonly connect?: ConnectRoutesOptions;
+  /** MCP remoto (F5-03): nos testes, o sandbox, o fornecedor e o receptor de webhook falsos. */
+  readonly mcp?: Partial<McpRoutesOptions>;
   /** Mídia (F3-07): nos testes, o relógio da URL assinada. */
   readonly media?: MediaDownloadOptions;
   /** Login e túnel do CLI (F5-02): nos testes, o rate limit falso. */
   readonly cli?: { readonly rateLimit?: RateLimiter | null };
+  /** Grupos e comunidades (F8-06): nos testes, o `FakeProvider` no lugar do fornecedor real. */
+  readonly groups?: Pick<GroupsRoutesOptions, 'live'>;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -156,6 +163,34 @@ export function createApp(
   app.route('/dashboard/cli-login', cliLoginDashboardRoutes({ ...deps.cli }));
   app.route('/cli', cliAuthRoutes({ ...deps.cli }));
   app.route('/cli/listen', tunnelRoutes({ ...deps.cli }));
+  // Ferramentas de IA (F5-03): autorizar projeto e modo, listar e desconectar, pela sessão.
+  app.route('/dashboard/mcp', mcpDashboardRoutes());
+  // MCP remoto (F5-03, D-94): OAuth ou key no Authorization; ferramentas, não navegador.
+  app.route(
+    '/mcp',
+    mcpRoutes({
+      logger: deps.logger,
+      onUnexpectedError: (error, info) =>
+        deps.reporter.capture(error, {
+          requestId: info.requestId,
+          method: 'POST',
+          route: `/mcp#${info.tool}`,
+          status: 500,
+        }),
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'POST',
+          route: '/mcp',
+          status: 0,
+        }),
+      ...deps.mcp,
+    }),
+  );
+  // Descoberta OAuth do MCP na raiz (RFC 9728 e RFC 8414), respondida pelo plugin `mcp()`.
+  app.route('/.well-known', mcpDiscoveryRoutes());
   // Página pública do link (`conectar.zapet.dev/<token>`), fora de `/v1`: o token é a credencial.
   app.route(
     '/connect',
@@ -219,6 +254,22 @@ export function createApp(
 
   // Inbox (F3-06): conversas, contatos e mensagens guardadas, depois do envio (a mesma key).
   app.route('/v1/instances', inboxRoutes());
+  // Grupos e comunidades (F8-06, D-139): só produção, atrás da flag `groups.live` (D-109).
+  app.route(
+    '/v1/instances',
+    groupsRoutes({
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'ANY',
+          route: '/v1/instances/:id/groups',
+          status: 0,
+        }),
+      ...deps.groups,
+    }),
+  );
 
   // Mídia (F3-07): upload de 24 h e consulta com URL assinada nova, pela key do projeto.
   app.route('/v1/media', mediaRoutes(deps.media?.now ? { now: deps.media.now } : {}));

@@ -6,6 +6,10 @@
 // - `POST /dashboard/cli-login/:code/approve`  → `{ project_id?, mode? }` → `CliLoginViewBody`.
 // - `POST /dashboard/cli-login/:code/deny`     → `CliLoginViewBody`.
 //
+// Contra phishing do código (alguém manda o link com o código dele para a vítima autorizar): a
+// resposta traz de onde veio o pedido (IP, país, cidade, aparelho e hora) e se é a mesma rede de
+// quem está vendo, para a página mostrar e pedir confirmação explícita (F5-08).
+//
 // Autorizar grava no DO do pedido o tenant da sessão, o projeto (conferido: de outro tenant dá
 // `404`), o modo e o e-mail; a key só nasce quando o CLI busca o resultado. Pedido que não está
 // mais pendente volta como está ("Já autorizado", "Este pedido expirou"). Código malformado ou
@@ -27,7 +31,13 @@ import {
   displayUserCode,
   normalizeUserCode,
 } from './protocol.js';
-import { internal, limitBucket, loginNamespace, type RateLimiter } from './routes.js';
+import {
+  internal,
+  limitBucket,
+  loginNamespace,
+  type RateLimiter,
+  requestOrigin,
+} from './routes.js';
 
 /** Consultas e decisões por conta: 20 de rajada, depois 1 a cada 5 s (constante no código). */
 export const CLI_DASHBOARD_POLICY: RateLimitPolicy = { rate: 0.2, burst: 20 };
@@ -108,6 +118,7 @@ async function reply(
   }
   if (!response.ok) throw new Error(`CliLogin respondeu ${response.status}`);
   const view = (await response.json()) as CliLoginView;
+  const viewer = requestOrigin(c.req.raw).ip;
   c.header('Cache-Control', 'no-store');
   return c.json({
     status: view.status,
@@ -115,6 +126,10 @@ async function reply(
     device_name: view.deviceName,
     created_at: new Date(view.createdAt).toISOString(),
     expires_at: new Date(view.expiresAt).toISOString(),
+    request_ip: view.origin.ip,
+    request_country: view.origin.country,
+    request_city: view.origin.city,
+    same_network: view.origin.ip !== null && viewer === view.origin.ip,
   } satisfies CliLoginViewBody);
 }
 

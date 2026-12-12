@@ -13,6 +13,7 @@ import { apiRequest, CliError } from './http.js';
 import type { CliIO } from './io.js';
 import { modeLabel } from './login.js';
 import {
+  CLI_LISTEN_CLOSE_EXPIRED,
   CLI_LISTEN_PATH,
   CLI_LISTEN_PING,
   CLI_WHOAMI_PATH,
@@ -152,7 +153,8 @@ export async function listen(io: CliIO, options: ListenOptions): Promise<ListenH
     io.out(`${time}  ${event.type}  ${event.id}  → ${outcome} (${result.ms} ms)`);
   };
 
-  const connect = (): Promise<'closed'> =>
+  /** Resolve com o código de fechamento do túnel. */
+  const connect = (): Promise<number> =>
     new Promise((resolve) => {
       const url = new URL(CLI_LISTEN_PATH, apiUrl);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -172,10 +174,10 @@ export async function listen(io: CliIO, options: ListenOptions): Promise<ListenH
           if (ws.readyState === WebSocket.OPEN) ws.send(CLI_LISTEN_PING);
         }, PING_INTERVAL_MS);
       });
-      ws.addEventListener('close', () => {
+      ws.addEventListener('close', (e) => {
         if (pinger) clearInterval(pinger);
         pinger = null;
-        queue.finally(() => resolve('closed'));
+        queue.finally(() => resolve(e.code));
       });
       ws.addEventListener('error', () => {
         // O `close` vem em seguida.
@@ -186,7 +188,7 @@ export async function listen(io: CliIO, options: ListenOptions): Promise<ListenH
     let backoff = 1_000;
     while (!stopped) {
       const openedAt = Date.now();
-      await connect();
+      const code = await connect();
       if (stopped) break;
       // Ficou de pé um tempo: a próxima queda recomeça a espera do zero.
       if (Date.now() - openedAt > 60_000) backoff = 1_000;
@@ -195,6 +197,11 @@ export async function listen(io: CliIO, options: ListenOptions): Promise<ListenH
         await whoami(io, apiUrl, config);
       } catch (error) {
         if (error instanceof CliError && error.status === 401) throw error;
+      }
+      // O servidor fecha o túnel de tempos em tempos para conferir a key de novo: reconecta já.
+      if (code === CLI_LISTEN_CLOSE_EXPIRED) {
+        backoff = 1_000;
+        continue;
       }
       io.err(`Conexão caiu. Reconectando em ${Math.round(backoff / 1_000)} s…`);
       await io.sleep(backoff);

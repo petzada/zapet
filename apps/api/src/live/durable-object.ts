@@ -11,9 +11,10 @@
 //   conexões depois (estado final). No `/connect`, `X-Zapet-Ready` traz a 1ª mensagem pronta.
 // - No `/connect`, `X-Zapet-Mode` (`test` ou `live`) restringe a conexão aos eventos daquele modo
 //   (`livemode`): é o túnel do `zapet listen` (F5-02), aberto com uma key de um modo só. Sem ele,
-//   a conexão recebe os dois modos (o painel).
+//   a conexão recebe os dois modos (o painel). O túnel vive no máximo `MAX_TUNNEL_SOCKET_AGE_MS`:
+//   um alarme fecha os vencidos e o CLI reconecta passando de novo pela key (revogada, não volta).
 //
-// Não guarda nada no storage e não escreve log: o evento passa direto para o painel (D-40).
+// Não guarda nada no storage (só o alarme) e não escreve log: o evento passa direto para o painel (D-40).
 // Classe sem herdar de `DurableObject`, como o `SandboxInstance`: o módulo carrega no Node.
 import type { WebhookEvent } from '@zapet/contracts';
 import {
@@ -31,6 +32,7 @@ import {
   liveModeAccepts,
   MAX_LIVE_SOCKET_AGE_MS,
   MAX_LIVE_SOCKETS,
+  MAX_TUNNEL_SOCKET_AGE_MS,
   parseLiveMode,
 } from './protocol.js';
 
@@ -50,10 +52,23 @@ export class LiveInspector {
 
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === '/connect' && request.method === 'GET') return this.#connect(request);
+    if (path === '/connect' && request.method === 'GET') return await this.#connect(request);
     if (path === '/publish' && request.method === 'POST') return this.#publish(request);
     if (path === '/broadcast' && request.method === 'POST') return this.#broadcast(request);
     return new Response(null, { status: 404 });
+  }
+
+  /** Fecha os túneis do CLI vencidos e agenda o próximo vencimento. */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let next: number | null = null;
+    for (const ws of this.#ctx.getWebSockets()) {
+      if (!modeOf(ws)) continue;
+      const deadline = openedAt(ws) + MAX_TUNNEL_SOCKET_AGE_MS;
+      if (now >= deadline) safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
+      else next = next === null ? deadline : Math.min(next, deadline);
+    }
+    if (next !== null) await this.#ctx.storage.setAlarm(next);
   }
 
   webSocketMessage(): void {
@@ -69,7 +84,7 @@ export class LiveInspector {
     safeClose(ws, 1011, '');
   }
 
-  #connect(request: Request): Response {
+  async #connect(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response(null, { status: 426 });
     }
@@ -89,10 +104,17 @@ export class LiveInspector {
     const server = pair[1];
     this.#ctx.acceptWebSocket(server);
     const mode = parseLiveMode(request.headers.get(LIVE_MODE_HEADER));
+    const now = Date.now();
     server.serializeAttachment({
-      openedAt: Date.now(),
+      openedAt: now,
       ...(mode && { mode }),
     } satisfies Attachment);
+    if (mode) {
+      // Túnel do CLI: o alarme fecha a conexão no vencimento, mesmo sem evento passando.
+      const deadline = now + MAX_TUNNEL_SOCKET_AGE_MS;
+      const current = await this.#ctx.storage.getAlarm();
+      if (current === null || current > deadline) await this.#ctx.storage.setAlarm(deadline);
+    }
     const ready = request.headers.get(LIVE_READY_HEADER);
     server.send(
       ready ?? JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage),
@@ -124,7 +146,8 @@ export class LiveInspector {
     const now = Date.now();
     let listeners = 0;
     for (const ws of this.#ctx.getWebSockets()) {
-      if (now - openedAt(ws) > MAX_LIVE_SOCKET_AGE_MS) {
+      const maxAge = modeOf(ws) ? MAX_TUNNEL_SOCKET_AGE_MS : MAX_LIVE_SOCKET_AGE_MS;
+      if (now - openedAt(ws) >= maxAge) {
         safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
         continue;
       }

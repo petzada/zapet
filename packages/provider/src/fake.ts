@@ -4,7 +4,31 @@
 // `zp_test_` (D-26), em que a instância "conecta" na hora com `autoConnect`. Além da
 // interface, expõe ganchos para simular o celular (`simulateScan`, `simulateDisconnect`),
 // injetar falhas (`failNext`) e inspecionar o que foi enviado (`outbox`).
+//
+// Grupos e comunidades (F8-06, `GroupProvider`): em memória por instância, com o número da
+// instância como dono do que cria. Endereços são opacos (`fakegroup_...`, `fake:+55...`), como
+// os do fornecedor real para quem está fora do pacote.
 import { ProviderError } from './errors.js';
+import {
+  assertDisappearing,
+  assertGroupName,
+  assertInviteCode,
+  assertMembers,
+  assertPicture,
+  type CreateGroupInput,
+  type DisappearingSeconds,
+  type GroupAccess,
+  type GroupInfo,
+  type GroupInviteInfo,
+  type GroupParticipantInfo,
+  type GroupPictureInput,
+  type GroupProvider,
+  type GroupRole,
+  type GroupSettingsChange,
+  type JoinRequestInfo,
+  type ParticipantAction,
+} from './groups.js';
+import type { InboundParty } from './inbound.js';
 import type {
   ConnectOptions,
   ConnectResult,
@@ -15,6 +39,7 @@ import type {
   Provider,
   ProviderOperation,
   QrCode,
+  Recipient,
   SendResult,
 } from './types.js';
 import { assertOutgoingMessage, isE164 } from './validation.js';
@@ -46,9 +71,32 @@ interface FakeInstance {
   state: InstanceState;
   phone: string | null;
   outbox: FakeSentMessage[];
+  groups: Map<string, FakeGroup>;
 }
 
-export class FakeProvider implements Provider {
+/** Grupo ou comunidade do fake, para inspeção nos testes. */
+export interface FakeGroup {
+  readonly address: string;
+  name: string;
+  description: string | null;
+  readonly isCommunity: boolean;
+  community: string | null;
+  /** Endereço da pessoa → papel. */
+  readonly members: Map<string, { party: InboundParty; role: GroupRole }>;
+  sendMessages: GroupAccess;
+  editInfo: GroupAccess;
+  addMembers: GroupAccess;
+  addGroups: GroupAccess;
+  disappearing: DisappearingSeconds;
+  picture: GroupPictureInput | null;
+  invite: string;
+  joinApproval: boolean;
+  readonly requests: Map<string, JoinRequestInfo>;
+  /** A instância saiu do grupo. */
+  left: boolean;
+}
+
+export class FakeProvider implements Provider, GroupProvider {
   readonly name = 'fake';
 
   readonly #instances = new Map<string, FakeInstance>();
@@ -68,7 +116,12 @@ export class FakeProvider implements Provider {
   async create(): Promise<CreatedInstance> {
     this.#maybeFail('create');
     const ref = `fake_${this.#nextId()}`;
-    this.#instances.set(ref, { state: 'disconnected', phone: null, outbox: [] });
+    this.#instances.set(ref, {
+      state: 'disconnected',
+      phone: null,
+      outbox: [],
+      groups: new Map(),
+    });
     return { ref, state: 'disconnected' };
   }
 
@@ -129,6 +182,335 @@ export class FakeProvider implements Provider {
   async delete(ref: string): Promise<void> {
     this.#maybeFail('delete');
     this.#instances.delete(ref);
+  }
+
+  // ---- Grupos e comunidades (`GroupProvider`, F8-06) ----
+
+  async listGroups(
+    ref: string,
+    options: { readonly participants?: boolean } = {},
+  ): Promise<GroupInfo[]> {
+    const instance = this.#online(ref);
+    return [...instance.groups.values()]
+      .filter((group) => !group.left)
+      .map((group) => this.#groupInfo(group, options.participants === true));
+  }
+
+  async createGroup(ref: string, input: CreateGroupInput): Promise<GroupInfo> {
+    const instance = this.#online(ref);
+    assertGroupName(input.name);
+    assertMembers(input.participants);
+    const group = this.#newGroup(instance, input.name, false);
+    group.description = input.description?.trim() || null;
+    for (const member of input.participants ?? []) {
+      const party = this.#party(member);
+      group.members.set(party.address, { party, role: input.admins ? 'admin' : 'member' });
+    }
+    return this.#groupInfo(group, false);
+  }
+
+  async getGroup(ref: string, group: string): Promise<GroupInfo> {
+    return this.#groupInfo(this.#group(ref, group), false);
+  }
+
+  async setGroupName(ref: string, group: string, name: string): Promise<void> {
+    assertGroupName(name);
+    this.#group(ref, group, true).name = name.trim();
+  }
+
+  async setGroupDescription(ref: string, group: string, description: string): Promise<void> {
+    this.#group(ref, group, true).description = description === '' ? null : description;
+  }
+
+  async setGroupPicture(ref: string, group: string, picture: GroupPictureInput): Promise<void> {
+    assertPicture(picture);
+    this.#group(ref, group, true).picture = picture;
+  }
+
+  async setGroupSettings(ref: string, group: string, change: GroupSettingsChange): Promise<void> {
+    const target = this.#group(ref, group, true);
+    if (change.addMembers !== undefined && target.isCommunity) {
+      // Como no fornecedor: quem adiciona pessoas não se muda na comunidade pai.
+      throw new ProviderError('validation_failed', 'Comunidade não aceita esta configuração.');
+    }
+    if (change.sendMessages !== undefined) target.sendMessages = change.sendMessages;
+    if (change.editInfo !== undefined) target.editInfo = change.editInfo;
+    if (change.addMembers !== undefined) target.addMembers = change.addMembers;
+  }
+
+  async setDisappearing(ref: string, group: string, seconds: DisappearingSeconds): Promise<void> {
+    assertDisappearing(seconds);
+    this.#group(ref, group, true).disappearing = seconds;
+  }
+
+  async groupParticipants(ref: string, group: string): Promise<GroupParticipantInfo[]> {
+    return [...this.#group(ref, group).members.values()].map(({ party, role }) => ({
+      party,
+      role,
+    }));
+  }
+
+  async updateParticipants(
+    ref: string,
+    group: string,
+    action: ParticipantAction,
+    participants: readonly Recipient[],
+  ): Promise<void> {
+    assertMembers(participants);
+    const target = this.#group(ref, group, true);
+    for (const member of participants) {
+      const party = this.#party(member);
+      const current = target.members.get(party.address);
+      if (action === 'add') {
+        if (!current) target.members.set(party.address, { party, role: 'member' });
+        continue;
+      }
+      if (!current) {
+        // Como no fornecedor: remover ou mudar papel de quem não está no grupo dá 400.
+        throw new ProviderError('validation_failed', 'Participante não está no grupo.');
+      }
+      if (action === 'remove') target.members.delete(party.address);
+      else if (current.role !== 'owner') {
+        current.role = action === 'promote' ? 'admin' : 'member';
+      }
+    }
+  }
+
+  async inviteCode(ref: string, group: string): Promise<string> {
+    return this.#group(ref, group).invite;
+  }
+
+  async revokeInvite(ref: string, group: string): Promise<string> {
+    const target = this.#group(ref, group, true);
+    target.invite = this.#inviteCode();
+    return target.invite;
+  }
+
+  async inviteInfo(ref: string, code: string): Promise<GroupInviteInfo> {
+    const group = this.#byInvite(ref, code);
+    return { name: group.name, description: group.description, size: group.members.size };
+  }
+
+  async acceptInvite(ref: string, code: string): Promise<string> {
+    const instance = this.#online(ref);
+    const group = this.#byInvite(ref, code);
+    group.left = false;
+    const self = this.#self(instance);
+    if (!group.members.has(self.address)) {
+      group.members.set(self.address, { party: self, role: 'member' });
+    }
+    return group.address;
+  }
+
+  async leaveGroup(ref: string, group: string): Promise<void> {
+    const instance = this.#online(ref);
+    const target = this.#group(ref, group);
+    target.members.delete(this.#self(instance).address);
+    target.left = true;
+  }
+
+  async createCommunity(
+    ref: string,
+    input: { readonly name: string; readonly description?: string },
+  ): Promise<GroupInfo> {
+    const instance = this.#online(ref);
+    assertGroupName(input.name);
+    const community = this.#newGroup(instance, input.name, true);
+    community.description = input.description?.trim() || null;
+    // O WhatsApp cria junto o grupo de avisos, já vinculado.
+    const announcements = this.#newGroup(instance, input.name, false);
+    announcements.community = community.address;
+    announcements.sendMessages = 'admins';
+    return this.#groupInfo(community, false);
+  }
+
+  async createCommunityGroup(
+    ref: string,
+    community: string,
+    input: { readonly name: string; readonly participants?: readonly Recipient[] },
+  ): Promise<GroupInfo> {
+    const parent = this.#community(ref, community);
+    const created = await this.createGroup(ref, {
+      name: input.name,
+      ...(input.participants !== undefined && { participants: input.participants }),
+    });
+    this.#group(ref, created.address).community = parent.address;
+    return this.getGroup(ref, created.address);
+  }
+
+  async linkGroup(ref: string, community: string, group: string): Promise<void> {
+    const parent = this.#community(ref, community);
+    const child = this.#group(ref, group, true);
+    if (child.isCommunity)
+      throw new ProviderError('validation_failed', 'Comunidade em comunidade.');
+    child.community = parent.address;
+  }
+
+  async unlinkGroup(ref: string, community: string, group: string): Promise<void> {
+    const parent = this.#community(ref, community);
+    const child = this.#group(ref, group, true);
+    if (child.community === parent.address) child.community = null;
+  }
+
+  async communityGroups(ref: string, community: string): Promise<GroupInfo[]> {
+    const parent = this.#community(ref, community);
+    const instance = this.#online(ref);
+    return [...instance.groups.values()]
+      .filter((group) => group.community === parent.address)
+      .map((group) => this.#groupInfo(group, false));
+  }
+
+  async setJoinApproval(ref: string, community: string, enabled: boolean): Promise<void> {
+    this.#community(ref, community, true).joinApproval = enabled;
+  }
+
+  async setCommunityAddGroups(ref: string, community: string, access: GroupAccess): Promise<void> {
+    this.#community(ref, community, true).addGroups = access;
+  }
+
+  async joinRequests(ref: string, community: string): Promise<JoinRequestInfo[]> {
+    return [...this.#community(ref, community).requests.values()];
+  }
+
+  async answerJoinRequests(
+    ref: string,
+    community: string,
+    action: 'approve' | 'reject',
+    participants?: readonly string[],
+  ): Promise<void> {
+    const parent = this.#community(ref, community, true);
+    const chosen = participants ?? [...parent.requests.keys()];
+    for (const address of chosen) {
+      const request = parent.requests.get(address);
+      if (!request) continue;
+      parent.requests.delete(address);
+      if (action === 'approve') {
+        parent.members.set(address, { party: request.party, role: 'member' });
+      }
+    }
+  }
+
+  // ---- Ganchos de teste dos grupos ----
+
+  /** Grupos e comunidades da instância, para inspeção. */
+  groups(ref: string): readonly FakeGroup[] {
+    return [...this.#get(ref).groups.values()];
+  }
+
+  /** Alguém de fora pede para entrar na comunidade (com a aprovação ligada). */
+  simulateJoinRequest(ref: string, community: string, phone: string, requestedAt?: string): void {
+    if (!isE164(phone)) throw new TypeError('phone precisa estar em E.164.');
+    const parent = this.#community(ref, community);
+    const party = this.#party({ phone });
+    parent.requests.set(party.address, { party, requestedAt: requestedAt ?? null });
+  }
+
+  #online(ref: string): FakeInstance {
+    this.#maybeFail('groups');
+    const instance = this.#get(ref);
+    if (instance.state !== 'connected') {
+      throw new ProviderError('instance_disconnected', `Instância ${ref} não está conectada.`);
+    }
+    return instance;
+  }
+
+  /** Grupo que a instância vê; com `admin`, exige que ela seja admin (senão o WhatsApp recusa). */
+  #group(ref: string, address: string, admin = false): FakeGroup {
+    const instance = this.#online(ref);
+    const group = instance.groups.get(address);
+    if (!group || group.left) throw new ProviderError('not_found', 'Grupo não existe.');
+    if (admin) {
+      const self = group.members.get(this.#self(instance).address);
+      if (!self || self.role === 'member') {
+        throw new ProviderError('validation_failed', 'A instância não é admin do grupo.');
+      }
+    }
+    return group;
+  }
+
+  #community(ref: string, address: string, admin = false): FakeGroup {
+    const group = this.#group(ref, address, admin);
+    if (!group.isCommunity) throw new ProviderError('not_found', 'Comunidade não existe.');
+    return group;
+  }
+
+  #byInvite(ref: string, code: string): FakeGroup {
+    assertInviteCode(code);
+    const instance = this.#online(ref);
+    const group = [...instance.groups.values()].find((item) => item.invite === code);
+    if (!group) throw new ProviderError('not_found', 'Convite não existe.');
+    return group;
+  }
+
+  #newGroup(instance: FakeInstance, name: string, isCommunity: boolean): FakeGroup {
+    const self = this.#self(instance);
+    const group: FakeGroup = {
+      address: `fakegroup_${this.#nextId()}`,
+      name: name.trim(),
+      description: null,
+      isCommunity,
+      community: null,
+      members: new Map([[self.address, { party: self, role: 'owner' as GroupRole }]]),
+      sendMessages: 'all',
+      editInfo: 'all',
+      addMembers: 'admins',
+      addGroups: 'admins',
+      disappearing: 0,
+      picture: null,
+      invite: this.#inviteCode(),
+      joinApproval: false,
+      requests: new Map(),
+      left: false,
+    };
+    instance.groups.set(group.address, group);
+    return group;
+  }
+
+  #groupInfo(group: FakeGroup, withParticipants: boolean): GroupInfo {
+    return {
+      address: group.address,
+      name: group.name,
+      description: group.description,
+      isCommunity: group.isCommunity,
+      communityAddress: group.community,
+      size: group.members.size,
+      settings: {
+        sendMessages: group.sendMessages,
+        editInfo: group.editInfo,
+        addMembers: group.addMembers,
+        disappearingSeconds: group.disappearing,
+      },
+      participants: withParticipants
+        ? [...group.members.values()].map(({ party, role }) => ({ party, role }))
+        : null,
+    };
+  }
+
+  /** O próprio número da instância como participante. */
+  #self(instance: FakeInstance): InboundParty {
+    const phone = instance.phone ?? '+5511900000000';
+    return { address: `fake:${phone}`, kind: 'user', phone, lid: null, name: null };
+  }
+
+  #party(recipient: Recipient): InboundParty {
+    if ('phone' in recipient) {
+      return {
+        address: `fake:${recipient.phone}`,
+        kind: 'user',
+        phone: recipient.phone,
+        lid: null,
+        name: null,
+      };
+    }
+    const { address } = recipient;
+    const digits = /^(\d{8,15})@s\.whatsapp\.net$/.exec(address)?.[1];
+    const phone = address.startsWith('fake:+') ? address.slice(5) : digits ? `+${digits}` : null;
+    const lid = /^\d{1,32}@lid$/.test(address) ? address : null;
+    return { address, kind: 'user', phone, lid, name: null };
+  }
+
+  #inviteCode(): string {
+    return `FakeInvite${this.#nextId()}`;
   }
 
   // ---- Ganchos de teste (fora da interface `Provider`) ----

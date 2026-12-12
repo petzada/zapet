@@ -44,6 +44,11 @@ export const CLI_DEVICE_NAME_MAX_LENGTH = 60;
 /** Texto que o CLI manda para manter o túnel; a resposta é `CLI_LISTEN_PONG`. */
 export const CLI_LISTEN_PING = 'ping';
 export const CLI_LISTEN_PONG = 'pong';
+/**
+ * O servidor fecha o túnel com este código de tempos em tempos (no máximo a cada 5 min) para a
+ * key ser conferida de novo; o CLI reconecta na hora. Key revogada não reconecta.
+ */
+export const CLI_LISTEN_CLOSE_EXPIRED = 4001;
 
 export type CliMode = 'test' | 'live';
 
@@ -100,6 +105,19 @@ export interface CliLoginViewBody {
   readonly device_name: string | null;
   readonly created_at: string;
   readonly expires_at: string;
+  /**
+   * De onde veio o pedido (contra phishing do código): o IP que rodou o `npx zapet login`, o país
+   * (ISO 3166-1, ex.: `BR`) e a cidade, quando a Cloudflare sabe. A página mostra isto e pede
+   * confirmação explícita antes de autorizar.
+   */
+  readonly request_ip: string | null;
+  readonly request_country: string | null;
+  readonly request_city: string | null;
+  /**
+   * O navegador que está vendo a página tem o mesmo IP do terminal. `false` não prova golpe (rede
+   * do celular, VPN), mas a página deve avisar com mais força: "o pedido veio de outra rede".
+   */
+  readonly same_network: boolean;
 }
 
 export interface CliLoginApproveRequest {

@@ -58,6 +58,7 @@ describe('@zapet/cli', () => {
     expect(protocol.CLI_WHOAMI_PATH).toBe(contracts.CLI_WHOAMI_PATH);
     expect(protocol.CLI_LISTEN_PATH).toBe(contracts.CLI_LISTEN_PATH);
     expect(protocol.CLI_LISTEN_PING).toBe(contracts.CLI_LISTEN_PING);
+    expect(protocol.CLI_LISTEN_CLOSE_EXPIRED).toBe(contracts.CLI_LISTEN_CLOSE_EXPIRED);
     expect(protocol.CLI_DEVICE_NAME_MAX_LENGTH).toBe(contracts.CLI_DEVICE_NAME_MAX_LENGTH);
     expect(protocol.WEBHOOK_SIGNATURE_HEADER).toBe(contracts.WEBHOOK_SIGNATURE_HEADER);
     expect(protocol.FORWARD_TIMEOUT_MS).toBe(contracts.WEBHOOK_TIMEOUT_MS);

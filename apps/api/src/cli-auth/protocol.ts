@@ -92,6 +92,19 @@ export function cleanDeviceName(raw: unknown): string | null {
   return name ? [...name].slice(0, CLI_DEVICE_NAME_MAX_LENGTH).join('') : null;
 }
 
+/** Texto curto vindo de header ou de `request.cf`: só visível, até `max` caracteres. */
+export function cleanShortText(raw: unknown, max: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = [...raw]
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .trim();
+  return text ? [...text].slice(0, max).join('') : null;
+}
+
 /** Nome do DO de um pedido. */
 export function cliLoginObjectName(userCode: string): string {
   return `cli-login:${userCode}`;
@@ -109,9 +122,17 @@ export interface CliGrant {
 /** Situação do pedido vista de fora (o CLI e o painel). */
 export type CliLoginViewStatus = 'pending' | 'approved' | 'denied' | 'expired';
 
+/** De onde veio o pedido (mostrado no painel contra phishing do código). */
+export interface CliLoginOrigin {
+  readonly ip: string | null;
+  readonly country: string | null;
+  readonly city: string | null;
+}
+
 export interface CliLoginView {
   readonly status: CliLoginViewStatus;
   readonly deviceName: string | null;
+  readonly origin: CliLoginOrigin;
   readonly createdAt: number;
   readonly expiresAt: number;
 }

@@ -2,6 +2,7 @@
 // PGlite e o DO `CliLogin` de verdade num namespace falso (storage em memória, relógio do teste).
 // O túnel de ponta a ponta (workerd, WebSocket, localhost) está em `tunnel/worker.e2e.test.ts`.
 import {
+  CLI_LISTEN_CLOSE_EXPIRED,
   CLI_LOGIN_POLL_INTERVAL_SECONDS,
   CLI_LOGIN_TTL_SECONDS,
   type CliLoginStartBody,
@@ -22,11 +23,13 @@ import type { Env } from '../env.js';
 import { fromPublicId } from '../ids.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import {
+  LIVE_CLOSE_EXPIRED,
   LIVE_MODE_HEADER,
   LIVE_PROJECT_HEADER,
   type LiveNamespace,
   liveModeAccepts,
   liveObjectName,
+  MAX_TUNNEL_SOCKET_AGE_MS,
 } from '../live/protocol.js';
 import type { LogEntry } from '../log.js';
 import { CliLogin, type CliLoginState } from './durable-object.js';
@@ -330,6 +333,69 @@ describe('Login do CLI por código de confirmação e túnel (F5-02)', () => {
     expect(text).not.toContain(started.device_code);
   });
 
+  it('contra phishing: o painel vê de onde veio o pedido (IP, país, cidade, aparelho) e se é a mesma rede', async () => {
+    const opened = new Request(new URL('/cli/login', BASE), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'cf-connecting-ip': '203.0.113.9',
+        'cf-ipcountry': 'PT',
+      },
+      body: JSON.stringify({ device_name: 'notebook-\u0007estranho' }),
+    });
+    Object.defineProperty(opened, 'cf', { value: { city: 'Lisboa' } });
+    const response = await app.request(opened, undefined, env);
+    expect(response.status).toBe(201);
+    const started = (await response.json()) as CliLoginStartBody;
+
+    // Outra rede (o `request` sorteia IPs 10.7.x.x): a página avisa com mais força.
+    const other = await request(`/dashboard/cli-login/${started.user_code}`, {
+      headers: { Cookie: ana.cookie },
+    });
+    expect(await other.json()).toMatchObject({
+      status: 'pending',
+      device_name: 'notebook-estranho',
+      request_ip: '203.0.113.9',
+      request_country: 'PT',
+      request_city: 'Lisboa',
+      same_network: false,
+    } satisfies Partial<CliLoginViewBody>);
+
+    const same = await app.request(
+      new Request(new URL(`/dashboard/cli-login/${started.user_code}`, BASE), {
+        headers: { Cookie: ana.cookie, 'cf-connecting-ip': '203.0.113.9' },
+      }),
+      undefined,
+      env,
+    );
+    expect(((await same.json()) as CliLoginViewBody).same_network).toBe(true);
+
+    // País desconhecido (`XX`) ou Tor (`T1`) não viram país; sem IP, nunca é "a mesma rede".
+    const unknown = await app.request(
+      new Request(new URL('/cli/login', BASE), {
+        method: 'POST',
+        headers: { 'cf-ipcountry': 'T1' },
+      }),
+      undefined,
+      env,
+    );
+    const code = ((await unknown.json()) as CliLoginStartBody).user_code;
+    const viewed = await app.request(
+      new Request(new URL(`/dashboard/cli-login/${code}`, BASE), {
+        headers: { Cookie: ana.cookie },
+      }),
+      undefined,
+      env,
+    );
+    expect(await viewed.json()).toMatchObject({
+      device_name: null,
+      request_ip: null,
+      request_country: null,
+      request_city: null,
+      same_network: false,
+    } satisfies Partial<CliLoginViewBody>);
+  });
+
   it('perguntar antes do intervalo dá 429 com Retry-After', async () => {
     const started = await start();
     expect((await poll(started.device_code)).status).toBe(200);
@@ -571,5 +637,8 @@ describe('Login do CLI por código de confirmação e túnel (F5-02)', () => {
     expect(liveModeAccepts('live', { livemode: false })).toBe(false);
     expect(liveModeAccepts(undefined, { livemode: true })).toBe(true);
     expect(liveModeAccepts(undefined, { livemode: false })).toBe(true);
+    // O túnel vencido fecha com o código que o CLI entende como "reconecte já".
+    expect(LIVE_CLOSE_EXPIRED).toBe(CLI_LISTEN_CLOSE_EXPIRED);
+    expect(MAX_TUNNEL_SOCKET_AGE_MS).toBeLessThanOrEqual(5 * 60 * 1_000);
   });
 });
