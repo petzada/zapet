@@ -151,8 +151,13 @@ export function mediaDownloadRoutes(options: MediaDownloadOptions = {}): Hono<Ap
         hint: 'A mídia recebida pode ainda estar sendo copiada do WhatsApp; tente de novo em instantes.',
       });
     }
+    const stored = (object.httpMetadata?.contentType ?? '').split(';')[0]?.trim().toLowerCase();
+    const contentType = stored && SAFE_TYPE_RE.test(stored) ? stored : 'application/octet-stream';
+    // Só imagem, áudio e vídeo abrem no navegador; o resto (e `?download=1`, o "Baixar" do
+    // painel) vai como anexo. Conteúdo de terceiro nunca roda na origem da API.
+    const inline = INLINE_TYPE_RE.test(contentType) && c.req.query('download') !== '1';
     const headers = new Headers({
-      'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
+      'Content-Type': contentType,
       'Content-Length': String(object.size),
       // Privado: a URL é a credencial. Nada de cache compartilhado além da validade dela.
       'Cache-Control': `private, max-age=${Math.max(0, Math.floor((verified.token.expiresAt - now()) / 1000))}`,
@@ -160,8 +165,10 @@ export function mediaDownloadRoutes(options: MediaDownloadOptions = {}): Hono<Ap
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Referrer-Policy': 'no-referrer',
     });
-    const filename = object.customMetadata?.filename;
-    if (filename) headers.set('Content-Disposition', contentDisposition(filename));
+    headers.set(
+      'Content-Disposition',
+      contentDisposition(inline ? 'inline' : 'attachment', object.customMetadata?.filename),
+    );
     return new Response(c.req.method === 'HEAD' ? null : object.body, { status: 200, headers });
   });
 
@@ -201,8 +208,22 @@ function routeNotFound(c: Context<ApiKeyEnv>): ApiError {
   });
 }
 
-/** `inline` com o nome em UTF-8 (RFC 6266/5987), sem aspas nem quebras que vazem do header. */
-function contentDisposition(filename: string): string {
-  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+/** Tipos que a rota repassa como vieram; qualquer outro (HTML, SVG, XML, script) vira binário. */
+const SAFE_TYPE_RE =
+  /^(image\/(jpeg|png|gif|webp)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|application\/(pdf|zip|msword|vnd\.[a-z0-9.+-]+)|text\/(plain|csv))$/;
+/** Tipos que abrem no navegador (`inline`); o resto vai como anexo. */
+const INLINE_TYPE_RE = /^(image|audio|video)\//;
+
+/** Com o nome em UTF-8 (RFC 6266/5987), sem aspas nem quebras que vazem do header. */
+function contentDisposition(kind: 'inline' | 'attachment', filename: string | undefined): string {
+  if (!filename) return kind;
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\;]/g, '_');
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeRfc5987(filename)}`;
+}
+
+function encodeRfc5987(value: string): string {
+  return encodeURIComponent(value).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 }

@@ -43,6 +43,29 @@ export const TOAST_MS = 6000;
 /** Espera depois da última tecla antes de buscar. */
 export const SEARCH_DEBOUNCE_MS = 350;
 const ALL = 'all';
+/**
+ * "Todas as instâncias" pede a página de cada instância (a API é por instância). Para conta com
+ * muitos números não disparar dezenas de pedidos de uma vez, no máximo estes ao mesmo tempo.
+ */
+export const INSTANCE_FANOUT = 4;
+
+/** `Promise.all` com no máximo `limit` promessas em andamento; a ordem do resultado é a da entrada. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
 
 export interface InboxProps {
   readonly api: InboxApi;
@@ -138,7 +161,7 @@ export function Inbox({ api, now = () => new Date(), toastMs = TOAST_MS, debounc
     (async () => {
       const lists = await Promise.all(scope.map((project) => api.instances(project.id, mode)));
       const found = lists.flat();
-      const loaded = await Promise.all(found.map((instance) => api.chats(instance.id)));
+      const loaded = await mapLimit(found, INSTANCE_FANOUT, (instance) => api.chats(instance.id));
       if (!current) return;
       setPages(
         Object.fromEntries(found.map((instance, i) => [instance.id, loaded[i] as ChatPage])),
@@ -217,7 +240,7 @@ export function Inbox({ api, now = () => new Date(), toastMs = TOAST_MS, debounc
       failed: null,
     }));
     const timer = setTimeout(() => {
-      Promise.all(inFilter.map((instance) => api.messages(instance.id, { q })))
+      mapLimit(inFilter, INSTANCE_FANOUT, (instance) => api.messages(instance.id, { q }))
         .then((results) => {
           if (!current) return;
           const hits: Hit[] = results.flatMap((page) =>
@@ -330,15 +353,15 @@ export function Inbox({ api, now = () => new Date(), toastMs = TOAST_MS, debounc
     if (loadingMore) return;
     setLoadingMore(true);
     try {
-      const next = await Promise.all(
-        inFilter
-          .filter((instance) => pages[instance.id]?.hasMore)
-          .map(async (instance) => {
-            const page = pages[instance.id] as ChatPage;
-            const last = page.chats[page.chats.length - 1];
-            const more = await api.chats(instance.id, last?.id);
-            return [instance.id, { ...more, chats: [...page.chats, ...more.chats] }] as const;
-          }),
+      const next = await mapLimit(
+        inFilter.filter((instance) => pages[instance.id]?.hasMore),
+        INSTANCE_FANOUT,
+        async (instance) => {
+          const page = pages[instance.id] as ChatPage;
+          const last = page.chats[page.chats.length - 1];
+          const more = await api.chats(instance.id, last?.id);
+          return [instance.id, { ...more, chats: [...page.chats, ...more.chats] }] as const;
+        },
       );
       setPages((now) => ({ ...now, ...Object.fromEntries(next) }));
     } catch (error) {

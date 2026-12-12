@@ -27,6 +27,7 @@ import {
 } from '@zapet/contracts';
 import { type Db, isUuid, type TenantTx } from '@zapet/db';
 import { type Context, Hono } from 'hono';
+import { resumeAgentConversation } from '../agents/runtime/pause.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import {
@@ -143,13 +144,8 @@ export function dashboardInboxRoutes(
     const chatId = chatParam(c);
     await db.withTenant(target.scope.tenantId, async (tx) => {
       const family = await requireFamily(tx, target.scope, chatId);
-      await tx.query(
-        `UPDATE agent_conversations
-            SET paused_until = NULL, paused_reason = NULL, paused_message_id = NULL,
-                updated_at = now()
-          WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = ANY(string_to_array($3, ','))`,
-        [target.scope.tenantId, target.scope.instanceId, family.join(',')],
-      );
+      // A mesma função do runtime do agente (F8-04): pausa e retomada num lugar só.
+      await resumeAgentConversation(tx, target.scope, family);
     });
     return send(c, await chatDetail(db, target, chatId, new Date(now())));
   });

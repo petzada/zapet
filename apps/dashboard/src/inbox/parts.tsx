@@ -112,6 +112,17 @@ function otherText(message: PanelMessage): string {
   }
 }
 
+/** "Baixar": a rota da mídia manda como anexo (`?download=1`), nunca abre na aba. */
+function downloadUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set('download', '1');
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 function Media({ message }: { readonly message: PanelMessage }) {
   const url = message.mediaUrl;
   const label = typeLabel(message.type);
@@ -136,7 +147,7 @@ function Media({ message }: { readonly message: PanelMessage }) {
         {url && (
           <a
             className="dl"
-            href={url}
+            href={downloadUrl(url)}
             target="_blank"
             rel="noopener noreferrer"
             download={message.filename ?? true}

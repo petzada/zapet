@@ -160,7 +160,7 @@ describe('quadro 01: todas as instâncias, conversa aberta e contato', () => {
     );
     const link = within(convo() as HTMLElement).getByRole('link', { name: 'Baixar' });
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link.getAttribute('href')).toBe('https://api.exemplo.test/media/doc.sig');
+    expect(link.getAttribute('href')).toBe('https://api.exemplo.test/media/doc.sig?download=1');
   });
 
   it('"Só individuais" desligado: o grupo entra na lista', async () => {

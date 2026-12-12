@@ -12,6 +12,7 @@ import {
 } from '@zapet/contracts';
 import { createDb, createSubscription, type Db } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pauseAgentConversation, resumeAgentConversation } from '../agents/runtime/pause.js';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
 import { CURRENT_TERMS_VERSION } from '../auth/terms.js';
@@ -441,6 +442,34 @@ describe('Inbox pelo painel (F3-21)', () => {
       404,
       'not_found',
     );
+    // "Devolver ao agente" de outra conta: 404 e a pausa da conta A fica onde estava.
+    await db.withTenant(ana.tenantId, (tx) =>
+      pauseAgentConversation(
+        tx,
+        { tenantId: ana.tenantId, instanceId: loja.instanceId },
+        fernanda,
+        {
+          reason: 'handoff',
+        },
+      ),
+    );
+    await expectProblem(
+      await call(bia, 'POST', `${PATH}/${loja.publicId}/chats/${fernanda}/agent/resume`),
+      404,
+      'not_found',
+    );
+    // Mesmo pela função compartilhada, o tenant B não mexe na conversa do tenant A (RLS).
+    const touched = await db.withTenant(bia.tenantId, (tx) =>
+      resumeAgentConversation(tx, { tenantId: bia.tenantId, instanceId: loja.instanceId }, [
+        fernanda,
+      ]),
+    );
+    expect(touched).toBe(0);
+    const still = (await (
+      await call(ana, 'GET', `${PATH}/${loja.publicId}/chats/${fernanda}`)
+    ).json()) as DashboardInboxChatDetail;
+    expect(still).toMatchObject({ agent_pause_reason: 'handoff' });
+    expect(still.agent_paused_until).not.toBeNull();
     // A conta B com uma instância própria só vê a dela (vazia).
     const own = await seedInstance(bia, 7);
     const body = (await (
