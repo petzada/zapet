@@ -182,12 +182,16 @@ export function agentsEntryOffer(): string {
 /** "2.130": número com o separador de milhar do pt-BR. */
 export { formatCount };
 
-const two = (n: number): string => String(n).padStart(2, '0');
+const SAO_PAULO_DAY = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+});
 
-/** "16/12" na hora local de quem vê. */
+/** "16/12" no fuso de São Paulo, o mesmo em que a franquia vira o mês (F8-04). */
 export function day(iso: string): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? '' : `${two(at.getDate())}/${two(at.getMonth() + 1)}`;
+  return Number.isNaN(at.getTime()) ? '' : SAO_PAULO_DAY.format(at);
 }
 
 /** "mês de 01/12 a 31/12": a franquia é por mês de calendário (F8-04). */
