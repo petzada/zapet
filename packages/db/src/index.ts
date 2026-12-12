@@ -18,6 +18,7 @@ export type {
   Db,
   DbEnv,
   DbOptions,
+  ExpiredMedia,
   InboxMaintenanceResult,
   ResolvedApiKey,
   ResolvedAuthUser,

@@ -52,6 +52,12 @@ tags:
       texto e metadados por 90 dias (D-20); o webhook entrega tudo em tempo real para quem
       quiser guardar por mais tempo. Instância de teste (sandbox) não tem Inbox: as listas
       vêm vazias.
+  - name: Mídia
+    description: |
+      Arquivos hospedados pelo Zapet (D-23). Suba por `POST /v1/media` e use o `media_id`
+      no envio, ou mande `url` ou `base64` direto no corpo da mensagem. Upload fica 24 h.
+      A mídia recebida fica pelo prazo de retenção da instância (D-140) e é baixada por uma
+      URL assinada que vale 24 h, pedida em `GET /v1/media/{media_id}`.
 
 paths:
   /v1/health:
@@ -632,6 +638,73 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/media:
+    post:
+      operationId: uploadMedia
+      tags: [Mídia]
+      summary: Subir mídia
+      description: |
+        Sobe um arquivo em `multipart/form-data` (D-23) e devolve o `media_id` para usar
+        no envio (`image`, `video`, `audio`, `document` ou `sticker` com `media_id`). O
+        arquivo fica 24 h; depois disso o `media_id` responde `404 not_found`.
+
+        **Tamanho (D-129):** até 16 MB para foto, vídeo, áudio e figurinha; até 100 MB
+        para documento. Passou: `422 validation_failed`. `type` é opcional: sem ele, sai do
+        `Content-Type` do arquivo (`image/*`, `video/*`, `audio/*`; o resto é `document`).
+
+        A mídia é do projeto e do modo da key: `zp_test_` e `zp_live_` não enxergam a
+        mídia uma da outra.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/MediaUploadRequest"
+      responses:
+        "201":
+          description: Mídia guardada por 24 h.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+              examples:
+                upload:
+                  $ref: "#/components/examples/MediaUploaded"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/media/{media_id}:
+    parameters:
+      - $ref: "#/components/parameters/MediaId"
+    get:
+      operationId: getMedia
+      tags: [Mídia]
+      summary: Consultar mídia
+      description: |
+        Dados da mídia e uma URL assinada nova para baixar o arquivo (`url`, válida até
+        `url_expires_at`, no máximo 24 h e nunca depois de `expires_at`). Serve para a mídia
+        subida (24 h) e para a recebida, enquanto estiver retida: o prazo é o da instância
+        (D-140, 7 dias de base). A mídia recebida chega nos eventos `message.*` como
+        `media_id` dentro de `image`, `video`, `audio`, `document` ou `sticker`.
+
+        Passou do prazo, é de outro projeto ou de outro modo: `404 not_found`.
+      responses:
+        "200":
+          description: A mídia, com URL assinada nova.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+              examples:
+                received:
+                  $ref: "#/components/examples/MediaReceived"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
 webhooks:
   event:
     post:
@@ -713,6 +786,14 @@ components:
       schema:
         type: string
         format: date-time
+    MediaId:
+      name: media_id
+      in: path
+      required: true
+      description: Id da mídia (`med_...`), de `POST /v1/media` ou de um evento recebido.
+      schema:
+        type: string
+        pattern: "^med_[A-Za-z0-9]+$"
     InstanceId:
       name: instance_id
       in: path
@@ -1149,10 +1230,21 @@ components:
     MediaInput:
       title: MediaInput
       description: |
-        Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
-        com o upload de mídia.
+        Mídia de saída (D-23), por **exatamente uma** destas origens: `url` (https pública),
+        `base64` (o arquivo no corpo) ou `media_id` (de `POST /v1/media`). Nenhuma ou mais
+        de uma gera `422 validation_failed`. `base64` e `media_id` viram uma URL assinada
+        do Zapet, que o WhatsApp baixa.
+
+        **Tamanho (D-129):** até 16 MB para `image`, `video`, `audio` e `sticker`; até
+        100 MB para `document`.
       type: object
-      required: [url]
+      oneOf:
+        - required: [url]
+          properties: { url: true }
+        - required: [base64]
+          properties: { base64: true }
+        - required: [media_id]
+          properties: { media_id: true }
       properties:
         url:
           description: URL `https` do arquivo.
@@ -1160,6 +1252,21 @@ components:
           format: uri
           pattern: "^https://"
           maxLength: 2048
+        base64:
+          description: |
+            O arquivo em Base64, puro ou como data URL (`data:image/png;base64,...`). Fica
+            hospedado por 24 h, como um upload. Sem data URL, mande `mime_type`.
+          type: string
+          minLength: 1
+        media_id:
+          description: Id de uma mídia ainda guardada (`POST /v1/media` ou recebida).
+          type: string
+          pattern: "^med_[A-Za-z0-9]+$"
+        mime_type:
+          description: "Tipo do arquivo em `base64` (ex.: `image/png`). Ignorado com `url`."
+          type: string
+          minLength: 3
+          maxLength: 255
         caption:
           description: Legenda (imagem, vídeo e documento).
           type: string
@@ -1173,6 +1280,91 @@ components:
         voice:
           description: Em `audio`, `true` manda como mensagem de voz (gravada na hora).
           type: boolean
+
+    MediaType:
+      title: MediaType
+      description: Tipo de mídia, o mesmo nome da chave no corpo do envio (D-22).
+      type: string
+      enum: [image, video, audio, document, sticker]
+
+    MediaUploadRequest:
+      title: MediaUploadRequest
+      description: Corpo `multipart/form-data` de `POST /v1/media`.
+      type: object
+      required: [file]
+      properties:
+        file:
+          description: O arquivo. O `Content-Type` da parte vira o `mime_type`.
+          type: string
+          contentMediaType: application/octet-stream
+        type:
+          $ref: "#/components/schemas/MediaType"
+
+    Media:
+      title: Media
+      description: |
+        Mídia hospedada pelo Zapet (D-23). `url` é uma URL assinada para baixar o arquivo,
+        válida até `url_expires_at` (no máximo 24 h). Depois de `expires_at` o arquivo é
+        apagado e o `id` responde `404 not_found`.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - source
+        - mime_type
+        - size_bytes
+        - filename
+        - url
+        - url_expires_at
+        - expires_at
+        - created_at
+      properties:
+        id:
+          description: Id da mídia (`med_...`), para `media_id` no envio.
+          type: string
+          pattern: "^med_[A-Za-z0-9]+$"
+        type:
+          $ref: "#/components/schemas/MediaType"
+        source:
+          description: "`upload` (subida pela API, 24 h) ou `received` (recebida numa instância)."
+          type: string
+          enum: [upload, received]
+        instance_id:
+          description: Instância que recebeu a mídia (só em `received`).
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        mime_type:
+          description: Tipo do arquivo, quando conhecido.
+          type: [string, "null"]
+        size_bytes:
+          description: |
+            Tamanho em bytes. Na mídia recebida, `null` enquanto a cópia do WhatsApp ainda
+            não terminou (a URL responde `404` até lá).
+          type: [integer, "null"]
+          minimum: 0
+        filename:
+          description: Nome do arquivo, quando veio.
+          type: [string, "null"]
+        url:
+          description: URL assinada para baixar o arquivo, sem key.
+          type: string
+          format: uri
+          pattern: "^https?://"
+        url_expires_at:
+          description: Até quando `url` vale (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+        expires_at:
+          description: Até quando a mídia fica guardada (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+        created_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
 
     MessageSendRequest:
       title: MessageSendRequest
@@ -1493,6 +1685,35 @@ components:
           const: ok
 
   examples:
+    MediaUploaded:
+      summary: Upload guardado por 24 h
+      value:
+        id: med_4Hn8LwQ2xT7pZk3RmV9sYb
+        type: image
+        source: upload
+        mime_type: image/jpeg
+        size_bytes: 184320
+        filename: promo.jpg
+        url: https://api.zapet.dev/media/eyJtIjoibWVkXzRIbjhMdyJ9.c2lnbmF0dXJh
+        url_expires_at: "2026-12-11T14:03:00Z"
+        expires_at: "2026-12-11T14:03:00Z"
+        created_at: "2026-12-10T14:03:00Z"
+
+    MediaReceived:
+      summary: Mídia recebida, retida pelo prazo da instância
+      value:
+        id: med_7Kx2aP9Lc4n7RqW1eZt5Ub
+        type: audio
+        source: received
+        instance_id: inst_Lc4n7R
+        mime_type: audio/ogg; codecs=opus
+        size_bytes: 20480
+        filename: null
+        url: https://api.zapet.dev/media/eyJtIjoibWVkXzdLeDJhUDkifQ.c2lnbmF0dXJh
+        url_expires_at: "2026-12-11T09:00:00Z"
+        expires_at: "2026-12-17T09:00:00Z"
+        created_at: "2026-12-10T09:00:00Z"
+
     HealthOk:
       summary: API no ar
       value:

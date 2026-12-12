@@ -18,6 +18,7 @@ import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
 import { consoleLogger, type Logger } from './log.js';
+import { type MediaDownloadOptions, mediaDownloadRoutes, mediaRoutes } from './media/routes.js';
 import { messagesRoutes } from './messages/routes.js';
 import { blockBrowserRequests } from './middleware/browser-block.js';
 import { panelCors } from './middleware/panel-cors.js';
@@ -56,6 +57,8 @@ export interface AppDeps {
   readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
   /** Página do link de conexão (F3-05): nos testes, o `FakeProvider` e o rate limit falso. */
   readonly connect?: ConnectRoutesOptions;
+  /** Mídia (F3-07): nos testes, o relógio da URL assinada. */
+  readonly media?: MediaDownloadOptions;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -186,6 +189,11 @@ export function createApp(
 
   // Inbox (F3-06): conversas, contatos e mensagens guardadas, depois do envio (a mesma key).
   app.route('/v1/instances', inboxRoutes());
+
+  // Mídia (F3-07): upload de 24 h e consulta com URL assinada nova, pela key do projeto.
+  app.route('/v1/media', mediaRoutes(deps.media?.now ? { now: deps.media.now } : {}));
+  // O arquivo pela URL assinada, fora de `/v1` (sem key; quem baixa pode ser um navegador).
+  app.route('/media', mediaDownloadRoutes(deps.media));
 
   app.route(
     WAITLIST_PATH,
