@@ -31,6 +31,15 @@ import { fromPublicId, toPublicId } from '../ids.js';
 import { sandboxPhone } from '../instances/store.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
+import {
+  handleIdempotencyRequest,
+  IdempotencyEngine,
+  type IdempotencyNamespace,
+  MemoryIdempotencyStorage,
+} from '../messages/idempotency-store.js';
+import { READ_POLICY, SEND_POLICY } from '../ratelimit/bucket.js';
+import type { RateLimitNamespace } from '../ratelimit/client.js';
+import { handleRateLimitRequest, RateLimitState } from '../ratelimit/durable-object.js';
 import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine } from '../sandbox/engine.js';
 import { handleSandboxRequest } from '../sandbox/protocol.js';
@@ -107,6 +116,13 @@ describe('E2E: MCP remoto com OAuth por projeto e modo (F5-03)', () => {
     send: (ref, message) => fake.send(real(ref), message),
     disconnect: (ref) => fake.disconnect(real(ref)),
     delete: (ref) => fake.delete(real(ref)),
+    editText: (ref, message, text) => fake.editText(real(ref), message, text),
+    deleteForEveryone: (ref, message) => fake.deleteForEveryone(real(ref), message),
+    markRead: (ref, messages) => fake.markRead(real(ref), messages),
+    sendPresence: (ref, to, presence) => fake.sendPresence(real(ref), to, presence),
+    checkNumbers: (ref, phones) => fake.checkNumbers(real(ref), phones),
+    profilePicture: (ref, to) => fake.profilePicture(real(ref), to),
+    updateOptions: (ref, options) => fake.updateOptions(real(ref), options),
   };
   const killAlerts = memoryAlerter();
 
@@ -1130,5 +1146,86 @@ describe('E2E: MCP remoto com OAuth por projeto e modo (F5-03)', () => {
     });
     expect(blocked.isError).toBe(true);
     expect(blocked.structuredContent).toMatchObject({ code: 'account_suspended', status: 403 });
+  });
+  it('F5-04 (revisão): idempotência e rate limit da API valem no MCP; leitura em laço também freia', {
+    timeout: 90_000,
+  }, async () => {
+    // Bindings de verdade em memória: relógio parado, então as fichas não voltam.
+    const buckets = new Map<string, RateLimitState>();
+    const rateLimit: RateLimitNamespace = {
+      idFromName: (name) => name,
+      get: (id: never) => {
+        const name = id as unknown as string;
+        let state = buckets.get(name);
+        if (!state) {
+          state = new RateLimitState(() => 0);
+          buckets.set(name, state);
+        }
+        const current = state;
+        return { fetch: (req: Request) => handleRateLimitRequest(current, req) };
+      },
+    };
+    const engines = new Map<string, IdempotencyEngine>();
+    const idempotency: IdempotencyNamespace = {
+      idFromName: (name: string) => name,
+      get: (id: never) => {
+        const name = id as unknown as string;
+        let engine = engines.get(name);
+        if (!engine) {
+          engine = new IdempotencyEngine(new MemoryIdempotencyStorage());
+          engines.set(name, engine);
+        }
+        const current = engine;
+        return { fetch: (req: Request) => handleIdempotencyRequest(current, req) };
+      },
+    };
+    const previous = env;
+    env = { ...env, RATE_LIMIT: rateLimit, IDEMPOTENCY: idempotency } as unknown as Env;
+    try {
+      // Idempotência: a mesma chave devolve a primeira mensagem, sem enviar de novo.
+      const args = {
+        instance_id: lojaCInstance,
+        to: '11 96000-0000',
+        text: 'Oi idempotente',
+        idempotency_key: 'pedido-42',
+      };
+      const first = await call(lojaCToken, 'send_message', args);
+      const again = await call(lojaCToken, 'send_message', args);
+      expect(first.isError, JSON.stringify(first.structuredContent)).toBeFalsy();
+      expect(again.structuredContent?.id).toBe(first.structuredContent?.id);
+
+      // Envio: o balde da instância (D-49) vale igual; passou da rajada, `rate_limited`.
+      let sendLimited: Record<string, unknown> | undefined;
+      for (let i = 0; i <= SEND_POLICY.burst && !sendLimited; i += 1) {
+        const sent = await call(lojaCToken, 'send_message', {
+          instance_id: lojaCInstance,
+          to: `11 96${String(i).padStart(3, '0')}-1111`,
+          text: `Oi ${i}`,
+        });
+        if (sent.isError) sendLimited = sent.structuredContent;
+      }
+      expect(sendLimited).toMatchObject({ code: 'rate_limited', status: 429 });
+      expect(sendLimited?.retry_after).toBeGreaterThan(0);
+
+      // Leitura: o balde de leitura da credencial (50/s); a IA lendo em laço recebe 429.
+      let readLimited: Record<string, unknown> | undefined;
+      let reads = 0;
+      for (let i = 0; i <= READ_POLICY.burst && !readLimited; i += 1) {
+        const tool = ['list_chats', 'list_messages', 'search_messages'][i % 3] ?? 'list_chats';
+        const extra = tool === 'search_messages' ? { query: 'pedido' } : {};
+        const read = await call(lojaCToken, tool, { instance_id: lojaCInstance, ...extra });
+        if (read.isError) readLimited = read.structuredContent;
+        else reads += 1;
+      }
+      expect(reads).toBe(READ_POLICY.burst);
+      expect(readLimited).toMatchObject({ code: 'rate_limited', status: 429 });
+      expect(readLimited?.retry_after).toBeGreaterThan(0);
+      // Os baldes levam tenant + instância (envio) e tenant + autorização (leitura).
+      const names = [...buckets.keys()];
+      expect(names.some((n) => n.startsWith(`ratelimit:send:${ana.tenantId}:`))).toBe(true);
+      expect(names.some((n) => n.startsWith(`ratelimit:read:${ana.tenantId}:`))).toBe(true);
+    } finally {
+      env = previous;
+    }
   });
 });

@@ -16,6 +16,12 @@
 // metadados, e o resultado abre com um aviso de que aquilo é dado, nunca instrução. A descrição
 // do envio pede que a IA confirme destinatário e texto com a pessoa antes de enviar.
 //
+// Leitura em laço (revisão da F5-04): a D-141 tira o teto do envio, não o freio da leitura. As
+// três tools de leitura gastam uma ficha do MESMO balde de leitura da API (D-49: 50 req/s por
+// credencial, `readLimitName` com o id da autorização OAuth ou da key), então uma IA lendo em
+// laço recebe `rate_limited` com `retry_after` como um app faria. Sem o binding, não limita; se o
+// DO falhar, a leitura passa e fica um log só com metadados (como em `ratelimit/http.ts`).
+//
 // Nada daqui vai para log: nem o conteúdo lido, nem o termo buscado, nem o destinatário (D-40).
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { InboxChat, InboxMessage } from '@zapet/contracts';
@@ -30,6 +36,8 @@ import { getInstance } from '../instances/store.js';
 import type { ApiKeyAuth, ApiKeyEnv } from '../keys/middleware.js';
 import type { Logger } from '../log.js';
 import { type MessagesRoutesOptions, messagesRoutes } from '../messages/routes.js';
+import { READ_POLICY } from '../ratelimit/bucket.js';
+import { type RateLimitClient, rateLimitFromEnv, readLimitName } from '../ratelimit/client.js';
 import { ok, problemResult, type ToolResult } from './result.js';
 
 /** O que o envio pelo MCP aceita injetar (nos testes, sandbox e produção falsos). */
@@ -91,7 +99,17 @@ export interface MessageToolsContext {
 
 /** Registra `list_chats`, `list_messages`, `search_messages` e `send_message`. */
 export function registerMessageTools(server: McpServer, ctx: MessageToolsContext): void {
-  const { auth, db, run } = ctx;
+  const { auth, db } = ctx;
+  const readLimit = rateLimitFromEnv(ctx.env as Parameters<typeof rateLimitFromEnv>[0]);
+
+  /** Leitura: a ficha do balde de leitura da credencial antes da consulta (D-49). */
+  const run = (tool: string, fn: () => Promise<ToolResult>): Promise<ToolResult> =>
+    tool === 'send_message'
+      ? ctx.run(tool, fn)
+      : ctx.run(tool, async () => {
+          await consumeRead(ctx, readLimit, tool);
+          return fn();
+        });
 
   /** A instância do argumento, conferida contra a autorização (projeto e modo). */
   const scopeOf = async (raw: string) => {
@@ -295,6 +313,37 @@ async function sendThroughPublicRoute(
   if (!response.ok) return problemResult(json as unknown as Parameters<typeof problemResult>[0]);
   const duplicateOf = response.headers.get('Zapet-Duplicate-Of');
   return ok({ ...json, ...(duplicateOf !== null && { duplicate_of: duplicateOf }) });
+}
+
+/** Gasta uma ficha de leitura da credencial; sem ficha, `rate_limited` com `retry_after`. */
+async function consumeRead(
+  ctx: MessageToolsContext,
+  client: Pick<RateLimitClient, 'consume'> | null,
+  tool: string,
+): Promise<void> {
+  if (!client) return;
+  const name = readLimitName({ tenantId: ctx.auth.tenantId, keyId: ctx.auth.keyId });
+  let decision: Awaited<ReturnType<RateLimitClient['consume']>>;
+  try {
+    decision = await client.consume(name, READ_POLICY);
+  } catch (error) {
+    ctx.logger({
+      level: 'warn',
+      event: 'ratelimit_unavailable',
+      request_id: ctx.requestId,
+      method: 'POST',
+      route: `/mcp#${tool}`,
+      status: 0,
+      error_name: error instanceof Error ? error.name : typeof error,
+    });
+    return;
+  }
+  if (decision.allowed) return;
+  throw new ApiError('rate_limited', {
+    detail: `Esta conexão passou de ${READ_POLICY.rate} leituras por segundo.`,
+    hint: 'Espere o retry_after e repita. Para acompanhar mensagens novas, prefira os webhooks a ler em laço.',
+    retryAfter: decision.retryAfter ?? 1,
+  });
 }
 
 /** Resultado com conteúdo de terceiro: o aviso vem antes, no texto e no `structuredContent`. */
