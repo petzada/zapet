@@ -52,7 +52,14 @@ import {
   sandboxChatExists,
 } from './operations.js';
 import { normalizeRecipient } from './recipient.js';
-import { findChat, type LateFailure, type LiveSender, SEND_WAIT_MS, sendMessage } from './send.js';
+import {
+  findChat,
+  type LateFailure,
+  type LiveSender,
+  SEND_WAIT_MS,
+  type SendSource,
+  sendMessage,
+} from './send.js';
 import { findInstanceForSend, type SendTarget } from './store.js';
 
 export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
@@ -79,6 +86,11 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   readonly killSwitch?: KillSwitch | null;
   /** Mídia por `base64`/`media_id` (F3-07). Padrão: `MEDIA_BUCKET` e `MEDIA_URL_SECRET` do env. */
   readonly media?: MediaConfig | null;
+  /**
+   * Quem pede o envio (F5-04): `api` (padrão) ou `mcp`, quando o MCP passa por esta mesma rota.
+   * Vai nos eventos, nos sinais do kill-switch (D-142) e no funil. Nenhuma regra muda.
+   */
+  readonly source?: SendSource;
   /** Operações além do envio (F3-11). Padrão: o adapter real pelos secrets, atrás da flag. */
   readonly operations?: OperationsOptions;
   /** Relógio da janela de edição. Padrão: `Date`. */
@@ -91,6 +103,7 @@ const defaultKillSwitch = createKillSwitch();
 export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKeyEnv> {
   const app = new Hono<ApiKeyEnv>();
   const auth = apiKeyAuth(options);
+  const source: SendSource = options.source ?? 'api';
 
   // Montada sob `/v1/instances`, a key já pode ter sido resolvida pelo middleware das
   // instâncias: não abre um segundo banco para a mesma requisição.
@@ -172,7 +185,7 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
           waitUntil: (promise) => ctx?.waitUntil(promise),
           onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
         },
-        { auth: key, instance, type: parsed.type, to, content },
+        { auth: key, instance, type: parsed.type, to, content, source },
       );
     } catch (error) {
       await guard.release();
@@ -189,7 +202,7 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         instanceId: instance.id,
         chat: sent.body.chat,
         content: parsed.content,
-        source: 'api',
+        source,
       } as const;
       if (ctx) {
         const env = (c.env ?? {}) as DbEnv;
@@ -219,7 +232,7 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     }
     // Funil (F2-13): 1ª mensagem pelo sandbox ou 1ª por instância de produção (replay não conta).
     const step = instance.mode === 'test' ? 'first_message' : 'live_message';
-    await trackFunnel(c, { tenantId: key.tenantId, projectId: key.projectId, step, via: 'api' });
+    await trackFunnel(c, { tenantId: key.tenantId, projectId: key.projectId, step, via: source });
     return c.json(sent.body, sent.httpStatus);
   });
 
