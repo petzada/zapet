@@ -7,6 +7,7 @@ import './inicio/inicio.css';
 import './instancias/instancias.css';
 import './webhooks/webhooks.css';
 import './keys/keys.css';
+import './playground/playground.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -14,6 +15,7 @@ import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from '.
 import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import { createInstanciasApi, Instancias, type InstanciasApi } from './instancias';
 import { createKeysApi, Keys, type KeysApi } from './keys';
+import { createPlaygroundApi, Playground, type PlaygroundApi } from './playground';
 import {
   createProjectsApi,
   createSessionApi,
@@ -34,6 +36,8 @@ interface Services {
   readonly webhooks?: WebhooksApi;
   /** API keys (F2-25): rotas `/dashboard/keys` da API (F2-03), ou o fake no dev. */
   readonly keys?: KeysApi;
+  /** Playground (F2-23): rotas `/dashboard/playground/*` da API, ou o fake no dev. */
+  readonly playground?: { readonly api: PlaygroundApi; readonly apiOrigin: string };
 }
 
 async function services(): Promise<Services> {
@@ -64,6 +68,7 @@ async function services(): Promise<Services> {
     const instanciasFakes = await import('./instancias/testing/fakes');
     const webhooksFakes = await import('./webhooks/testing/fakes');
     const keysFakes = await import('./keys/testing/fakes');
+    const playgroundFakes = await import('./playground/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -85,6 +90,13 @@ async function services(): Promise<Services> {
       ),
       // Produção vem com as keys do quadro 01; o modo Teste começa vazio, para ver a 1ª key.
       keys: keysFakes.createFakeKeys({ keys: keysFakes.fakeLiveKeys() }),
+      // Sandbox começa na 1ª vez (quadro 02), para ver a celebração; produção já com conversa.
+      playground: {
+        api: playgroundFakes.createFakePlayground({
+          firstMessageAt: mode === 'live' ? new Date().toISOString() : null,
+        }),
+        apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
+      },
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -108,13 +120,14 @@ async function services(): Promise<Services> {
     instancias: createInstanciasApi({ baseUrl: apiUrl }),
     webhooks: createWebhooksApi({ baseUrl: apiUrl }),
     keys: createKeysApi({ baseUrl: apiUrl }),
+    playground: { api: createPlaygroundApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada, inicio, instancias, webhooks, keys } = await services();
+const { shell, entrada, inicio, instancias, webhooks, keys, playground } = await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,
@@ -124,6 +137,9 @@ const router = createBrowserRouter(
       ...(instancias && { instancias: <Instancias api={instancias} /> }),
       ...(webhooks && { webhooks: <Webhooks api={webhooks} /> }),
       ...(keys && { keys: <Keys api={keys} /> }),
+      ...(playground && {
+        playground: <Playground api={playground.api} apiOrigin={playground.apiOrigin} />,
+      }),
     },
   }),
 );
