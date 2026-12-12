@@ -756,6 +756,11 @@ describe('passo 5: levar seu app para produção (F3-22, D-81)', () => {
     const prompt = within(card).getByRole('tabpanel').textContent ?? '';
     expect(prompt).toContain('the server environment variable ZAPET_API_KEY');
     expect(prompt).toContain('ZAPET_WEBHOOK_SECRET to the new production webhook secret');
+    // A mesma URL recebe os dois modos: o prompt manda manter o segredo de teste e separar
+    // os eventos pelo `livemode`.
+    expect(prompt).toContain('ZAPET_WEBHOOK_SECRET_TEST');
+    expect(prompt).toContain('event.livemode');
+    expect(card.textContent).toContain('cada modo assina com o seu segredo');
     expect(prompt).not.toContain('whsec_exemplo');
   });
 

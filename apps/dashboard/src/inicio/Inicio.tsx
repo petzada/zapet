@@ -686,9 +686,9 @@ const REVEAL_TEXT = {
     where: 'webhooks',
   },
   'Segredo do webhook de produção': {
-    text: 'Copie agora: ele não aparece de novo. Em produção, seu app confere os eventos com este segredo, não com o de teste.',
+    text: 'Copie agora: ele não aparece de novo. Os eventos de produção vêm assinados com este segredo; os de teste seguem com o de teste, na mesma URL, e o campo livemode diz qual é qual.',
     store:
-      'Guarde em ZAPET_WEBHOOK_SECRET no servidor, nunca no código do navegador. Se perder, gere outro em',
+      'Guarde em ZAPET_WEBHOOK_SECRET no servidor e mantenha o de teste em ZAPET_WEBHOOK_SECRET_TEST, nunca no código do navegador. Se perder, gere outro em',
     where: 'webhooks',
   },
   'Key de produção': {
@@ -1025,7 +1025,8 @@ function ProductionStep({ api, projectId, snapshot, content, onChange }: StepsPr
           )}
           {copied && (
             <>
-              Webhook de produção em <code>{production.webhookUrl}</code>.
+              Webhook de produção em <code>{production.webhookUrl}</code>, a mesma URL do teste:
+              cada modo assina com o seu segredo e o campo <code>livemode</code> diz qual é.
             </>
           )}
         </span>

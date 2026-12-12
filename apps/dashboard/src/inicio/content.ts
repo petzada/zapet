@@ -110,7 +110,11 @@ function productionPrompt(stack: Stack, change: ProductionChange): string {
     `- Update ${where} ZAPET_API_KEY to the new zp_live_ key`,
     `- Update ZAPET_INSTANCE_ID to ${change.instanceId}`,
     change.webhook
-      ? [`- Update ${where} ZAPET_WEBHOOK_SECRET to the new production webhook secret (whsec_...)`]
+      ? [
+          `- Update ${where} ZAPET_WEBHOOK_SECRET to the new production webhook secret (whsec_...)`,
+          `- Keep the old test webhook secret in ${where} ZAPET_WEBHOOK_SECRET_TEST: the same webhook URL now gets test events (signed with the test secret) and production events (signed with the production secret)`,
+          '- In the webhook, read the raw body and accept the event if the Zapet-Signature verifies with either secret (zapet.webhooks.verify with { secret }); then use event.livemode (true = production, false = test) to tell them apart',
+        ]
       : [],
     `- Do not hardcode ${change.webhook ? 'any of these values' : 'either value'} in the code`,
   );
@@ -128,7 +132,9 @@ const productionN8n = (change: ProductionChange): string =>
           '',
           'Nó Webhook',
           'Nada muda: o Zapet entrega os eventos de produção na mesma URL',
-          'Se o fluxo confere a assinatura, use o segredo do webhook de produção',
+          'Os eventos de teste continuam chegando ali, assinados com o segredo de teste',
+          'Se o fluxo confere a assinatura, aceite os dois segredos e separe pelo campo livemode',
+          '(true = produção, false = teste)',
         ]
       : [],
   );
@@ -138,7 +144,13 @@ const productionEnv = (change: ProductionChange): string =>
     '# Variáveis do servidor (nunca no navegador)',
     'ZAPET_API_KEY=zp_live_...        # a key de produção que você criou',
     `ZAPET_INSTANCE_ID=${change.instanceId}`,
-    change.webhook ? ['ZAPET_WEBHOOK_SECRET=whsec_...  # o segredo do webhook de produção'] : [],
+    change.webhook
+      ? [
+          'ZAPET_WEBHOOK_SECRET=whsec_...       # o segredo do webhook de produção',
+          'ZAPET_WEBHOOK_SECRET_TEST=whsec_...  # o de teste: a mesma URL recebe os dois modos',
+          '# Confira a assinatura com um ou outro; event.livemode diz se é produção',
+        ]
+      : [],
   );
 
 const sendJs = (instanceId: string): string =>
