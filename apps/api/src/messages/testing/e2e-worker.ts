@@ -5,6 +5,7 @@ import { IdempotencyClient } from '../idempotency-store.js';
 
 // O wrangler.jsonc declara também o sandbox, o rate limit (F2-09) e o inspetor ao vivo (F2-12):
 // as classes saem daqui.
+export { CliLogin } from '../../cli-auth/durable-object.js';
 export { LiveInspector } from '../../live/durable-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';

@@ -9,8 +9,12 @@
 // - `POST /broadcast` com uma mensagem já pronta (texto) no corpo: repassa como veio. Usado pela
 //   página do link de conexão (F3-05), num DO próprio por link; com `X-Zapet-Close: 1`, fecha as
 //   conexões depois (estado final). No `/connect`, `X-Zapet-Ready` traz a 1ª mensagem pronta.
+// - No `/connect`, `X-Zapet-Mode` (`test` ou `live`) restringe a conexão aos eventos daquele modo
+//   (`livemode`): é o túnel do `zapet listen` (F5-02), aberto com uma key de um modo só. Sem ele,
+//   a conexão recebe os dois modos (o painel). O túnel vive no máximo `MAX_TUNNEL_SOCKET_AGE_MS`:
+//   um alarme fecha os vencidos e o CLI reconecta passando de novo pela key (revogada, não volta).
 //
-// Não guarda nada no storage e não escreve log: o evento passa direto para o painel (D-40).
+// Não guarda nada no storage (só o alarme) e não escreve log: o evento passa direto para o painel (D-40).
 // Classe sem herdar de `DurableObject`, como o `SandboxInstance`: o módulo carrega no Node.
 import type { WebhookEvent } from '@zapet/contracts';
 import {
@@ -18,17 +22,24 @@ import {
   LIVE_CLOSE_EXPIRED,
   LIVE_CLOSE_HEADER,
   LIVE_CLOSE_REPLACED,
+  LIVE_MODE_HEADER,
   LIVE_PING,
   LIVE_PONG,
   LIVE_PROJECT_HEADER,
   LIVE_READY_HEADER,
   type LiveMessage,
+  type LiveMode,
+  liveModeAccepts,
   MAX_LIVE_SOCKET_AGE_MS,
   MAX_LIVE_SOCKETS,
+  MAX_TUNNEL_SOCKET_AGE_MS,
+  parseLiveMode,
 } from './protocol.js';
 
 interface Attachment {
   readonly openedAt: number;
+  /** Só os eventos deste modo (túnel do CLI). Ausente: os dois (painel). */
+  readonly mode?: LiveMode;
 }
 
 export class LiveInspector {
@@ -41,10 +52,23 @@ export class LiveInspector {
 
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
-    if (path === '/connect' && request.method === 'GET') return this.#connect(request);
+    if (path === '/connect' && request.method === 'GET') return await this.#connect(request);
     if (path === '/publish' && request.method === 'POST') return this.#publish(request);
     if (path === '/broadcast' && request.method === 'POST') return this.#broadcast(request);
     return new Response(null, { status: 404 });
+  }
+
+  /** Fecha os túneis do CLI vencidos e agenda o próximo vencimento. */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let next: number | null = null;
+    for (const ws of this.#ctx.getWebSockets()) {
+      if (!modeOf(ws)) continue;
+      const deadline = openedAt(ws) + MAX_TUNNEL_SOCKET_AGE_MS;
+      if (now >= deadline) safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
+      else next = next === null ? deadline : Math.min(next, deadline);
+    }
+    if (next !== null) await this.#ctx.storage.setAlarm(next);
   }
 
   webSocketMessage(): void {
@@ -60,7 +84,7 @@ export class LiveInspector {
     safeClose(ws, 1011, '');
   }
 
-  #connect(request: Request): Response {
+  async #connect(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response(null, { status: 426 });
     }
@@ -79,7 +103,18 @@ export class LiveInspector {
     const client = pair[0];
     const server = pair[1];
     this.#ctx.acceptWebSocket(server);
-    server.serializeAttachment({ openedAt: Date.now() } satisfies Attachment);
+    const mode = parseLiveMode(request.headers.get(LIVE_MODE_HEADER));
+    const now = Date.now();
+    server.serializeAttachment({
+      openedAt: now,
+      ...(mode && { mode }),
+    } satisfies Attachment);
+    if (mode) {
+      // Túnel do CLI: o alarme fecha a conexão no vencimento, mesmo sem evento passando.
+      const deadline = now + MAX_TUNNEL_SOCKET_AGE_MS;
+      const current = await this.#ctx.storage.getAlarm();
+      if (current === null || current > deadline) await this.#ctx.storage.setAlarm(deadline);
+    }
     const ready = request.headers.get(LIVE_READY_HEADER);
     server.send(
       ready ?? JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage),
@@ -95,7 +130,9 @@ export class LiveInspector {
       return new Response(null, { status: 400 });
     }
     const message = JSON.stringify({ type: 'event', event } satisfies LiveMessage);
-    return Response.json({ listeners: this.#send(message, false) });
+    return Response.json({
+      listeners: this.#send(message, false, (ws) => liveModeAccepts(modeOf(ws), event)),
+    });
   }
 
   async #broadcast(request: Request): Promise<Response> {
@@ -105,14 +142,16 @@ export class LiveInspector {
     return Response.json({ listeners: this.#send(message, close) });
   }
 
-  #send(message: string, close: boolean): number {
+  #send(message: string, close: boolean, accepts: (ws: WebSocket) => boolean = () => true): number {
     const now = Date.now();
     let listeners = 0;
     for (const ws of this.#ctx.getWebSockets()) {
-      if (now - openedAt(ws) > MAX_LIVE_SOCKET_AGE_MS) {
+      const maxAge = modeOf(ws) ? MAX_TUNNEL_SOCKET_AGE_MS : MAX_LIVE_SOCKET_AGE_MS;
+      if (now - openedAt(ws) >= maxAge) {
         safeClose(ws, LIVE_CLOSE_EXPIRED, 'Conexão expirada. Reconecte.');
         continue;
       }
+      if (!accepts(ws)) continue;
       try {
         ws.send(message);
         listeners += 1;
@@ -128,6 +167,11 @@ export class LiveInspector {
 function openedAt(ws: WebSocket): number {
   const attachment = ws.deserializeAttachment() as Attachment | null;
   return attachment?.openedAt ?? 0;
+}
+
+function modeOf(ws: WebSocket): LiveMode | undefined {
+  const attachment = ws.deserializeAttachment() as Attachment | null;
+  return attachment?.mode;
 }
 
 function safeClose(ws: WebSocket, code: number, reason: string): void {
