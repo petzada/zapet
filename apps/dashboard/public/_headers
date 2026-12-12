@@ -1,0 +1,14 @@
+# Cabeçalhos do painel (Workers Static Assets lê este arquivo do `dist`).
+# - Ninguém emoldura o painel (clickjacking): vale para toda página, e é o que protege o botão
+#   "Autorizar" de /autorizar (F5-08). `frame-ancestors` para navegadores novos, `X-Frame-Options`
+#   para os antigos. O `vite.config.ts` repete os mesmos valores no `pnpm dev`.
+# - /autorizar não manda o endereço (com o pedido OAuth) como Referer para a ferramenta.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/autorizar
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer

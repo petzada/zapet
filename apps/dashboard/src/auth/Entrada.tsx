@@ -330,6 +330,9 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
   const closedBeta = signup !== null && !signup.open;
   const firstVisit = view.kind === 'login' && !last && !invite && !closedBeta;
   const title = nextTitle(next);
+  // Veio da autorização de uma ferramenta de IA (F5-08, ferramentas.html, S1): depois de entrar,
+  // volta para ela. Sem sessão a página não sabe o nome da ferramenta.
+  const authorizing = next?.split(/[?#]/)[0] === paths.autorizar;
 
   return (
     <div className="auth entrada">
@@ -370,6 +373,16 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
             <span className="bt">
               <b>Sua sessão expirou.</b>{' '}
               {title ? `Entre de novo e voltamos para ${title}.` : 'Entre de novo para continuar.'}
+            </span>
+          </div>
+        )}
+        {authorizing && !sessionExpired && !signedIn && view.kind === 'login' && (
+          <div className="banner info" role="status">
+            <span className="bi">
+              <Icon name="lock" />
+            </span>
+            <span className="bt">
+              <b>Entre para autorizar a ferramenta.</b> Depois voltamos para esta página.
             </span>
           </div>
         )}

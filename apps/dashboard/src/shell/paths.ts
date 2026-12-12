@@ -13,9 +13,11 @@ export const paths = {
   perfil: '/conta/perfil',
   notificacoes: '/conta/notificacoes',
   entrar: '/entrar',
+  /** Autorização das ferramentas de IA (MCP, F5-08), fora da casca como a Entrada. */
+  autorizar: '/autorizar',
 } as const;
 
-export type PageKey = Exclude<keyof typeof paths, 'entrar'>;
+export type PageKey = Exclude<keyof typeof paths, 'entrar' | 'autorizar'>;
 
 /**
  * Endereços de fora, pela configuração do build (`VITE_DOCS_URL`, `VITE_STATUS_URL`).
