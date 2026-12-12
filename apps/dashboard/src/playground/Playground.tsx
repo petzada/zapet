@@ -37,6 +37,7 @@ import {
   MAX_CAPTION_LENGTH,
   MAX_TEXT_LENGTH,
   MORE_TYPES,
+  sentBubbleText,
   typeLabel,
 } from './compose';
 import { elapsed, formatPhone, hour, samePhone, thousands } from './format';
@@ -181,7 +182,14 @@ export function Playground({
     let current = true;
     api.conversation(projectId, instanceId, chatTo).then(
       (loaded) => {
-        if (current) setConversation(loaded);
+        if (!current) return;
+        // A enviada desta sessão mostra o texto que a tela mandou (o sandbox só guarda o tipo).
+        const messages = loaded.messages.map((message) => {
+          const sent = sentBodies.current.get(message.id);
+          const text = sent ? sentBubbleText(sent) : null;
+          return text === null ? message : { ...message, text };
+        });
+        setConversation({ ...loaded, messages });
       },
       () => undefined,
     );

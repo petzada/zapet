@@ -3,13 +3,18 @@
 // só com metadados (D-73).
 import { buildProblem, type ErrorCode, type HealthResponse, type Problem } from '@zapet/contracts';
 import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/flags';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import { connectCors } from './connect/cors.js';
 import { connectLinksRoutes } from './connect/dashboard.js';
 import { type ConnectRoutesOptions, connectRoutes } from './connect/routes.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
+import {
+  PLAYGROUND_EXPOSED_HEADERS,
+  type PlaygroundRoutesOptions,
+  playgroundRoutes,
+} from './dashboard/playground.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { inboxRoutes } from './inbox/routes.js';
@@ -50,6 +55,8 @@ export interface AppDeps {
   readonly auth?: AuthDeps;
   /** Início do painel (F2-15). Nos testes, sandbox e fila falsos. */
   readonly inicio?: InicioRoutesOptions;
+  /** Playground do painel (F2-23). Nos testes, sandbox, fila e receptor do webhook falsos. */
+  readonly playground?: PlaygroundRoutesOptions;
   /** Lista de espera do site (F1-03). Nos testes, siteverify e banco falsos. */
   readonly waitlist?: WaitlistRoutesOptions;
   /** Webhooks (F2-11): nos testes, o `fetch` do receptor falso do teste e do reenvio. */
@@ -87,7 +94,17 @@ export function createApp(
   // Única exceção: o painel, de outra origem e com cookie, só nas origens de AUTH_TRUSTED_ORIGINS.
   // O painel lê o motivo da recusa do cadastro e do "Pedir convite" (F2-14) pelos headers.
   app.use('/auth/*', panelCors({ exposeHeaders: [SIGNUP_ERROR_HEADER, WAITLIST_ERROR_HEADER] }));
-  app.use('/dashboard/*', panelCors());
+  // O Playground (F2-23) lê o `Retry-After` e o `Zapet-Duplicate-Of` do envio; o resto não.
+  // Os middlewares só leem `Bindings`: o contexto do app (com `Variables`) serve.
+  const dashboardCors = panelCors() as unknown as MiddlewareHandler<AppEnv>;
+  const playgroundCors = panelCors({
+    exposeHeaders: PLAYGROUND_EXPOSED_HEADERS,
+  }) as unknown as MiddlewareHandler<AppEnv>;
+  app.use('/dashboard/*', (c, next) =>
+    c.req.path.startsWith('/dashboard/playground/')
+      ? playgroundCors(c, next)
+      : dashboardCors(c, next),
+  );
   // Página pública do link de conexão (F3-05): sem cookie, só as origens de CONNECT_ORIGINS.
   app.use('/connect/*', connectCors());
 
@@ -121,6 +138,8 @@ export function createApp(
   app.route('/dashboard/live', liveRoutes());
   // Início do painel (F2-15): checklist, instância e webhook de teste, simular mensagem recebida.
   app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
+  // Playground (F2-23): envio pela mesma rota da API pública, conversa e simular recebida.
+  app.route('/dashboard/playground', playgroundRoutes({ logger: deps.logger, ...deps.playground }));
   // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
   app.route('/dashboard/connect-links', connectLinksRoutes());
   // Página pública do link (`conectar.zapet.dev/<token>`), fora de `/v1`: o token é a credencial.

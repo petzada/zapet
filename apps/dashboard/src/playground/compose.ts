@@ -375,4 +375,19 @@ export function codeSnippets(
   ];
 }
 
+/**
+ * O que a bolha de uma enviada mostra, a partir do corpo que a tela mandou. O sandbox não guarda
+ * o conteúdo da enviada (o `message.sent` só traz o tipo), então a tela usa o que ela enviou.
+ */
+export function sentBubbleText(body: SendBody): string | null {
+  if (body.text !== undefined) return body.text;
+  const media = body.image ?? body.video ?? body.document;
+  if (media?.caption) return media.caption;
+  if (body.document?.filename) return body.document.filename;
+  if (body.location?.name) return body.location.name;
+  if (body.contact) return body.contact.name;
+  if (body.reaction?.emoji) return body.reaction.emoji;
+  return null;
+}
+
 export { messagesPath };
