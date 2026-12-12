@@ -6,6 +6,8 @@ import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/f
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { agentsRoutes } from './agents/routes.js';
+import { CALENDAR_CALLBACK_PATH } from './agents/tools/calendar.js';
+import { type AgentToolsOptions, calendarCallbackRoutes } from './agents/tools/routes.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import { cliLoginDashboardRoutes } from './cli-auth/dashboard.js';
 import { cliAuthRoutes, type RateLimiter } from './cli-auth/routes.js';
@@ -85,6 +87,8 @@ export interface AppDeps {
   readonly cli?: { readonly rateLimit?: RateLimiter | null };
   /** Grupos e comunidades (F8-06): nos testes, o `FakeProvider` no lugar do fornecedor real. */
   readonly groups?: Pick<GroupsRoutesOptions, 'live'>;
+  /** Ferramentas do agente (F8-05): nos testes, chave, OAuth do Google e flag falsos. */
+  readonly agentTools?: AgentToolsOptions;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -285,7 +289,9 @@ export function createApp(
   app.route('/media', mediaDownloadRoutes(deps.media));
 
   // Agentes (F8-03): cadastro do agente de IA, com os limites do degrau no servidor (D-135).
-  app.route('/v1/agents', agentsRoutes());
+  app.route('/v1/agents', agentsRoutes(deps.agentTools));
+  // Volta do OAuth da Google Agenda do agente (F8-05), fora de `/v1`: quem chega é o navegador.
+  app.route(CALENDAR_CALLBACK_PATH, calendarCallbackRoutes(deps.agentTools));
 
   app.route(
     WAITLIST_PATH,

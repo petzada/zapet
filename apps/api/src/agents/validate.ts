@@ -141,7 +141,7 @@ const END_RE = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const SCHEDULE_HINT =
   'Ex.: {"timezone": "America/Sao_Paulo", "windows": [{"days": ["mon","tue","wed","thu","fri"], "start": "08:00", "end": "19:00"}]}. `null` é o tempo todo.';
 
-function parseSchedule(raw: unknown): AgentSchedule | null {
+export function parseSchedule(raw: unknown): AgentSchedule | null {
   if (raw === null) return null;
   if (!isObject(raw)) invalid('`schedule` precisa ser um objeto ou `null`.', SCHEDULE_HINT);
   rejectUnknown(raw, new Set(['timezone', 'windows']), 'schedule.');

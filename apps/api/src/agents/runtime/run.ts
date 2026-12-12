@@ -40,12 +40,19 @@ import { messageIdFor } from '../../events/ids.js';
 import { registerOutgoing } from '../../events/outgoing.js';
 import { toPublicId } from '../../ids.js';
 import { randomId } from '../../sandbox/engine.js';
+import type { CalendarApi, GoogleOAuth } from '../tools/calendar.js';
+import {
+  loadIntegrations,
+  type RuntimeIntegrations,
+  runtimeIntegrations,
+} from '../tools/integrations.js';
+import { hasKnowledge } from '../tools/knowledge.js';
+import { readyTools, ToolRunner, toolDefinitions } from '../tools/registry.js';
 import { type AgentModel, isPermanentModelError, type ModelChoice, modelFor } from './model.js';
 import {
   AGENT_HISTORY_LIMIT,
   AGENT_MAX_MODEL_CALLS,
   buildRequest,
-  HANDOFF_TOOL_NAME,
   type HistoryMessage,
   replyText,
 } from './prompt.js';
@@ -65,9 +72,10 @@ import {
 
 /**
  * Posse de uma execução: depois disso, outra entrega da fila pode retomá-la. Cobre o pior caso
- * das chamadas ao modelo (`AGENT_MAX_MODEL_CALLS` × (1 + novas tentativas do SDK) × timeout).
+ * das chamadas ao modelo (`AGENT_MAX_MODEL_CALLS` × (1 + novas tentativas do SDK) × timeout)
+ * mais as ferramentas (sistema do cliente e Google, 8 s cada, com limite de usos por execução).
  */
-export const AGENT_LEASE_SECONDS = 300;
+export const AGENT_LEASE_SECONDS = 420;
 /** Tentativas de uma execução antes de desistir (`failed`). */
 export const AGENT_MAX_ATTEMPTS = 5;
 
@@ -86,6 +94,8 @@ export interface AgentLogEntry {
   readonly warning?: WarningLevel;
   readonly error_name?: string;
   readonly error_code?: string;
+  /** Ferramenta pedida pelo modelo (nome) e o código do resultado; nunca entrada nem saída. */
+  readonly tool?: string;
 }
 
 export type AgentLogger = (entry: AgentLogEntry) => void;
@@ -107,6 +117,14 @@ export interface AgentRuntimeDeps {
   /** E-mail dos avisos de 80% e 100% da franquia; `null` sem configuração. */
   readonly mailer: Mailer | null;
   readonly killSwitch?: KillSwitch | undefined;
+  /** `AGENT_SECRETS_KEY` (abre os tokens das integrações, F8-05); `null` sem ela. */
+  readonly secretsKey?: string | null;
+  /** `fetch` das ferramentas que saem para a internet (sistema do cliente). Padrão: global. */
+  readonly fetch?: typeof fetch;
+  /** Google Agenda (OAuth e API); `null` sem o cliente do Google configurado. */
+  readonly calendar?: { readonly api: CalendarApi; readonly oauth: GoogleOAuth } | null;
+  /** Flag `agents.google_calendar` por tenant (regra 9): só o tenant interno até a prova. */
+  readonly calendarEnabledFor?: (tenantId: string) => boolean;
   readonly logger: AgentLogger;
   readonly now?: () => Date;
 }
@@ -288,6 +306,8 @@ type Decision =
       readonly plan: PlanId;
       readonly model: string;
       readonly tools: AgentTool[];
+      readonly integrations: RuntimeIntegrations;
+      readonly contactPhone: string | null;
       readonly history: HistoryMessage[];
       readonly warnings: readonly WarningLevel[];
     };
@@ -343,7 +363,15 @@ async function execute(
   }
 
   const decision = await deps.db.withTenant(tenantId, (tx) =>
-    decide(tx, { tenantId, run, plan, model: chosen.model, now }),
+    decide(tx, {
+      tenantId,
+      run,
+      plan,
+      model: chosen.model,
+      now,
+      secretsKey: Boolean(deps.secretsKey),
+      calendarEnabled: Boolean(deps.calendar) && (deps.calendarEnabledFor?.(tenantId) ?? false),
+    }),
   );
   if (decision.skip !== null) return skip(decision.skip);
   if (decision.warnings.length > 0) {
@@ -354,7 +382,7 @@ async function execute(
   const request = buildRequest({
     model: decision.model,
     instructions: decision.agent.instructions,
-    tools: decision.tools,
+    tools: toolDefinitions(decision.tools, decision.integrations),
     history: decision.history,
     trigger: run.kind === 'start' ? (run.context ?? '') : null,
   });
@@ -365,6 +393,23 @@ async function execute(
   let truncated = false;
   let messages = request.messages;
   const model = deps.model as AgentModel;
+  const runner = new ToolRunner({
+    db: deps.db,
+    tenantId,
+    instanceId: instance.id,
+    chatId: run.chat_id,
+    agentId: decision.agent.id,
+    plan: decision.plan,
+    offered: decision.tools,
+    integrations: decision.integrations,
+    contactPhone: decision.contactPhone,
+    secretsKey: deps.secretsKey ?? null,
+    fetch: deps.fetch ?? ((input, init) => fetch(input, init)),
+    calendar: deps.calendar ?? null,
+    now: () => deps.now?.() ?? new Date(),
+    log: (tool, outcome) =>
+      deps.logger({ level: 'info', event: 'agents_tool_used', ...base, tool, outcome }),
+  });
   try {
     for (let call = 0; call < AGENT_MAX_MODEL_CALLS; call += 1) {
       const response = await model.complete({ ...request, messages });
@@ -382,25 +427,14 @@ async function execute(
       }
       text = replyText(response);
       if (response.stop_reason !== 'tool_use') break;
+      // Todos os resultados numa mensagem só (chamadas em paralelo), na ordem dos pedidos.
+      // O servidor decide cada uma (tools/registry.ts): ferramenta não oferecida não roda.
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const block of response.content) {
         if (block.type !== 'tool_use') continue;
-        if (block.name === HANDOFF_TOOL_NAME && decision.tools.includes('handoff')) {
-          handoff = true;
-          results.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: 'Pronto: a equipe foi avisada e vai continuar o atendimento.',
-          });
-        } else {
-          // Ferramenta que esta execução não oferece: o servidor decide, nada roda.
-          results.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: 'Ferramenta indisponível.',
-            is_error: true,
-          });
-        }
+        const outcome = await runner.run(block);
+        if (outcome.handoff) handoff = true;
+        results.push(outcome.result);
       }
       messages = [
         ...messages,
@@ -517,6 +551,8 @@ async function decide(
     readonly plan: PlanId | null;
     readonly model: string | null;
     readonly now: Date;
+    readonly secretsKey: boolean;
+    readonly calendarEnabled: boolean;
   },
 ): Promise<Decision> {
   const { tenantId, run, plan, now } = input;
@@ -611,12 +647,28 @@ async function decide(
     run.id,
     agent.id,
   ]);
+  // Ferramentas (F8-05): ligadas no agente, liberadas pelo plano de agora e prontas.
+  const integrations = runtimeIntegrations(await loadIntegrations(tx, tenantId, agent.id));
+  const allowed = allowedTools(plan, agent.tools);
+  const tools = readyTools(allowed, {
+    hasKnowledge:
+      allowed.includes('knowledge_base') && (await hasKnowledge(tx, tenantId, agent.id)),
+    integrations,
+    secretsKey: input.secretsKey,
+    calendarEnabled: input.calendarEnabled,
+  });
+  const [chat] = await tx.query<{ phone: string | null }>(
+    'SELECT phone FROM chats WHERE tenant_id = $1 AND instance_id = $2 AND id = $3',
+    [tenantId, run.instance_id, run.chat_id],
+  );
   return {
     skip: null,
     agent,
     plan,
     model: input.model,
-    tools: allowedTools(plan, agent.tools),
+    tools,
+    integrations,
+    contactPhone: chat?.phone ?? run.recipient_phone ?? null,
     history,
     warnings: reservation.warnings,
   };

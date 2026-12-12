@@ -1812,6 +1812,328 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/agents/{agent_id}/knowledge:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: listAgentKnowledge
+      tags: [Agentes]
+      summary: Listar a base de conhecimento do agente
+      description: |
+        Documentos da base de conhecimento do agente, do mais novo para o mais antigo. A base
+        tem no máximo 50 documentos, então a lista vem inteira (`has_more` é sempre `false`).
+        O texto dos documentos não volta aqui; só título, origem e tamanho.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      responses:
+        "200":
+          description: Os documentos da base.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentKnowledgeList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createAgentKnowledge
+      tags: [Agentes]
+      summary: Adicionar documento à base de conhecimento
+      description: |
+        Adiciona um documento à base de conhecimento do agente (ferramenta `knowledge_base`, em
+        todo plano Agentes, D-135). Mande **exatamente um** de `text` (texto colado) ou `file`
+        (arquivo de texto `.txt`, `.md` ou `.csv` em base64, UTF-8). Para PDF ou planilha,
+        copie o texto e mande em `text`.
+
+        Limites: até 100.000 caracteres por documento, 500.000 por agente e 50 documentos.
+        Passou: `422 validation_failed`. O agente consulta a base quando precisa responder;
+        a base de um agente nunca aparece para outro agente nem para outra conta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentKnowledgeCreateRequest"
+            examples:
+              text:
+                summary: Texto colado
+                value:
+                  title: Horários e entregas
+                  text: Abrimos de segunda a sábado, das 8h às 19h. Entregamos em todo o centro em até 2 horas.
+      responses:
+        "201":
+          description: Documento adicionado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentKnowledgeDocument"
+              examples:
+                created:
+                  $ref: "#/components/examples/AgentKnowledgeDocumentExample"
+        "402":
+          description: O plano da conta não tem agente (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/knowledge/{document_id}:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+      - $ref: "#/components/parameters/KnowledgeDocumentId"
+    delete:
+      operationId: deleteAgentKnowledge
+      tags: [Agentes]
+      summary: Remover documento da base de conhecimento
+      description: |
+        Remove o documento e todos os trechos dele da base. Vale a partir da próxima mensagem.
+        Funciona em qualquer plano.
+      responses:
+        "204":
+          description: Documento removido.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/integrations:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: getAgentIntegrations
+      tags: [Agentes]
+      summary: Ver as integrações do agente
+      description: |
+        Configuração das ferramentas que falam com fora do Zapet ou usam lista fechada:
+        `customer_api` (chamar o seu sistema), `google_calendar` (Google Agenda) e `labels`
+        (etiquetas). Tokens nunca voltam: só se existem.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      responses:
+        "200":
+          description: As integrações do agente.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentIntegrations"
+              examples:
+                configured:
+                  $ref: "#/components/examples/AgentIntegrationsExample"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/integrations/customer_api:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    put:
+      operationId: setAgentCustomerApi
+      tags: [Agentes]
+      summary: Configurar a chamada ao seu sistema
+      description: |
+        Liga a ferramenta `customer_api` a uma URL do seu sistema (Agentes 3+, D-135). Quando o
+        agente precisa de um dado (situação do pedido, boleto, saldo), o Zapet faz um `POST`
+        nessa URL com `{"agent_id", "chat_id", "phone", "query"}` e espera um JSON que passe no
+        `response_schema` em até 8 s. Redirect não é seguido, a resposta tem até 32 KB e só
+        endereço `https` público é aceito (nada de rede interna).
+
+        `auth_token`, se vier, vai como `Authorization: Bearer <token>` e fica guardado
+        cifrado; não volta nas respostas. Omitido numa troca, o token guardado continua;
+        `null` apaga.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentCustomerApiRequest"
+      responses:
+        "200":
+          description: As integrações do agente, com a nova configuração.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentIntegrations"
+              examples:
+                configured:
+                  $ref: "#/components/examples/AgentIntegrationsExample"
+        "402":
+          description: O plano da conta não libera chamar o seu sistema (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteAgentCustomerApi
+      tags: [Agentes]
+      summary: Remover a chamada ao seu sistema
+      description: Apaga a URL e o token guardados. O agente para de oferecer a ferramenta.
+      responses:
+        "204":
+          description: Configuração removida.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/integrations/labels:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    put:
+      operationId: setAgentLabels
+      tags: [Agentes]
+      summary: Definir as etiquetas do agente
+      description: |
+        Lista fechada de etiquetas que o agente pode pôr ou tirar das conversas (ferramenta
+        `labels`, Agentes 3+, D-135). O agente nunca cria etiqueta fora desta lista. Lista
+        vazia desliga a ferramenta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentLabelsRequest"
+      responses:
+        "200":
+          description: As integrações do agente, com as etiquetas novas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentIntegrations"
+        "402":
+          description: O plano da conta não libera etiquetas (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/integrations/google_calendar:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    post:
+      operationId: connectAgentGoogleCalendar
+      tags: [Agentes]
+      summary: Conectar a Google Agenda
+      description: |
+        Começa a conexão da Google Agenda do agente (ferramenta `google_calendar`, Agentes 3+,
+        D-135). Abra o `authorize_url` no navegador de quem é dono da agenda e autorize; ao
+        voltar, a integração fica `connected`. O link vale 10 minutos. O agente só consulta
+        horários livres e marca eventos nessa agenda, dentro do `schedule` e com a duração de
+        `slot_minutes`.
+
+        Enquanto a integração está em liberação gradual, contas fora dela recebem
+        `404 not_found`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentGoogleCalendarRequest"
+      responses:
+        "201":
+          description: Link de autorização criado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentGoogleCalendarConnect"
+        "402":
+          description: O plano da conta não libera a Google Agenda (D-135).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                planUpgradeRequired:
+                  $ref: "#/components/examples/ProblemPlanUpgradeRequired"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: disconnectAgentGoogleCalendar
+      tags: [Agentes]
+      summary: Desconectar a Google Agenda
+      description: Apaga a autorização guardada. O agente para de oferecer a ferramenta.
+      responses:
+        "204":
+          description: Agenda desconectada.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/agents/{agent_id}/leads:
+    parameters:
+      - $ref: "#/components/parameters/AgentId"
+    get:
+      operationId: listAgentLeads
+      tags: [Agentes]
+      summary: Listar leads salvos pelo agente
+      description: |
+        Contatos salvos pelo agente (ferramenta `save_lead`) e as etiquetas que ele pôs nas
+        conversas (ferramenta `labels`), do mais novo para o mais antigo (D-50). Um lead por
+        conversa do número. Apagar a conversa pela LGPD apaga o lead junto.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/StartingAfter"
+        - $ref: "#/components/parameters/EndingBefore"
+      responses:
+        "200":
+          description: Uma página de leads.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentLeadList"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
 webhooks:
   event:
     post:
@@ -1909,6 +2231,14 @@ components:
       schema:
         type: string
         pattern: "^agt_[A-Za-z0-9]+$"
+    KnowledgeDocumentId:
+      name: document_id
+      in: path
+      required: true
+      description: Id do documento da base de conhecimento (`kdoc_...`).
+      schema:
+        type: string
+        pattern: "^kdoc_[A-Za-z0-9]+$"
     InstanceId:
       name: instance_id
       in: path
@@ -2829,6 +3159,316 @@ components:
           format: date-time
           pattern: "Z$"
 
+    AgentKnowledgeDocument:
+      title: AgentKnowledgeDocument
+      description: Um documento da base de conhecimento do agente (sem o texto).
+      type: object
+      additionalProperties: false
+      required: [id, agent_id, title, source, filename, characters, created_at]
+      properties:
+        id:
+          type: string
+          pattern: "^kdoc_[A-Za-z0-9]+$"
+        agent_id:
+          type: string
+          pattern: "^agt_[A-Za-z0-9]+$"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        source:
+          description: "`text` (texto colado) ou `file` (arquivo de texto)."
+          type: string
+          enum: [text, file]
+        filename:
+          description: Nome do arquivo enviado. `null` para texto colado.
+          type: [string, "null"]
+          maxLength: 200
+        characters:
+          description: Tamanho do texto guardado, em caracteres.
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentKnowledgeList:
+      title: AgentKnowledgeList
+      description: Documentos da base no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentKnowledgeDocument"
+        has_more:
+          description: "Sempre `false`, porque a base tem no máximo 50 documentos."
+          type: boolean
+
+    AgentKnowledgeFile:
+      title: AgentKnowledgeFile
+      description: Arquivo de texto (`.txt`, `.md` ou `.csv`), UTF-8, em base64.
+      type: object
+      additionalProperties: false
+      required: [filename, content_base64]
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: "\\.(txt|md|csv)$"
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 600000
+
+    AgentKnowledgeCreateRequest:
+      title: AgentKnowledgeCreateRequest
+      description: Um documento novo. Mande exatamente um de `text` ou `file`.
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        text:
+          type: string
+          minLength: 1
+          maxLength: 100000
+        file:
+          $ref: "#/components/schemas/AgentKnowledgeFile"
+
+    AgentCustomerApiRequest:
+      title: AgentCustomerApiRequest
+      description: Configuração da chamada ao seu sistema (`customer_api`).
+      type: object
+      additionalProperties: false
+      required: [url, description]
+      properties:
+        url:
+          description: Endereço `https` público, porta 443, sem usuário e senha.
+          type: string
+          minLength: 1
+          maxLength: 2048
+        description:
+          description: |
+            Para o agente: o que o seu sistema responde e quando consultar (ex.: "Situação do
+            pedido pelo número do pedido ou pelo telefone do cliente").
+          type: string
+          minLength: 1
+          maxLength: 1000
+        auth_token:
+          description: "Token enviado como `Authorization: Bearer`. `null` apaga o guardado."
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 2000
+        response_schema:
+          description: |
+            JSON Schema que a resposta precisa seguir (subconjunto: `type`, `properties`,
+            `required`, `items`, `enum`, `maxLength`, `additionalProperties`). Resposta fora
+            dele não chega ao agente. Padrão: `{"type": "object"}`.
+          type: object
+          additionalProperties: true
+
+    AgentCustomerApi:
+      title: AgentCustomerApi
+      description: Chamada ao seu sistema configurada.
+      type: object
+      additionalProperties: false
+      required: [url, description, auth_token_set, response_schema, updated_at]
+      properties:
+        url:
+          type: string
+        description:
+          type: string
+        auth_token_set:
+          description: "`true` se há token guardado (o valor nunca volta)."
+          type: boolean
+        response_schema:
+          type: object
+          additionalProperties: true
+        updated_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentGoogleCalendar:
+      title: AgentGoogleCalendar
+      description: Google Agenda do agente.
+      type: object
+      additionalProperties: false
+      required: [status, calendar_id, slot_minutes, schedule, updated_at]
+      properties:
+        status:
+          description: "`pending` até a autorização voltar; `connected` pronta para uso."
+          type: string
+          enum: [pending, connected]
+        calendar_id:
+          type: string
+        slot_minutes:
+          type: integer
+          minimum: 15
+          maximum: 240
+        schedule:
+          $ref: "#/components/schemas/AgentSchedule"
+        updated_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentIntegrations:
+      title: AgentIntegrations
+      description: Integrações do agente.
+      type: object
+      additionalProperties: false
+      required: [agent_id, customer_api, google_calendar, labels]
+      properties:
+        agent_id:
+          type: string
+          pattern: "^agt_[A-Za-z0-9]+$"
+        customer_api:
+          oneOf:
+            - $ref: "#/components/schemas/AgentCustomerApi"
+            - type: "null"
+        google_calendar:
+          oneOf:
+            - $ref: "#/components/schemas/AgentGoogleCalendar"
+            - type: "null"
+        labels:
+          description: Etiquetas que o agente pode usar. Vazia desliga a ferramenta `labels`.
+          type: array
+          items:
+            type: string
+
+    AgentLabelsRequest:
+      title: AgentLabelsRequest
+      description: A lista inteira de etiquetas (substitui a anterior).
+      type: object
+      additionalProperties: false
+      required: [labels]
+      properties:
+        labels:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+
+    AgentGoogleCalendarRequest:
+      title: AgentGoogleCalendarRequest
+      description: Agenda usada e quando o agente pode marcar.
+      type: object
+      additionalProperties: false
+      properties:
+        calendar_id:
+          description: Agenda do Google. Padrão `primary` (a agenda principal da conta).
+          type: string
+          minLength: 1
+          maxLength: 200
+        slot_minutes:
+          description: Duração de cada horário marcado, em minutos. Padrão 60.
+          type: integer
+          minimum: 15
+          maximum: 240
+        schedule:
+          description: |
+            Quando dá para marcar. Padrão: segunda a sexta das 08:00 às 18:00 em
+            America/Sao_Paulo.
+          $ref: "#/components/schemas/AgentSchedule"
+
+    AgentGoogleCalendarConnect:
+      title: AgentGoogleCalendarConnect
+      description: Link para autorizar a Google Agenda.
+      type: object
+      additionalProperties: false
+      required: [authorize_url, expires_at]
+      properties:
+        authorize_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentLead:
+      title: AgentLead
+      description: Contato salvo pelo agente numa conversa do número.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - agent_id
+        - instance_id
+        - chat_id
+        - phone
+        - name
+        - email
+        - interest
+        - notes
+        - labels
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          pattern: "^lead_[A-Za-z0-9]+$"
+        agent_id:
+          description: Último agente que salvou. `null` se ele foi excluído.
+          type: [string, "null"]
+          pattern: "^agt_[A-Za-z0-9]+$"
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        chat_id:
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        phone:
+          description: Telefone da conversa (E.164), quando o número é conhecido.
+          type: [string, "null"]
+        name:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+        interest:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        labels:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+        updated_at:
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    AgentLeadList:
+      title: AgentLeadList
+      description: Página de leads no formato do `ListEnvelope` (D-50).
+      type: object
+      additionalProperties: false
+      required: [data, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentLead"
+        has_more:
+          description: "`true` se existem mais itens depois desta página."
+          type: boolean
+
     MessageSendRequest:
       title: MessageSendRequest
       description: |
@@ -3480,7 +4120,7 @@ components:
       description: Exportação dos dados de uma conversa (LGPD, D-63).
       type: object
       additionalProperties: false
-      required: [chat, merged_chat_ids, messages, truncated, exported_at]
+      required: [chat, merged_chat_ids, messages, agent_leads, truncated, exported_at]
       properties:
         chat:
           $ref: "#/components/schemas/InboxChatExportChat"
@@ -3495,6 +4135,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InboxMessage"
+        agent_leads:
+          description: Lead e etiquetas que o agente de IA salvou nesta conversa (F8-05). Vazio se não há.
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentLead"
         truncated:
           description: "`true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram."
           type: boolean
@@ -3777,6 +4422,45 @@ components:
           const: ok
 
   examples:
+    AgentKnowledgeDocumentExample:
+      summary: Documento de texto colado
+      value:
+        id: kdoc_5Hq2LmN8pR4tVx7ZcB1sWd
+        agent_id: agt_2Qw8LrT5xP1nVk7ZcM3sYb
+        title: Horários e entregas
+        source: text
+        filename: null
+        characters: 96
+        created_at: "2026-12-12T10:00:00Z"
+
+    AgentIntegrationsExample:
+      summary: Sistema do cliente, agenda e etiquetas configurados (Agentes 3)
+      value:
+        agent_id: agt_2Qw8LrT5xP1nVk7ZcM3sYb
+        customer_api:
+          url: https://api.petfeliz.com.br/zapet/pedidos
+          description: Situação do pedido pelo número do pedido ou pelo telefone do cliente.
+          auth_token_set: true
+          response_schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+          updated_at: "2026-12-12T10:00:00Z"
+        google_calendar:
+          status: connected
+          calendar_id: primary
+          slot_minutes: 60
+          schedule:
+            timezone: America/Sao_Paulo
+            windows:
+              - days: [mon, tue, wed, thu, fri]
+                start: "08:00"
+                end: "18:00"
+          updated_at: "2026-12-12T10:00:00Z"
+        labels: [quente, frio, retorno]
+
     GroupCreate:
       summary: Grupo com dois participantes
       value:
@@ -4211,6 +4895,19 @@ components:
             created_at: "2026-12-10T14:32:08Z"
             edited_at: null
             deleted_at: null
+        agent_leads:
+          - id: lead_Hn3k
+            agent_id: agt_Vb8q
+            instance_id: inst_Lc4n7R
+            chat_id: chat_8Tq1
+            phone: "+5511988887777"
+            name: Contato de exemplo
+            email: null
+            interest: Consulta à tarde
+            notes: null
+            labels: [quente]
+            created_at: "2026-12-10T14:33:00Z"
+            updated_at: "2026-12-10T14:33:00Z"
         truncated: false
         exported_at: "2026-12-12T10:00:00Z"
 

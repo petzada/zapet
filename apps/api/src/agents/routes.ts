@@ -13,7 +13,7 @@
 // Limites do degrau (D-135) no servidor, em `policy.ts`: sem agente no plano, `402
 // plan_upgrade_required`; no Agentes 1, um agente por número e sem roteamento. Só a leitura e a
 // exclusão funcionam no plano API (os agentes guardados aparecem como `kept`, D-137).
-// A execução do agente fica em `runtime/` (F8-04). Instruções nunca vão para log (são texto do
+// A execução do agente fica em `runtime/` (F8-04); as ferramentas, em `tools/` (F8-05). Instruções nunca vão para log (são texto do
 // cliente).
 import { type Context, Hono } from 'hono';
 import type { Env } from '../env.js';
@@ -24,9 +24,10 @@ import { agentRuntimeEnabled } from './runtime/consumer.js';
 import { type AgentQueue, agentQueueFromEnv } from './runtime/queue.js';
 import { parseStart, startAgentRun } from './runtime/start.js';
 import { agentBody, createAgent, deleteAgent, getAgent, listAgents, updateAgent } from './store.js';
+import { type AgentToolsOptions, registerAgentToolRoutes } from './tools/routes.js';
 import { parseCreate, parseUpdate } from './validate.js';
 
-export interface AgentsRoutesOptions extends ApiKeyAuthOptions {
+export interface AgentsRoutesOptions extends ApiKeyAuthOptions, AgentToolsOptions {
   /** Rate limit de leitura (D-49). Padrão: o binding `RATE_LIMIT`; sem ele, não limita. */
   readonly rateLimit?: RateLimitOptions;
   /** Fila do agente (F8-04). Padrão: o binding `AGENT_RUNS`. */
@@ -83,6 +84,9 @@ export function agentsRoutes(options: AgentsRoutesOptions = {}): Hono<ApiKeyEnv>
     c.header('Cache-Control', 'no-store');
     return c.json(run, 202);
   });
+
+  // Ferramentas do agente (F8-05): base, integrações e leads.
+  registerAgentToolRoutes(app, options);
 
   app.delete('/:id', async (c) => {
     await deleteAgent(c.get('db'), c.get('apiKey'), c.req.param('id'));

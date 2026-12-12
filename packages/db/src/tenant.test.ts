@@ -32,6 +32,10 @@ const TABLES = [
   'agent_runs',
   'agent_clients_served',
   'agent_usage_monthly',
+  'agent_knowledge_documents',
+  'agent_knowledge_chunks',
+  'agent_integrations',
+  'agent_leads',
 ] as const;
 
 interface Seed {
@@ -138,9 +142,9 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       [randomUUID(), tenantId, projectId, `uploads/${tenantId}/${name}`],
     );
     // Agente de IA (F8-03, migration 0019).
-    await tx.query(
+    const [agent] = await tx.query<{ id: string }>(
       `INSERT INTO agents (tenant_id, project_id, mode, instance_id, name, template)
-       VALUES ($1, $2, 'test', $3, 'Atendimento', 'support')`,
+       VALUES ($1, $2, 'test', $3, 'Atendimento', 'support') RETURNING id`,
       [tenantId, projectId, instance?.id],
     );
     // Kill-switch (F6-05, migration 0017): sinal e pausa automática.
@@ -173,6 +177,27 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
     await tx.query(
       `INSERT INTO agent_usage_monthly (tenant_id, month, clients_served) VALUES ($1, '2026-12-01', 1)`,
       [tenantId],
+    );
+    // Ferramentas do agente (F8-05, migration 0025): base, integração e lead.
+    const [doc] = await tx.query<{ id: string }>(
+      `INSERT INTO agent_knowledge_documents (tenant_id, agent_id, title, source, characters)
+       VALUES ($1, $2, 'Preços', 'text', 20) RETURNING id`,
+      [tenantId, agent?.id],
+    );
+    await tx.query(
+      `INSERT INTO agent_knowledge_chunks (tenant_id, agent_id, document_id, position, content, search)
+       VALUES ($1, $2, $3, 0, 'Banho custa R$ 80.', to_tsvector('simple', 'Banho custa 80'))`,
+      [tenantId, agent?.id, doc?.id],
+    );
+    await tx.query(
+      `INSERT INTO agent_integrations (tenant_id, agent_id, kind, config)
+       VALUES ($1, $2, 'labels', '{"labels":["quente"]}')`,
+      [tenantId, agent?.id],
+    );
+    await tx.query(
+      `INSERT INTO agent_leads (tenant_id, instance_id, chat_id, agent_id, name)
+       VALUES ($1, $2, $3, $4, 'Maria')`,
+      [tenantId, instance?.id, agentChatId, agent?.id],
     );
     return { tenantId, projectId, instanceId: String(instance?.id), apiKey, connectToken };
   });

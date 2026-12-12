@@ -5,6 +5,15 @@ import type { HttpClient, RequestOptions } from './core.js';
 import type {
   Agent,
   AgentCreateRequest,
+  AgentCustomerApiRequest,
+  AgentGoogleCalendarConnect,
+  AgentGoogleCalendarRequest,
+  AgentIntegrations,
+  AgentKnowledgeCreateRequest,
+  AgentKnowledgeDocument,
+  AgentKnowledgeList,
+  AgentLabelsRequest,
+  AgentLead,
   AgentRun,
   AgentStartRequest,
   AgentUpdateRequest,
@@ -39,6 +48,7 @@ import type {
   InstanceSettings,
   InstanceSettingsPatch,
   InstanceUpdateRequest,
+  ListAgentLeadsQuery,
   ListAgentsQuery,
   ListChatsQuery,
   ListContactsQuery,
@@ -627,6 +637,92 @@ export class Agents {
   start(agentId: string, body: AgentStartRequest, options?: RequestOptions): Promise<AgentRun> {
     return this.http.call('startAgent', { path: { agent_id: agentId }, body, options });
   }
+
+  /** Documentos da base de conhecimento do agente (até 50; sem o texto). */
+  knowledge(agentId: string, options?: RequestOptions): Promise<AgentKnowledgeList> {
+    return this.http.call('listAgentKnowledge', { path: { agent_id: agentId }, options });
+  }
+
+  /** Adiciona um documento à base: `text` colado ou `file` de texto em base64. */
+  addKnowledge(
+    agentId: string,
+    body: AgentKnowledgeCreateRequest,
+    options?: RequestOptions,
+  ): Promise<AgentKnowledgeDocument> {
+    return this.http.call('createAgentKnowledge', { path: { agent_id: agentId }, body, options });
+  }
+
+  /** Remove um documento da base. */
+  deleteKnowledge(agentId: string, documentId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteAgentKnowledge', {
+      path: { agent_id: agentId, document_id: documentId },
+      options,
+    });
+  }
+
+  /** Integrações do agente (sistema do cliente, Google Agenda, etiquetas). Tokens não voltam. */
+  integrations(agentId: string, options?: RequestOptions): Promise<AgentIntegrations> {
+    return this.http.call('getAgentIntegrations', { path: { agent_id: agentId }, options });
+  }
+
+  /** Liga `customer_api` à URL do seu sistema (Agentes 3+). */
+  setCustomerApi(
+    agentId: string,
+    body: AgentCustomerApiRequest,
+    options?: RequestOptions,
+  ): Promise<AgentIntegrations> {
+    return this.http.call('setAgentCustomerApi', { path: { agent_id: agentId }, body, options });
+  }
+
+  deleteCustomerApi(agentId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteAgentCustomerApi', { path: { agent_id: agentId }, options });
+  }
+
+  /** Lista fechada de etiquetas que o agente pode usar (Agentes 3+). */
+  setLabels(
+    agentId: string,
+    body: AgentLabelsRequest,
+    options?: RequestOptions,
+  ): Promise<AgentIntegrations> {
+    return this.http.call('setAgentLabels', { path: { agent_id: agentId }, body, options });
+  }
+
+  /** Link para autorizar a Google Agenda do agente (Agentes 3+). Vale 10 minutos. */
+  connectGoogleCalendar(
+    agentId: string,
+    body: AgentGoogleCalendarRequest = {},
+    options?: RequestOptions,
+  ): Promise<AgentGoogleCalendarConnect> {
+    return this.http.call('connectAgentGoogleCalendar', {
+      path: { agent_id: agentId },
+      body,
+      options,
+    });
+  }
+
+  disconnectGoogleCalendar(agentId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('disconnectAgentGoogleCalendar', {
+      path: { agent_id: agentId },
+      options,
+    });
+  }
+
+  /** Leads e etiquetas salvos pelo agente, do mais novo para o mais antigo. */
+  leads(
+    agentId: string,
+    params: ListAgentLeadsQuery = {},
+    options?: RequestOptions,
+  ): PagePromise<AgentLead, ListAgentLeadsQuery> {
+    return new PagePromise(
+      (query) =>
+        this.http.call<Page<AgentLead>>('listAgentLeads', {
+          path: { agent_id: agentId },
+          query,
+          options,
+        }),
+      params,
+    );
+  }
 }
 
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
@@ -684,4 +780,14 @@ export const RESOURCE_OPERATIONS = {
   updateAgent: 'zapet.agents.update()',
   deleteAgent: 'zapet.agents.delete()',
   startAgent: 'zapet.agents.start()',
+  listAgentKnowledge: 'zapet.agents.knowledge()',
+  createAgentKnowledge: 'zapet.agents.addKnowledge()',
+  deleteAgentKnowledge: 'zapet.agents.deleteKnowledge()',
+  getAgentIntegrations: 'zapet.agents.integrations()',
+  setAgentCustomerApi: 'zapet.agents.setCustomerApi()',
+  deleteAgentCustomerApi: 'zapet.agents.deleteCustomerApi()',
+  setAgentLabels: 'zapet.agents.setLabels()',
+  connectAgentGoogleCalendar: 'zapet.agents.connectGoogleCalendar()',
+  disconnectAgentGoogleCalendar: 'zapet.agents.disconnectGoogleCalendar()',
+  listAgentLeads: 'zapet.agents.leads()',
 } as const satisfies Record<OperationId, string>;
