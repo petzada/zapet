@@ -126,11 +126,11 @@ describe('quadros de emails.html', () => {
     );
     expect(byId('02b-teste-d6').subject).toBe('Amanhã cobramos R$ 37,00');
     expect(byId('02b-teste-d6').text).toContain('Cobrança: amanhã, 12/12');
-    expect(byId('03a-recibo').subject).toBe('Recibo: R$ 326,80 pagos');
+    expect(byId('03a-recibo').subject).toBe('Recibo: R$ 606,30 pagos');
     expect(byId('03a-recibo').text).toContain('Pago com: Pix · 05/12, 08h14');
     expect(byId('03a-recibo').text).toContain('Período: 05/12 a 04/01');
     expect(byId('03b-cobranca-d0').text).toContain('Se não pagar até: 07/12, a API pausa');
-    expect(byId('04a-cobranca-d2').subject).toBe('API pausada: falta pagar R$ 326,80');
+    expect(byId('04a-cobranca-d2').subject).toBe('API pausada: falta pagar R$ 606,30');
     expect(byId('04a-cobranca-d2').text).toContain('402 payment_required');
     expect(byId('04a-cobranca-d2').text).toContain('Seus 12 números seguem conectados');
     expect(byId('04b-cobranca-d5').text).toContain('Dados apagados em: 04/01');

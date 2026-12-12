@@ -71,6 +71,30 @@ export type MessageType =
  * O envio responde `sent` ou `queued`; os demais chegam por webhook.
  */
 export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
+/**
+ * Mídia de saída (D-23), por **exatamente uma** destas origens: `url` (https pública),
+ * `base64` (o arquivo no corpo) ou `media_id` (de `POST /v1/media`). Nenhuma ou mais
+ * de uma gera `422 validation_failed`. `base64` e `media_id` viram uma URL assinada
+ * do Zapet, que o WhatsApp baixa.
+ *
+ * **Tamanho (D-129):** até 16 MB para `image`, `video`, `audio` e `sticker`; até
+ * 100 MB para `document`.
+ */
+export type MediaInput = MediaInput1 & MediaInput2;
+export type MediaInput1 =
+  | {
+      url: unknown;
+    }
+  | {
+      base64: unknown;
+    }
+  | {
+      media_id: unknown;
+    };
+/**
+ * Tipo de mídia, o mesmo nome da chave no corpo do envio (D-22).
+ */
+export type MediaType = 'image' | 'video' | 'audio' | 'document' | 'sticker';
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -267,15 +291,24 @@ export interface InstanceUpdateRequest {
    */
   name: string;
 }
-/**
- * Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
- * com o upload de mídia.
- */
-export interface MediaInput {
+export interface MediaInput2 {
   /**
    * URL `https` do arquivo.
    */
-  url: string;
+  url?: string;
+  /**
+   * O arquivo em Base64, puro ou como data URL (`data:image/png;base64,...`). Fica
+   * hospedado por 24 h, como um upload. Sem data URL, mande `mime_type`.
+   */
+  base64?: string;
+  /**
+   * Id de uma mídia ainda guardada (`POST /v1/media` ou recebida).
+   */
+  media_id?: string;
+  /**
+   * Tipo do arquivo em `base64` (ex.: `image/png`). Ignorado com `url`.
+   */
+  mime_type?: string;
   /**
    * Legenda (imagem, vídeo e documento).
    */
@@ -288,6 +321,62 @@ export interface MediaInput {
    * Em `audio`, `true` manda como mensagem de voz (gravada na hora).
    */
   voice?: boolean;
+}
+/**
+ * Corpo `multipart/form-data` de `POST /v1/media`.
+ */
+export interface MediaUploadRequest {
+  /**
+   * O arquivo. O `Content-Type` da parte vira o `mime_type`.
+   */
+  file: string;
+  type?: MediaType;
+}
+/**
+ * Mídia hospedada pelo Zapet (D-23). `url` é uma URL assinada para baixar o arquivo,
+ * válida até `url_expires_at` (no máximo 24 h). Depois de `expires_at` o arquivo é
+ * apagado e o `id` responde `404 not_found`.
+ */
+export interface Media {
+  /**
+   * Id da mídia (`med_...`), para `media_id` no envio.
+   */
+  id: string;
+  type: MediaType;
+  /**
+   * `upload` (subida pela API, 24 h) ou `received` (recebida numa instância).
+   */
+  source: 'upload' | 'received';
+  /**
+   * Instância que recebeu a mídia (só em `received`).
+   */
+  instance_id?: string;
+  /**
+   * Tipo do arquivo, quando conhecido.
+   */
+  mime_type: string | null;
+  /**
+   * Tamanho em bytes. Na mídia recebida, `null` enquanto a cópia do WhatsApp ainda
+   * não terminou (a URL responde `404` até lá).
+   */
+  size_bytes: number | null;
+  /**
+   * Nome do arquivo, quando veio.
+   */
+  filename: string | null;
+  /**
+   * URL assinada para baixar o arquivo, sem key.
+   */
+  url: string;
+  /**
+   * Até quando `url` vale (ISO 8601, UTC).
+   */
+  url_expires_at: string;
+  /**
+   * Até quando a mídia fica guardada (ISO 8601, UTC).
+   */
+  expires_at: string;
+  created_at: string;
 }
 /**
  * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
@@ -578,3 +667,11 @@ export const MessageStatusValues = [
   'read',
   'failed',
 ] as const satisfies readonly MessageStatus[];
+
+export const MediaTypeValues = [
+  'image',
+  'video',
+  'audio',
+  'document',
+  'sticker',
+] as const satisfies readonly MediaType[];

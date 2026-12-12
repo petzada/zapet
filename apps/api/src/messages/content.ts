@@ -3,9 +3,10 @@
 // D-17) vira o `OutgoingContent` da interface `Provider`.
 //
 // Mensagens de erro nunca copiam o conteúdo (D-40): só dizem qual campo está errado.
-import type { MessageType } from '@zapet/contracts';
+import type { MediaType, MessageType } from '@zapet/contracts';
 import type { MediaSource, OutgoingContent } from '@zapet/provider';
 import { ApiError } from '../errors.js';
+import { MEDIA_SOURCES, type MediaRequest, parseMediaRequest } from '../media/outgoing.js';
 import { normalizePhone } from './recipient.js';
 
 /** Tipos liberados nesta versão (D-22 menos `buttons`, `list` e `poll`, D-120). */
@@ -34,12 +35,25 @@ const HTTPS_URL_RE = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/i;
 const MESSAGE_ID_RE = /^msg_[A-Za-z0-9]+$/;
 const TYPES_LIST = MESSAGE_TYPES.map((t) => `\`${t}\``).join(', ');
 
-/** Conteúdo pronto para o provider; `reaction` ainda leva o `msg_...` público. */
+/**
+ * Conteúdo pronto para o provider; `reaction` ainda leva o `msg_...` público. Mídia por `base64`
+ * ou `media_id` (F3-07) vem em `media`, com `content.media.url` vazio até a resolução, que acontece
+ * depois da idempotência (`resolveOutgoingMedia`).
+ */
 export interface ParsedMessage {
   readonly type: MessageType;
   readonly to: unknown;
   readonly content: OutgoingContent;
+  readonly media: MediaRequest | null;
 }
+
+const MEDIA_MESSAGE_TYPES: readonly MessageType[] = [
+  'image',
+  'video',
+  'audio',
+  'document',
+  'sticker',
+];
 
 /** Lê o corpo do envio. Corpo malformado: `400 invalid_request`; campos: `422`. */
 export function parseSendBody(body: Record<string, unknown>): ParsedMessage {
@@ -70,7 +84,11 @@ export function parseSendBody(body: Record<string, unknown>): ParsedMessage {
       `Omita \`type\` ou mande \`"type": "${type}"\`.`,
     );
   }
-  return { type, to: body.to, content: contentOf(type, body[type]) };
+  const content = contentOf(type, body[type]);
+  const media = MEDIA_MESSAGE_TYPES.includes(type)
+    ? parseMediaRequest(body[type] as Record<string, unknown>, type as MediaType)
+    : null;
+  return { type, to: body.to, content, media };
 }
 
 function contentOf(type: MessageType, raw: unknown): OutgoingContent {
@@ -147,12 +165,15 @@ function contentOf(type: MessageType, raw: unknown): OutgoingContent {
 }
 
 function media(obj: Record<string, unknown>, field: string): MediaSource {
-  if (obj.base64 !== undefined || obj.media_id !== undefined) {
+  const sources = MEDIA_SOURCES.filter((source) => obj[source] !== undefined);
+  if (sources.length !== 1) {
     throw invalid(
-      `\`${field}\` com \`base64\` ou \`media_id\` ainda não está disponível.`,
-      `Envie a mídia por URL pública https em \`${field}.url\`.`,
+      `\`${field}\` precisa de exatamente uma origem: \`url\`, \`base64\` ou \`media_id\`.`,
+      `Ex.: {"${field}": {"url": "https://exemplo.com.br/arquivo"}} ou {"${field}": {"media_id": "med_..."}}.`,
     );
   }
+  // `base64` e `media_id` viram URL assinada depois (`resolveOutgoingMedia`).
+  if (sources[0] !== 'url') return { url: '' };
   const url = obj.url;
   if (typeof url !== 'string' || url.length > MAX_URL_LENGTH || !HTTPS_URL_RE.test(url)) {
     throw invalid(

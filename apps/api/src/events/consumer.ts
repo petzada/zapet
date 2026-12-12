@@ -16,7 +16,7 @@
 //
 // Mensagem que nunca vai dar certo (formato errado, instância que não existe mais) é confirmada
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
-import type { IngressEvent } from '@zapet/contracts';
+import { INGRESS_MEDIA_PREFIX, type IngressEvent, type IngressMedia } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
 import { readInboundEvents } from '@zapet/provider';
 import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
@@ -113,6 +113,8 @@ export async function processIngressEvent(
       seed: message.id,
       receivedAt: message.received_at,
       events: inbound,
+      // Mídia recebida (F3-07): vira `media_id` com o prazo de retenção (D-140, 7 dias de base).
+      media: ingressMedia(message),
     });
     // Inbox (F3-06): mensagens e última mensagem da conversa, na mesma transação.
     await recordInbox(tx, ctx.tenantId, translated.events);
@@ -231,6 +233,21 @@ function parseJson(text: string): unknown {
   } catch {
     return null;
   }
+}
+
+/** Mídias anunciadas pelo ingress, só as bem formadas (chave em `inbound-media/`). */
+function ingressMedia(message: IngressEvent): IngressMedia[] {
+  if (!Array.isArray(message.media)) return [];
+  return message.media.filter(
+    (m): m is IngressMedia =>
+      typeof m === 'object' &&
+      m !== null &&
+      typeof m.index === 'number' &&
+      typeof m.key === 'string' &&
+      m.key.startsWith(INGRESS_MEDIA_PREFIX) &&
+      m.key.length <= 512 &&
+      (m.mime_type === undefined || typeof m.mime_type === 'string'),
+  );
 }
 
 function isIngressEvent(value: unknown): value is IngressEvent {

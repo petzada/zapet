@@ -2,6 +2,13 @@
 // preview`), os testes e a rodada real nos clientes de e-mail usam exatamente estes exemplos.
 // Tudo fictício (a clínica e a pessoa são as do desenho; e-mail em `example.com`, RFC 2606).
 
+import {
+  extraNumberCents,
+  getPlan,
+  planTotalCents,
+  RETENTION_ADDONS,
+  type RetentionAddon,
+} from '@zapet/pricing';
 import type { EmailConfig } from './config.js';
 import type { RenderedEmail } from './layout.js';
 import type { AccountEmails, NoticeEmails } from './mailer.js';
@@ -13,6 +20,18 @@ const sp = (iso: string): Date => new Date(`${iso}:00-03:00`);
 export const SAMPLE_EMAIL = 'rafaela@example.com';
 export const SAMPLE_ORG = 'Clínica Sorriso Odontologia Integrada';
 const pay = (config: EmailConfig) => `${config.appUrl}/f/inv_8Lm2Qx9`;
+
+// Valores da escada nova, lidos de @zapet/pricing (D-133, D-134, D-140): o teste é o do API com
+// 1 número; a fatura é a de uma conta com Agentes 10, 2 números extras pelo unitário do plano e o
+// histórico de 30 dias.
+const TRIAL = getPlan('api');
+const TRIAL_CENTS = planTotalCents('api', 1);
+const INVOICE_PLAN = getPlan('agents_10');
+const INVOICE_EXTRAS = 2;
+const INVOICE_NUMBERS = INVOICE_PLAN.included + INVOICE_EXTRAS;
+const INVOICE_ADDON = RETENTION_ADDONS.find((a) => a.days === 30) as RetentionAddon;
+const INVOICE_EXTRAS_CENTS = INVOICE_EXTRAS * extraNumberCents(INVOICE_PLAN.id);
+const INVOICE_CENTS = INVOICE_PLAN.monthlyCents + INVOICE_EXTRAS_CENTS + INVOICE_ADDON.monthlyCents;
 
 export function accountSamples(config: EmailConfig): {
   readonly [K in keyof AccountEmails]: readonly (readonly [string, AccountEmails[K]])[];
@@ -36,9 +55,9 @@ export function accountSamples(config: EmailConfig): {
         '02a-teste-d5',
         {
           stage: 'd5',
-          planName: 'Solo',
-          planDetail: '1 instância',
-          amountCents: 3_700,
+          planName: TRIAL.name,
+          planDetail: '1 número',
+          amountCents: TRIAL_CENTS,
           chargeAt: sp('2026-12-12T09:00'),
           paymentMethod: 'Visa •••• 2207',
           cancelUrl: `${config.appUrl}/conta?cancelar=1`,
@@ -48,9 +67,9 @@ export function accountSamples(config: EmailConfig): {
         '02b-teste-d6',
         {
           stage: 'd6',
-          planName: 'Solo',
-          planDetail: '1 instância',
-          amountCents: 3_700,
+          planName: TRIAL.name,
+          planDetail: '1 número',
+          amountCents: TRIAL_CENTS,
           chargeAt: sp('2026-12-12T09:00'),
           paymentMethod: 'Visa •••• 2207',
           cancelUrl: `${config.appUrl}/conta?cancelar=1`,
@@ -62,11 +81,15 @@ export function accountSamples(config: EmailConfig): {
         '03a-recibo',
         {
           lines: [
-            { label: 'Plano Constructor · 10 instâncias', amountCents: 24_700 },
-            { label: '2 instâncias extras', amountCents: 7_980 },
+            {
+              label: `Plano ${INVOICE_PLAN.name} · ${INVOICE_PLAN.included} números`,
+              amountCents: INVOICE_PLAN.monthlyCents,
+            },
+            { label: `${INVOICE_EXTRAS} números extras`, amountCents: INVOICE_EXTRAS_CENTS },
+            { label: INVOICE_ADDON.name, amountCents: INVOICE_ADDON.monthlyCents },
           ],
-          totalCents: 32_680,
-          summary: 'Constructor + 2 extras · dezembro',
+          totalCents: INVOICE_CENTS,
+          summary: `${INVOICE_PLAN.name} + ${INVOICE_EXTRAS} extras · dezembro`,
           periodStart: sp('2026-12-05T00:00'),
           periodEnd: sp('2027-01-04T00:00'),
           paidWith: 'Pix',
@@ -79,7 +102,7 @@ export function accountSamples(config: EmailConfig): {
       [
         '03b-cobranca-d0',
         {
-          amountCents: 32_680,
+          amountCents: INVOICE_CENTS,
           paymentMethod: 'Visa •••• 2207',
           reason: 'saldo ou limite',
           pauseAt: sp('2026-12-07T00:00'),
@@ -91,8 +114,8 @@ export function accountSamples(config: EmailConfig): {
       [
         '04a-cobranca-d2',
         {
-          amountCents: 32_680,
-          instanceCount: 12,
+          amountCents: INVOICE_CENTS,
+          instanceCount: INVOICE_NUMBERS,
           disconnectAt: sp('2026-12-10T00:00'),
           payUrl: pay(config),
         },
@@ -102,7 +125,7 @@ export function accountSamples(config: EmailConfig): {
       [
         's1-fim-do-teste-recusado',
         {
-          amountCents: 3_700,
+          amountCents: TRIAL_CENTS,
           instanceCount: 1,
           paymentMethod: 'cartão',
           failedAt: sp('2026-12-12T09:00'),
@@ -115,8 +138,8 @@ export function accountSamples(config: EmailConfig): {
       [
         '04b-cobranca-d5',
         {
-          amountCents: 32_680,
-          instanceCount: 12,
+          amountCents: INVOICE_CENTS,
+          instanceCount: INVOICE_NUMBERS,
           deleteAt: sp('2027-01-04T00:00'),
           payUrl: pay(config),
         },
@@ -126,7 +149,7 @@ export function accountSamples(config: EmailConfig): {
       [
         '05a-cobranca-d25',
         {
-          amountCents: 32_680,
+          amountCents: INVOICE_CENTS,
           organization: SAMPLE_ORG,
           deleteAt: sp('2027-01-04T00:00'),
           daysLeft: 5,
