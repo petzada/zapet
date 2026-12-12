@@ -35,12 +35,30 @@ CREATE TABLE public.connect_subdomains (
     length(slug) BETWEEN 3 AND 30
     AND slug ~ '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
     AND position('--' IN slug) = 0),
-  tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,
+  -- NULL: a conta foi apagada. O endereço fica na quarentena (`released_at`, pelo gatilho abaixo)
+  -- em vez de ficar livre na hora, para um link já enviado não virar a página de outra agência.
+  tenant_id uuid REFERENCES public.tenants (id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  -- Quando deixou de ser o endereço da conta (troca ou remoção). NULL: é o atual.
+  -- Quando deixou de ser o endereço da conta (troca, remoção ou conta apagada). NULL: é o atual.
   released_at timestamptz,
-  CHECK (released_at IS NULL OR released_at >= created_at)
+  CHECK (released_at IS NULL OR released_at >= created_at),
+  CHECK (tenant_id IS NOT NULL OR released_at IS NOT NULL)
 );
+
+-- Conta apagada (o `ON DELETE SET NULL` acima): o endereço atual entra na quarentena de 30 dias.
+CREATE FUNCTION app.connect_subdomain_orphaned() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+  BEGIN
+    IF NEW.tenant_id IS NULL AND NEW.released_at IS NULL THEN
+      NEW.released_at := GREATEST(pg_catalog.now(), NEW.created_at);
+    END IF;
+    RETURN NEW;
+  END
+  $$;
+CREATE TRIGGER connect_subdomains_orphaned BEFORE UPDATE OF tenant_id ON public.connect_subdomains
+  FOR EACH ROW EXECUTE FUNCTION app.connect_subdomain_orphaned();
 -- Um endereço atual por conta.
 CREATE UNIQUE INDEX connect_subdomains_current_key ON public.connect_subdomains (tenant_id)
   WHERE released_at IS NULL;
@@ -50,21 +68,23 @@ ALTER TABLE public.connect_subdomains ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON public.connect_subdomains
   USING (tenant_id = app.current_tenant_id()) WITH CHECK (tenant_id = app.current_tenant_id());
 
--- De quem é o endereço agora: a conta que o usa ou que o largou há menos de 30 dias. Sem linha:
--- livre. Usado pela consulta de disponibilidade do painel (o slug de outra conta não é visível pela
--- RLS).
+-- Alguém segura o endereço agora: uma conta que o usa ou que o largou há menos de 30 dias (ou uma
+-- conta apagada há menos de 30 dias). Sem linha: livre. Usado pela consulta de disponibilidade do
+-- painel (o slug de outra conta não é visível pela RLS). Devolve só se é da conta da transação
+-- (`app.current_tenant_id()`) e se é o atual: o id de outra conta não sai.
 CREATE FUNCTION app.connect_subdomain_holder(p_slug text)
-  RETURNS TABLE (tenant_id uuid, is_current boolean)
+  RETURNS TABLE (mine boolean, is_current boolean)
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
   AS $$
-    SELECT s.tenant_id, s.released_at IS NULL
+    SELECT s.tenant_id IS NOT NULL AND s.tenant_id = app.current_tenant_id(),
+           s.released_at IS NULL
       FROM public.connect_subdomains s
      WHERE s.slug = lower(p_slug)
        AND (s.released_at IS NULL OR s.released_at > now() - interval '30 days')
   $$;
 
--- Apaga o registro de um endereço largado há mais de 30 dias, de qualquer conta, para ele poder ser
+-- Apaga o registro de um endereço largado há mais de 30 dias, de qualquer conta (ou de conta apagada), para ele poder ser
 -- usado de novo. Não mexe em endereço atual nem em quarentena.
 CREATE FUNCTION app.purge_connect_subdomain(p_slug text)
   RETURNS void
@@ -77,6 +97,7 @@ CREATE FUNCTION app.purge_connect_subdomain(p_slug text)
        AND s.released_at <= now() - interval '30 days'
   $$;
 
+REVOKE ALL ON FUNCTION app.connect_subdomain_orphaned() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.connect_subdomain_holder(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.purge_connect_subdomain(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.connect_subdomain_holder(text) TO zapet_app;

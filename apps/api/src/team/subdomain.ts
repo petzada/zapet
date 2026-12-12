@@ -81,12 +81,12 @@ export async function checkSubdomain(
     };
   }
   const [holder] = await db.withTenant(tenantId, (tx) =>
-    tx.query<{ tenant_id: string; is_current: boolean }>(
-      'SELECT tenant_id, is_current FROM app.connect_subdomain_holder($1)',
+    tx.query<{ mine: boolean; is_current: boolean }>(
+      'SELECT mine, is_current FROM app.connect_subdomain_holder($1)',
       [slug],
     ),
   );
-  const mine = holder !== undefined && String(holder.tenant_id) === tenantId;
+  const mine = holder?.mine === true;
   const taken = holder !== undefined && !mine;
   return {
     slug,
@@ -115,11 +115,11 @@ export async function claimSubdomain(
       if (current?.slug === slug) return current;
       // Largado por qualquer conta há mais de 30 dias: apaga o registro para poder usar de novo.
       await tx.query('SELECT app.purge_connect_subdomain($1)', [slug]);
-      const [holder] = await tx.query<{ tenant_id: string }>(
-        'SELECT tenant_id FROM app.connect_subdomain_holder($1)',
+      const [holder] = await tx.query<{ mine: boolean }>(
+        'SELECT mine FROM app.connect_subdomain_holder($1)',
         [slug],
       );
-      if (holder && String(holder.tenant_id) !== tenantId) throw unavailable('taken');
+      if (holder && holder.mine !== true) throw unavailable('taken');
       await tx.query(
         `UPDATE connect_subdomains SET released_at = now()
           WHERE tenant_id = $1 AND released_at IS NULL`,

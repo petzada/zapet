@@ -414,13 +414,13 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
   it('subdomínio da agência: único no Zapet, com quarentena de 30 dias depois de largado', async () => {
     const holder = (slug: string) =>
       db.withTenant(b.tenantId, (tx) =>
-        tx.query<{ tenant_id: string; is_current: boolean }>(
-          'SELECT tenant_id, is_current FROM app.connect_subdomain_holder($1)',
+        tx.query<{ mine: boolean; is_current: boolean }>(
+          'SELECT mine, is_current FROM app.connect_subdomain_holder($1)',
           [slug],
         ),
       );
-    // B vê só de quem é o endereço do A, não a linha.
-    expect(await holder('agencia-a')).toEqual([{ tenant_id: a.tenantId, is_current: true }]);
+    // B vê só que o endereço do A está ocupado: nem a linha nem o id da outra conta.
+    expect(await holder('agencia-a')).toEqual([{ mine: false, is_current: true }]);
     expect(await holder('ninguem')).toEqual([]);
     await expect(
       db.withTenant(b.tenantId, (tx) =>
@@ -450,7 +450,7 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
         [a.tenantId],
       ),
     );
-    expect(await holder('agencia-a')).toEqual([{ tenant_id: a.tenantId, is_current: false }]);
+    expect(await holder('agencia-a')).toEqual([{ mine: false, is_current: false }]);
     await db.withTenant(b.tenantId, (tx) =>
       tx.query('SELECT app.purge_connect_subdomain($1)', ['agencia-a']),
     );
@@ -477,8 +477,8 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
         b.tenantId,
       ]);
     });
-    expect(await holder('agencia-a')).toEqual([{ tenant_id: b.tenantId, is_current: true }]);
-    expect(await holder('agencia-b')).toEqual([{ tenant_id: b.tenantId, is_current: false }]);
+    expect(await holder('agencia-a')).toEqual([{ mine: true, is_current: true }]);
+    expect(await holder('agencia-b')).toEqual([{ mine: true, is_current: false }]);
   });
 
   it('a role da aplicação não lê schema_migrations nem cria tabela', async () => {
@@ -495,5 +495,63 @@ describe('RLS por tenant_id (D-56, D-121)', () => {
     expect(report.baseline.samples).toBe(20);
     expect(report.tenantTransaction.samples).toBe(20);
     expect(report.tenantTransaction.p50Ms).toBeGreaterThan(0);
+  });
+});
+
+describe('subdomínio da agência com a conta apagada (F7-02b)', () => {
+  let pg: TestDatabase;
+
+  beforeAll(async () => {
+    pg = await startTestDatabase();
+    // Sem `useAppRole`: apagar a conta é operação da role dona, fora da aplicação.
+    await runMigrations(pg.url, await loadMigrations());
+  });
+
+  afterAll(async () => {
+    await pg?.stop();
+  });
+
+  it('o endereço atual entra na quarentena de 30 dias em vez de ficar livre na hora', async () => {
+    const { rows: tenants } = await pg.pg.query<{ id: string }>(
+      "INSERT INTO tenants (name) VALUES ('a'), ('b') RETURNING id",
+    );
+    const [a, b] = tenants.map((row) => row.id);
+    await pg.pg.query(
+      `INSERT INTO connect_subdomains (slug, tenant_id, released_at) VALUES
+         ('agencia-a', $1, NULL), ('agencia-a-velha', $1, now())`,
+      [a],
+    );
+    await pg.pg.query('DELETE FROM tenants WHERE id = $1', [a]);
+
+    const { rows } = await pg.pg.query<{ slug: string; tenant_id: string | null; held: boolean }>(
+      `SELECT slug, tenant_id, released_at > now() - interval '1 minute' AS held
+         FROM connect_subdomains ORDER BY slug`,
+    );
+    expect(rows).toEqual([
+      { slug: 'agencia-a', tenant_id: null, held: true },
+      { slug: 'agencia-a-velha', tenant_id: null, held: true },
+    ]);
+
+    // Para a outra conta, ocupado (e não é dela); o expurgo ainda não apaga.
+    await pg.pg.query("SELECT set_config('app.tenant_id', $1, false)", [b]);
+    const holder = await pg.pg.query(
+      'SELECT mine, is_current FROM app.connect_subdomain_holder($1)',
+      ['agencia-a'],
+    );
+    expect(holder.rows).toEqual([{ mine: false, is_current: false }]);
+    await pg.pg.query('SELECT app.purge_connect_subdomain($1)', ['agencia-a']);
+    expect(
+      (await pg.pg.query("SELECT 1 FROM connect_subdomains WHERE slug = 'agencia-a'")).rows,
+    ).toHaveLength(1);
+
+    // Passados 30 dias, o expurgo libera.
+    await pg.pg.query(
+      `UPDATE connect_subdomains SET created_at = now() - interval '40 days',
+              released_at = now() - interval '31 days' WHERE slug = 'agencia-a'`,
+    );
+    await pg.pg.query('SELECT app.purge_connect_subdomain($1)', ['agencia-a']);
+    expect(
+      (await pg.pg.query("SELECT 1 FROM connect_subdomains WHERE slug = 'agencia-a'")).rows,
+    ).toHaveLength(0);
   });
 });
