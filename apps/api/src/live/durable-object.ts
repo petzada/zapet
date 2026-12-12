@@ -6,16 +6,22 @@
 // - `GET /connect` com `Upgrade: websocket` e `X-Zapet-Project` (id público): aceita a conexão.
 //   Quem chama já conferiu a sessão do painel e que o projeto é do tenant (`routes.ts`).
 // - `POST /publish` com o evento (envelope público) no corpo: repassa para todas as conexões.
+// - `POST /broadcast` com uma mensagem já pronta (texto) no corpo: repassa como veio. Usado pela
+//   página do link de conexão (F3-05), num DO próprio por link; com `X-Zapet-Close: 1`, fecha as
+//   conexões depois (estado final). No `/connect`, `X-Zapet-Ready` traz a 1ª mensagem pronta.
 //
 // Não guarda nada no storage e não escreve log: o evento passa direto para o painel (D-40).
 // Classe sem herdar de `DurableObject`, como o `SandboxInstance`: o módulo carrega no Node.
 import type { WebhookEvent } from '@zapet/contracts';
 import {
+  LIVE_CLOSE_DONE,
   LIVE_CLOSE_EXPIRED,
+  LIVE_CLOSE_HEADER,
   LIVE_CLOSE_REPLACED,
   LIVE_PING,
   LIVE_PONG,
   LIVE_PROJECT_HEADER,
+  LIVE_READY_HEADER,
   type LiveMessage,
   MAX_LIVE_SOCKET_AGE_MS,
   MAX_LIVE_SOCKETS,
@@ -37,6 +43,7 @@ export class LiveInspector {
     const path = new URL(request.url).pathname;
     if (path === '/connect' && request.method === 'GET') return this.#connect(request);
     if (path === '/publish' && request.method === 'POST') return this.#publish(request);
+    if (path === '/broadcast' && request.method === 'POST') return this.#broadcast(request);
     return new Response(null, { status: 404 });
   }
 
@@ -73,7 +80,10 @@ export class LiveInspector {
     const server = pair[1];
     this.#ctx.acceptWebSocket(server);
     server.serializeAttachment({ openedAt: Date.now() } satisfies Attachment);
-    server.send(JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage));
+    const ready = request.headers.get(LIVE_READY_HEADER);
+    server.send(
+      ready ?? JSON.stringify({ type: 'ready', project_id: projectId } satisfies LiveMessage),
+    );
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -85,6 +95,17 @@ export class LiveInspector {
       return new Response(null, { status: 400 });
     }
     const message = JSON.stringify({ type: 'event', event } satisfies LiveMessage);
+    return Response.json({ listeners: this.#send(message, false) });
+  }
+
+  async #broadcast(request: Request): Promise<Response> {
+    const message = await request.text();
+    if (message === '') return new Response(null, { status: 400 });
+    const close = request.headers.get(LIVE_CLOSE_HEADER) === '1';
+    return Response.json({ listeners: this.#send(message, close) });
+  }
+
+  #send(message: string, close: boolean): number {
     const now = Date.now();
     let listeners = 0;
     for (const ws of this.#ctx.getWebSockets()) {
@@ -98,8 +119,9 @@ export class LiveInspector {
       } catch {
         // Conexão já fechando: o runtime a descarta.
       }
+      if (close) safeClose(ws, LIVE_CLOSE_DONE, '');
     }
-    return Response.json({ listeners });
+    return listeners;
   }
 }
 

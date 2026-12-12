@@ -58,7 +58,8 @@ export async function hashApiKey(key: string): Promise<string> {
   return hex;
 }
 
-function randomBase62(length: number): string {
+/** Texto aleatório em base62, sem viés (também usado pelo token do link de conexão, F3-05). */
+export function randomBase62(length: number): string {
   let out = '';
   while (out.length < length) {
     const bytes = crypto.getRandomValues(new Uint8Array(length * 2));

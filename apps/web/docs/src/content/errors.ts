@@ -304,6 +304,40 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
       retry_after: 30,
     },
   },
+  connect_link_expired: {
+    summary: 'O link de conexão passou das 24 horas de validade ou já foi usado para conectar.',
+    causes: [
+      'O link foi gerado há mais de 24 horas.',
+      'O link já conectou um WhatsApp: cada link vale uma conexão.',
+    ],
+    fixes: [
+      'Gere um link novo no painel, na instância, em "Link de conexão".',
+      'Mande o link novo para quem tem o celular do número.',
+    ],
+    retry: 'Não com o mesmo link. Um link novo funciona na hora.',
+    example: {
+      detail: 'Este link de conexão expirou.',
+      instance: '/connect/q8Lm2vT9',
+      hint: 'Peça um link novo para quem te enviou este.',
+    },
+  },
+  connect_link_revoked: {
+    summary: 'Quem gerou o link de conexão cancelou o link, ou gerou outro no lugar dele.',
+    causes: [
+      'O link foi cancelado no painel.',
+      'Um link novo foi gerado para a mesma instância: o anterior para de funcionar na hora.',
+    ],
+    fixes: [
+      'Use o link mais recente da instância.',
+      'Se não tiver, gere um link novo no painel e mande para quem vai conectar.',
+    ],
+    retry: 'Não com o mesmo link. Um link novo funciona na hora.',
+    example: {
+      detail: 'Este link de conexão foi cancelado.',
+      instance: '/connect/q8Lm2vT9',
+      hint: 'Peça um link novo para quem te enviou este.',
+    },
+  },
 };
 
 /** O problem+json de exemplo de um `code`, igual ao que a API devolve. */

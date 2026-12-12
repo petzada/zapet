@@ -6,7 +6,7 @@ import { type ErrorCode, ErrorCodeValues, type Problem } from './generated/schem
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 export const ERROR_DOCS_BASE_URL = 'https://docs.zapet.dev/errors/';
 
-export type ErrorStatus = 400 | 401 | 402 | 403 | 404 | 409 | 422 | 429 | 500 | 503;
+export type ErrorStatus = 400 | 401 | 402 | 403 | 404 | 409 | 410 | 422 | 429 | 500 | 503;
 
 export interface ErrorCatalogEntry {
   /** Status HTTP sempre usado com este `code`. */
@@ -31,6 +31,9 @@ export const ERROR_CATALOG = {
   rate_limited: { status: 429, title: 'Muitas requisições' },
   internal_error: { status: 500, title: 'Erro interno' },
   provider_unavailable: { status: 503, title: 'Instabilidade no fornecedor do WhatsApp' },
+  // Link de conexão (F3-05, D-14): a página pública diz qual dos dois aconteceu.
+  connect_link_expired: { status: 410, title: 'Link de conexão expirado' },
+  connect_link_revoked: { status: 410, title: 'Link de conexão cancelado' },
 } as const satisfies Record<ErrorCode, ErrorCatalogEntry>;
 
 /** Todos os `code` do catálogo, na ordem da OpenAPI. */

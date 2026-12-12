@@ -21,7 +21,9 @@ export type ErrorCode =
   | 'instance_mode_mismatch'
   | 'rate_limited'
   | 'internal_error'
-  | 'provider_unavailable';
+  | 'provider_unavailable'
+  | 'connect_link_expired'
+  | 'connect_link_revoked';
 /**
  * Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
  * v1: ignore os que você não conhece (D-48).
@@ -524,6 +526,8 @@ export const ErrorCodeValues = [
   'rate_limited',
   'internal_error',
   'provider_unavailable',
+  'connect_link_expired',
+  'connect_link_revoked',
 ] as const satisfies readonly ErrorCode[];
 
 export const WebhookEventTypeValues = [

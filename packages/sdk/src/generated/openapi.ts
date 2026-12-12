@@ -22,6 +22,8 @@ export type ErrorCode =
   | 'rate_limited'
   | 'internal_error'
   | 'provider_unavailable'
+  | 'connect_link_expired'
+  | 'connect_link_revoked'
   | (string & {});
 /**
  * Tipos de evento (D-24, D-93.6, D-119). Novos tipos podem surgir dentro da
@@ -533,6 +535,8 @@ export const ErrorCodeValues = [
   'rate_limited',
   'internal_error',
   'provider_unavailable',
+  'connect_link_expired',
+  'connect_link_revoked',
 ] as const;
 /** Valores de `WebhookEventType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
 export const WebhookEventTypeValues = [

@@ -6,6 +6,9 @@ import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/f
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
+import { connectCors } from './connect/cors.js';
+import { connectLinksRoutes } from './connect/dashboard.js';
+import { type ConnectRoutesOptions, connectRoutes } from './connect/routes.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import type { Env } from './env.js';
 import { ApiError, problemFromApiError, problemResponse } from './errors.js';
@@ -51,6 +54,8 @@ export interface AppDeps {
   readonly waitlist?: WaitlistRoutesOptions;
   /** Webhooks (F2-11): nos testes, o `fetch` do receptor falso do teste e do reenvio. */
   readonly webhooks?: Pick<WebhooksRoutesOptions, 'fetch'>;
+  /** Página do link de conexão (F3-05): nos testes, o `FakeProvider` e o rate limit falso. */
+  readonly connect?: ConnectRoutesOptions;
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -83,6 +88,8 @@ export function createApp(
   // O painel lê o motivo da recusa do cadastro e do "Pedir convite" (F2-14) pelos headers.
   app.use('/auth/*', panelCors({ exposeHeaders: [SIGNUP_ERROR_HEADER, WAITLIST_ERROR_HEADER] }));
   app.use('/dashboard/*', panelCors());
+  // Página pública do link de conexão (F3-05): sem cookie, só as origens de CONNECT_ORIGINS.
+  app.use('/connect/*', connectCors());
 
   // Login do painel, fora da API pública. Sem secrets configurados, responde 404.
   app.route(
@@ -114,6 +121,24 @@ export function createApp(
   app.route('/dashboard/live', liveRoutes());
   // Início do painel (F2-15): checklist, instância e webhook de teste, simular mensagem recebida.
   app.route('/dashboard/inicio', inicioRoutes({ logger: deps.logger, ...deps.inicio }));
+  // Link de conexão (F3-05): gerar, listar e cancelar, pela sessão do painel.
+  app.route('/dashboard/connect-links', connectLinksRoutes());
+  // Página pública do link (`conectar.zapet.dev/<token>`), fora de `/v1`: o token é a credencial.
+  app.route(
+    '/connect',
+    connectRoutes({
+      onProviderAlert: (alert) =>
+        deps.logger({
+          level: 'error',
+          event: `provider_${alert.kind}`,
+          request_id: 'none',
+          method: 'ANY',
+          route: '/connect',
+          status: 0,
+        }),
+      ...deps.connect,
+    }),
+  );
 
   // Instâncias (F2-05), pela key do projeto: a primeira rota `/v1` atrás do middleware Bearer.
   app.route(

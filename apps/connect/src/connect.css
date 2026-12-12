@@ -1,0 +1,433 @@
+/* Página de conexão (conexao.html): só o que o @zapet/ui não traz por desenhar quadros parados.
+   Requer tokens.css e components.css do @zapet/ui (nesta ordem).
+   - mobile-first (390 px, quadro 02); a partir de 1000 px, o cartão do computador (quadro 01);
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.d`) viram :hover, :focus-visible
+     e :disabled, com os mesmos valores do kit;
+   - alvos de toque de 44 px no celular (DESIGN.md, Acessibilidade).
+   Cor, espaço e raio só por token. */
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.cn {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Topo: marca e validade do link ── */
+.cn-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.cn-top .wm {
+  font-weight: var(--weight-heavy);
+  font-size: 18px;
+  letter-spacing: var(--tracking-tight);
+}
+.cn-top .valid {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+.cn-top .valid .ic {
+  width: 12px;
+  height: 12px;
+}
+
+/* Texto que muda entre celular e computador. */
+.cn .wide {
+  display: none;
+}
+
+.cn-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+}
+.cn-mid > .banner {
+  width: 100%;
+  max-width: var(--layout-connect);
+}
+
+/* ── Cartão ── */
+.cx {
+  position: relative;
+  width: 100%;
+  max-width: var(--layout-connect);
+  flex: 1;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-6) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cx .peek {
+  display: none;
+}
+.cx .who {
+  margin: 0;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--tracking-tight);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.cx p {
+  margin: 0;
+}
+.cx .lead {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.cx-head {
+  display: grid;
+  gap: var(--space-2);
+}
+.cx .howto li {
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+}
+.cx .fine {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+
+/* Link de texto do desenho (`.alt`), como botão. */
+.cx .alt {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cx .alt:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+/* ── QR ── */
+.cx-qr {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.cx .qrbox img.qr {
+  width: 176px;
+  height: 176px;
+  image-rendering: pixelated;
+}
+.cx .qrbox.exp img.qr {
+  filter: blur(5px);
+  opacity: 0.45;
+}
+.cx .qr-note {
+  max-width: 280px;
+  text-align: center;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.cx-qr .live {
+  display: flex;
+  justify-content: center;
+}
+
+/* ── Código de pareamento (celular) ── */
+.cx-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+}
+.cx-code .field {
+  width: 100%;
+}
+.cx-code .btn.lg {
+  width: 100%;
+}
+.cx-code .foot {
+  margin-top: auto;
+  text-align: center;
+}
+.cx-code .foot.stack {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+}
+.code-box {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+}
+.code-box .pair span {
+  background: var(--color-surface);
+}
+.code-box .pair.skel span:not(.sep) {
+  color: transparent;
+  background: var(--color-fill-2);
+}
+.code-box .hint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+.code-box .hint.err {
+  color: var(--color-danger-text);
+}
+
+/* ── Resultado e avisos: coluna única centrada no mesmo cartão ── */
+.cx.one {
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding-top: var(--space-10);
+}
+.cx.one .m {
+  width: 132px;
+  height: auto;
+}
+.cx.one p {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  max-width: 420px;
+}
+.cx.one .num {
+  font: var(--weight-bold) 16px / 1 var(--font-mono);
+}
+.cx.one .close {
+  margin-top: auto;
+}
+.cx.one .fine {
+  display: none;
+}
+.cx.one .skel.title {
+  width: 70%;
+  height: var(--space-6);
+}
+
+/* ── Entrada de texto e estados interativos (valores de `.h`, `.f`, `.d` do kit) ── */
+.cx input.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-body-lg);
+  height: var(--control-lg);
+  color: var(--color-text);
+}
+.cx input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.cx input.inp:hover:not(:focus-visible, .e, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.cx input.inp:focus-visible:not(.e) {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.cx .btn:disabled {
+  background: var(--color-fill-1);
+  color: var(--color-text-disabled);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.cx .btn.pri:hover:not(:disabled, .l) {
+  background: var(--color-primary-hover);
+}
+.cx .btn.pri:active:not(:disabled, .l) {
+  background: var(--color-primary-pressed);
+}
+.cx .btn.sec:hover:not(:disabled, .l) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.cx .btn.sec:active:not(:disabled, .l) {
+  background: var(--color-fill-2);
+}
+.cx .btn:focus-visible,
+.cx .alt:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.cx .btn.sm {
+  min-height: 44px;
+}
+
+/* ── Computador (quadros 01, 03 a 05) ── */
+@media (min-width: 1000px) {
+  .cn .wide {
+    display: inline;
+  }
+  .cn .narrow {
+    display: none;
+  }
+  .cn-top {
+    padding: var(--space-5) var(--space-8);
+  }
+  .cn-top .wm {
+    font-size: 20px;
+  }
+  .cn-top .valid {
+    gap: 6px;
+    font-size: var(--text-caption);
+  }
+  .cn-top .valid .ic {
+    width: 14px;
+    height: 14px;
+  }
+  .cn-mid {
+    justify-content: center;
+    padding: 0 var(--space-8) var(--space-8);
+  }
+  .cn-mid > .banner {
+    max-width: 920px;
+  }
+  .cx {
+    flex: none;
+    border-radius: var(--radius-xl);
+    padding: var(--space-10);
+  }
+  .cx .who {
+    font-size: var(--text-small);
+  }
+  .cx h1 {
+    font-size: 30px;
+    line-height: 36px;
+  }
+  .cx .howto li {
+    font-size: var(--text-body);
+    line-height: 22px;
+  }
+  .cx .btn.sm {
+    min-height: 0;
+  }
+  .cx .alt {
+    min-height: 0;
+  }
+
+  /* 01: texto à esquerda, QR à direita; o Zapinho espia pela borda. */
+  .cx.qr {
+    max-width: 920px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-areas: "head qr" "steps qr" "fine qr";
+    column-gap: var(--space-10);
+    row-gap: var(--space-6);
+    align-items: start;
+  }
+  .cx.qr .peek {
+    display: block;
+    position: absolute;
+    left: var(--space-10);
+    top: -46px;
+    width: 84px;
+    height: auto;
+  }
+  .cx.qr .cx-head {
+    grid-area: head;
+  }
+  .cx.qr .howto {
+    grid-area: steps;
+  }
+  .cx.qr .fine {
+    grid-area: fine;
+    margin-top: 0;
+  }
+  .cx.qr .cx-qr {
+    grid-area: qr;
+    align-self: center;
+  }
+  .cx.qr .qrbox {
+    width: 248px;
+    height: 248px;
+  }
+  .cx.qr .qrbox img.qr,
+  .cx.qr .qrbox .shimmer {
+    width: 216px;
+    height: 216px;
+  }
+
+  .cx.code {
+    max-width: 520px;
+  }
+
+  /* 03 a 05: resultado. */
+  .cx.one {
+    max-width: 620px;
+    padding: var(--space-10) var(--space-10) var(--space-8);
+    gap: 0;
+  }
+  .cx.one .m {
+    width: 148px;
+    margin-bottom: var(--space-4);
+  }
+  .cx.one h1 {
+    margin-bottom: var(--space-2);
+  }
+  .cx.one p {
+    font-size: var(--text-body);
+    margin-bottom: var(--space-5);
+  }
+  .cx.one .num {
+    font-size: 18px;
+    margin-bottom: var(--space-5);
+  }
+  .cx.one .badge {
+    margin-bottom: var(--space-3);
+  }
+  .cx.one .fine {
+    display: block;
+    width: 100%;
+    margin: var(--space-8) 0 0;
+  }
+  .cx.one .skel.title {
+    margin-bottom: var(--space-6);
+  }
+}
