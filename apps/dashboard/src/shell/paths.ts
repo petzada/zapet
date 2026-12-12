@@ -5,6 +5,7 @@ export const paths = {
   inicio: '/',
   playground: '/playground',
   instancias: '/instancias',
+  agentes: '/agentes',
   webhooks: '/webhooks',
   inbox: '/inbox',
   keys: '/keys',
@@ -21,6 +22,9 @@ export const paths = {
 
 export type PageKey = Exclude<keyof typeof paths, 'entrar' | 'autorizar' | 'cli'>;
 
+/** Páginas com rotas filhas (ex.: `/agentes/novo`, `/agentes/agt_...`). */
+export const nestedPages: ReadonlySet<PageKey> = new Set<PageKey>(['agentes']);
+
 /**
  * Endereços de fora, pela configuração do build (`VITE_DOCS_URL`, `VITE_STATUS_URL`).
  * Sem valor, o item aparece como texto, sem link quebrado.
@@ -34,6 +38,7 @@ export const pageTitles: Record<PageKey, string> = {
   inicio: 'Início',
   playground: 'Playground',
   instancias: 'Instâncias',
+  agentes: 'Agentes',
   webhooks: 'Webhooks',
   inbox: 'Inbox',
   keys: 'API keys',
@@ -53,6 +58,8 @@ export const navItems: readonly NavItem[] = [
   { key: 'inicio', icon: 'home' },
   { key: 'playground', icon: 'play' },
   { key: 'instancias', icon: 'phone' },
+  // Logo abaixo de Instâncias, em todo plano: no API, a tela mostra a oferta (D-135).
+  { key: 'agentes', icon: 'bot' },
   { key: 'webhooks', icon: 'hook' },
   { key: 'inbox', icon: 'inbox' },
   { key: 'keys', icon: 'key' },

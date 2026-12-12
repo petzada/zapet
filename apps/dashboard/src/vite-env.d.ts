@@ -14,6 +14,8 @@ interface ImportMetaEnv {
   readonly VITE_FAKE_SESSION?: string;
   /** Só com `VITE_FAKE_SESSION`: `producao` abre o Início no passo 5 (número real já conectado). */
   readonly VITE_FAKE_INICIO?: string;
+  /** Só com `VITE_FAKE_SESSION`: cenário da tela Agentes (`80`, `folga`, `parado`, `api`, `guardados`, `vazio`). */
+  readonly VITE_FAKE_AGENTES?: string;
 }
 
 interface ImportMeta {
