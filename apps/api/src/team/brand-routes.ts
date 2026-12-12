@@ -49,6 +49,12 @@ export interface BrandRoutesOptions {
 
 const UNIQUE_VIOLATION = '23505';
 
+const LOGO_EXTENSIONS: Readonly<Record<NonNullable<BrandRow['logo_type']>, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
 export function brandRoutes(options: BrandRoutesOptions = {}): Hono<DashboardEnv> {
   const app = new Hono<DashboardEnv>();
 
@@ -231,6 +237,8 @@ export async function logoResponse(
       'Content-Length': String(object.size),
       'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
+      // Aberto direto na aba, o navegador mostra a imagem com nome neutro; nunca como página.
+      'Content-Disposition': `inline; filename="logo.${LOGO_EXTENSIONS[brand.logo_type]}"`,
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cross-Origin-Resource-Policy': 'cross-origin',
     },

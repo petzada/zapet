@@ -57,11 +57,22 @@ describe('Time e marca (F7-02)', () => {
     await waitFor(() =>
       expect(api.state.members.find((m) => m.id === 'usr_fake_bruno')?.role).toBe('member'),
     );
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm');
     const row = screen.getByText('lia.campos@pixel.ag').closest('li');
     if (!row) throw new Error('sem linha');
     await user.click(within(row).getByRole('button', { name: /Remover/ }));
+    // Modal do sistema de design, não o `confirm` do navegador. Cancelar não remove.
+    const dialog = await screen.findByRole('dialog', { name: /Remover .* do time\?/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('lia.campos@pixel.ag')).toBeTruthy();
+    await user.click(within(row).getByRole('button', { name: /Remover/ }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remover do time' }),
+    );
     await waitFor(() => expect(screen.queryByText('lia.campos@pixel.ag')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('membro só vê: sem convite, sem remover, marca travada', async () => {

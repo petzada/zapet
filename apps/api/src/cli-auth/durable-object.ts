@@ -236,7 +236,8 @@ function isGrant(value: unknown): value is CliGrant {
     typeof grant.tenantId === 'string' &&
     typeof grant.projectId === 'string' &&
     (grant.mode === 'test' || grant.mode === 'live') &&
-    typeof grant.email === 'string'
+    typeof grant.email === 'string' &&
+    (grant.userId === undefined || typeof grant.userId === 'string')
   );
 }
 

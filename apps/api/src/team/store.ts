@@ -6,8 +6,9 @@
 //   Convidar o mesmo e-mail de novo cancela o convite anterior.
 // - Aceite: só a identidade de login com o e-mail convidado, sem conta própria (uma identidade,
 //   uma conta, como no cadastro), e só se a conta ainda estiver num plano com membros de time.
-// - Remover: desliga o login da conta, cancela as ferramentas de IA autorizadas pela pessoa e apaga
-//   as sessões e os tokens OAuth dela na hora. O e-mail e o histórico de aceite ficam.
+// - Remover: desliga o login da conta, cancela as ferramentas de IA autorizadas pela pessoa, revoga
+//   as keys do CLI que ela aprovou e apaga as sessões e os tokens OAuth dela na hora. As keys
+//   criadas no painel ficam (são da integração da conta). O e-mail e o histórico de aceite ficam.
 //
 // Nunca vai para log: e-mail, nome ou token (só ids e códigos).
 import {
@@ -393,16 +394,35 @@ export async function updateMemberRole(
   role: TeamInviteRole,
   viewerUserId: string,
 ): Promise<TeamMember> {
-  const [row] = await db.withTenant(tenantId, (tx) =>
-    tx.query<MemberRow>(
+  const row = await db.withTenant(tenantId, async (tx) => {
+    const [updated] = await tx.query<MemberRow & { auth_user_id: string | null }>(
       `UPDATE users SET role = $3, updated_at = now()
         WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL AND role <> 'owner'
-        RETURNING id, email, name, role, created_at`,
+        RETURNING id, email, name, role, created_at, auth_user_id`,
       [tenantId, userId, role],
-    ),
-  );
+    );
+    // Rebaixado a membro (só lê): o que dava escrita sem passar pelo painel cai junto, ou seja,
+    // as ferramentas de IA que autorizou, os tokens OAuth delas e as keys do CLI que aprovou.
+    if (updated && role === 'member') {
+      const authUserId = updated.auth_user_id ? String(updated.auth_user_id) : null;
+      await revokeIssuedAccess(tx, tenantId, String(updated.id), authUserId);
+    }
+    return updated;
+  });
   if (!row) throw memberNotFound();
   return memberBody(row, viewerUserId);
+}
+
+/** O membro ainda está no time (não foi removido)? */
+export async function isActiveMember(db: Db, tenantId: string, userId: string): Promise<boolean> {
+  if (!isUuid(userId)) return false;
+  const [row] = await db.withTenant(tenantId, (tx) =>
+    tx.query<{ id: string }>(
+      'SELECT id FROM users WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
+      [tenantId, userId],
+    ),
+  );
+  return row !== undefined;
 }
 
 /**
@@ -419,18 +439,39 @@ export async function removeMember(db: Db, tenantId: string, target: TargetRow):
       [tenantId, target.id],
     );
     if (!row) throw memberNotFound();
-    await tx.query(
-      `UPDATE mcp_authorizations SET revoked_at = now()
-        WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
-      [tenantId, target.id],
-    );
+    await revokeIssuedAccess(tx, tenantId, String(target.id), authUserId);
     if (authUserId) {
       // Tabelas do Better Auth (schema `auth`, sem tenant): a identidade era só desta conta.
       await tx.query('DELETE FROM auth.sessions WHERE user_id = $1', [authUserId]);
-      await tx.query('DELETE FROM auth.oauth_access_tokens WHERE user_id = $1', [authUserId]);
-      await tx.query('DELETE FROM auth.oauth_refresh_tokens WHERE user_id = $1', [authUserId]);
     }
   });
+}
+
+/**
+ * Derruba o acesso emitido para a pessoa fora do painel: autorizações e tokens OAuth do MCP e as
+ * keys do `npx zapet login` que ela aprovou (credencial dela). As keys criadas no painel ficam:
+ * são da integração da conta (o dono revoga em API keys, se quiser).
+ */
+async function revokeIssuedAccess(
+  tx: TenantTx,
+  tenantId: string,
+  userId: string,
+  authUserId: string | null,
+): Promise<void> {
+  await tx.query(
+    `UPDATE mcp_authorizations SET revoked_at = now()
+      WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+    [tenantId, userId],
+  );
+  await tx.query(
+    `UPDATE api_keys SET revoked_at = now()
+      WHERE tenant_id = $1 AND created_by = $2 AND source = 'cli' AND revoked_at IS NULL`,
+    [tenantId, userId],
+  );
+  if (authUserId) {
+    await tx.query('DELETE FROM auth.oauth_access_tokens WHERE user_id = $1', [authUserId]);
+    await tx.query('DELETE FROM auth.oauth_refresh_tokens WHERE user_id = $1', [authUserId]);
+  }
 }
 
 // ---- Erros ----

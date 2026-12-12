@@ -93,7 +93,13 @@ export function cliLoginDashboardRoutes(
         typeof body.project_id === 'string' ? fromPublicId('proj', body.project_id) : null;
       projectId = (await getProject(db, tenantId, uuid ?? '')).id;
     }
-    const grant: CliGrant = { tenantId, projectId, mode, email: c.get('userEmail') };
+    const grant: CliGrant = {
+      tenantId,
+      projectId,
+      mode,
+      email: c.get('userEmail'),
+      userId: c.get('userId'),
+    };
     const response = await stub.fetch(internal('/decide', { decision: 'approve', grant }));
     return reply(c, code, response);
   });

@@ -11,6 +11,7 @@
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_TYPES, TEAM_ROLE_LABELS } from '@zapet/contracts';
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
+import { Dialog, Foot } from '../instancias/dialogs';
 import { Icon } from '../shell/Icon';
 import { paths } from '../shell/paths';
 import { useShell } from '../shell/Shell';
@@ -20,6 +21,7 @@ import type {
   TeamBody,
   TeamInviteCreatedBody,
   TeamInviteRole,
+  TeamMember,
   TimeApi,
 } from './api';
 import { TimeRequestError } from './http';
@@ -133,6 +135,7 @@ function Members({ api }: { readonly api: TimeApi }) {
   const [state, setState, reload] = useLoad<TeamBody>(fetcher);
   const [problem, setProblem] = useState<string | null>(null);
   const [created, setCreated] = useState<TeamInviteCreatedBody | null>(null);
+  const [removing, setRemoving] = useState<TeamMember | null>(null);
 
   if (state.kind === 'loading') {
     return (
@@ -216,19 +219,7 @@ function Members({ api }: { readonly api: TimeApi }) {
                   </span>
                 )}
                 {manageable ? (
-                  <button
-                    type="button"
-                    className="btn gho sm"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Remover ${member.name || member.email}? A pessoa sai na hora de todas as sessões.`,
-                        )
-                      ) {
-                        void act(() => api.remove(member.id));
-                      }
-                    }}
-                  >
+                  <button type="button" className="btn gho sm" onClick={() => setRemoving(member)}>
                     <Icon name="trash" />
                     Remover
                   </button>
@@ -278,7 +269,73 @@ function Members({ api }: { readonly api: TimeApi }) {
           </ul>
         </section>
       )}
+      {removing && (
+        <RemoveMemberDialog
+          member={removing}
+          onRemove={() => api.remove(removing.id)}
+          onDone={async () => {
+            setRemoving(null);
+            setState({ kind: 'ready', data: await api.team() });
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/** "Remover do time": modal do sistema de design, com o que acontece na hora. */
+function RemoveMemberDialog({
+  member,
+  onRemove,
+  onDone,
+  onClose,
+}: {
+  readonly member: TeamMember;
+  readonly onRemove: () => Promise<unknown>;
+  readonly onDone: () => Promise<void>;
+  readonly onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const who = member.name?.trim() || member.email;
+
+  async function confirm(): Promise<void> {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await onRemove();
+    } catch (error) {
+      setProblem(problemText(error));
+      setBusy(false);
+      return;
+    }
+    await onDone().catch(() => undefined);
+  }
+
+  return (
+    <Dialog
+      title={`Remover ${who} do time?`}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void confirm()}
+    >
+      <ul>
+        <li>A pessoa sai na hora de todas as sessões do painel.</li>
+        <li>
+          Ferramentas de IA que ela autorizou e as keys do terminal (CLI) dela param de valer.
+        </li>
+        <li>As API keys criadas no painel continuam: são da integração da conta.</li>
+        <li>Para voltar, ela precisa de um convite novo.</li>
+      </ul>
+      {problem && (
+        <p className="limit" role="alert">
+          {problem}
+        </p>
+      )}
+      <Foot busy={busy} onClose={onClose} confirm="Remover do time" danger />
+    </Dialog>
   );
 }
 

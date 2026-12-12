@@ -22,6 +22,13 @@ ALTER TABLE public.users ADD CONSTRAINT users_removed_unlinked
 ALTER TABLE public.users ADD CONSTRAINT users_owner_not_removed
   CHECK (removed_at IS NULL OR role <> 'owner');
 
+-- Quem criou a key (painel ou aprovação do `npx zapet login`). Ao remover o membro, as keys de
+-- origem `cli` dele são revogadas; as do painel ficam (são da integração da conta). Sem FK: o
+-- membro removido continua na tabela (`removed_at`), e keys antigas ficam com NULL.
+ALTER TABLE public.api_keys ADD COLUMN created_by uuid;
+CREATE INDEX api_keys_created_by_idx ON public.api_keys (tenant_id, created_by)
+  WHERE created_by IS NOT NULL AND revoked_at IS NULL;
+
 CREATE TABLE public.team_invites (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,

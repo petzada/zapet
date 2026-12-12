@@ -23,6 +23,7 @@ import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnst
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { CLOSED_SIGNUP_FLAGS, OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
+import { createApiKey } from '../keys/store.js';
 import type { MediaBucket, MediaObject } from '../media/config.js';
 import { accentOn, contrast, sniffImage } from './brand.js';
 import type { TeamInviteMessage } from './routes.js';
@@ -544,13 +545,38 @@ describe('extras de agência (F7-02)', () => {
       await call(ana, 'PATCH', `/dashboard/team/members/${carlaId}`, { role: 'member' });
     });
 
-    it('remover derruba as sessões da pessoa na hora', async () => {
+    it('remover derruba as sessões e as keys do CLI da pessoa na hora', async () => {
       const edu = await join(ana, 'edu@agencia.test', 'member');
       expect((await call(edu, 'GET', '/dashboard/team')).status).toBe(200);
       const team = (await (await call(ana, 'GET', '/dashboard/team')).json()) as TeamBody;
       const eduId = team.members.find((m) => m.email === 'edu@agencia.test')?.id ?? '';
+      const eduUuid = fromPublicId('usr', eduId) ?? '';
+      // Uma key do `npx zapet login` aprovada pelo Edu e uma do painel criada por ele.
+      const cliKey = await createApiKey(db, ana.tenantId, {
+        projectId: ana.projectId,
+        mode: 'test',
+        name: 'CLI · notebook do Edu',
+        source: 'cli',
+        createdBy: eduUuid,
+      });
+      const panelKey = await createApiKey(db, ana.tenantId, {
+        projectId: ana.projectId,
+        mode: 'test',
+        name: 'Integração',
+        createdBy: eduUuid,
+      });
       const removed = await call(ana, 'DELETE', `/dashboard/team/members/${eduId}`);
       expect(removed.status).toBe(204);
+      const revoked = await db.withTenant(ana.tenantId, (tx) =>
+        tx.query<{ id: string; revoked: boolean }>(
+          'SELECT id, revoked_at IS NOT NULL AS revoked FROM api_keys WHERE id = ANY($1::uuid[])',
+          [[cliKey.apiKey.id, panelKey.apiKey.id]],
+        ),
+      );
+      expect(Object.fromEntries(revoked.map((r) => [r.id, r.revoked]))).toEqual({
+        [cliKey.apiKey.id]: true,
+        [panelKey.apiKey.id]: false,
+      });
       await expectProblem(await call(edu, 'GET', '/dashboard/team'), 401, 'invalid_api_key');
       expect((await me(edu.cookie)).status).toBe(401);
       const after = (await (await call(ana, 'GET', '/dashboard/team')).json()) as TeamBody;
@@ -701,6 +727,8 @@ describe('extras de agência (F7-02)', () => {
       expect(served.status).toBe(200);
       expect(served.headers.get('Content-Type')).toBe('image/png');
       expect(served.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(served.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+      expect(served.headers.get('Content-Disposition')).toBe('inline; filename="logo.png"');
       expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG);
 
       // Trocar o logo apaga o anterior.

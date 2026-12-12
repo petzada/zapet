@@ -47,15 +47,43 @@ export async function brandLogo(db: Db, tenantId: string): Promise<BrandRow | nu
   return row.logo_key ? row : null;
 }
 
+/** Quanto tempo a resposta do banco vale por origem (sim e não), no isolate. */
+export const CONNECT_DOMAIN_CACHE_MS = 60_000;
+/** Teto de origens guardadas: origem inventada não enche a memória. */
+const CONNECT_DOMAIN_CACHE_MAX = 500;
+const domainCache = new Map<string, { ok: boolean; until: number }>();
+
+/** Só para os testes: esquece o que o CORS já consultou. */
+export function clearConnectDomainCache(): void {
+  domainCache.clear();
+}
+
 /**
  * A origem é o domínio próprio ativo de alguma conta, com a flag ligada para ela? Usado pelo CORS
  * da página de conexão (a página no domínio do cliente chama a API do Zapet). Erro no banco: não.
+ * Sem a flag possível para ninguém, nem chega ao banco; com ela, a resposta fica em cache curto
+ * (`CONNECT_DOMAIN_CACHE_MS`) para uma origem desconhecida não abrir conexão a cada requisição.
  */
 export async function isActiveConnectDomain(
   env: Env | undefined,
   origin: string,
+  now: number = Date.now(),
 ): Promise<boolean> {
   if (!customDomainPossible(env)) return false;
+  const cached = domainCache.get(origin);
+  if (cached && cached.until > now) return cached.ok;
+  const ok = await lookupConnectDomain(env, origin);
+  if (domainCache.size >= CONNECT_DOMAIN_CACHE_MAX) {
+    for (const [key, entry] of domainCache) {
+      if (entry.until <= now) domainCache.delete(key);
+    }
+    if (domainCache.size >= CONNECT_DOMAIN_CACHE_MAX) domainCache.clear();
+  }
+  domainCache.set(origin, { ok, until: now + CONNECT_DOMAIN_CACHE_MS });
+  return ok;
+}
+
+async function lookupConnectDomain(env: Env | undefined, origin: string): Promise<boolean> {
   let host: string;
   try {
     const url = new URL(origin);
