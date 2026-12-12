@@ -1,7 +1,7 @@
 // 1º acesso, passo 1: as duas perguntas da D-32 e o aceite ativo dos termos (D-93.16).
 // Quadro 04 de entrada.html e a folha S2 ("Outro" escolhido, Continuar desligado).
 import { type FormEvent, useId, useState } from 'react';
-import { Icon } from '../shell';
+import { TermsCheck } from './cards';
 import {
   BUILDING_OPTIONS,
   type BuildingId,
@@ -10,7 +10,7 @@ import {
   TOOL_OPTIONS,
   type ToolId,
 } from './onboarding';
-import { CardBanner, Crumb, Ext, legalLinks } from './parts';
+import { CardBanner, Crumb } from './parts';
 
 export interface QuestionsCardProps {
   /** Primeiro nome de quem entrou; vazio quando a conta ainda não tem nome. */
@@ -19,6 +19,8 @@ export interface QuestionsCardProps {
   readonly withQuestions: boolean;
   readonly totalSteps: number;
   readonly initial?: OnboardingAnswers | null;
+  /** Os termos já foram aceitos no cadastro pelo convite do beta: só as perguntas. */
+  readonly termsAccepted?: boolean;
   /** Grava o aceite (e as respostas, quando há perguntas). Rejeita se não deu para salvar. */
   readonly onSubmit: (answers: OnboardingAnswers | null) => Promise<void>;
 }
@@ -28,13 +30,14 @@ export function QuestionsCard({
   withQuestions,
   totalSteps,
   initial,
+  termsAccepted = false,
   onSubmit,
 }: QuestionsCardProps) {
   const [building, setBuilding] = useState<BuildingId | null>(initial?.building ?? null);
   const [other, setOther] = useState(initial?.buildingOther ?? '');
   const [tool, setTool] = useState<ToolId | null>(initial?.tool ?? null);
   // Clickwrap: a caixa nunca começa marcada.
-  const [accepted, setAccepted] = useState(false);
+  const [accepted, setAccepted] = useState(termsAccepted);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const id = useId();
@@ -159,29 +162,7 @@ export function QuestionsCard({
           </div>
         </>
       )}
-      <label className="terms">
-        <input
-          className="sr"
-          type="checkbox"
-          checked={accepted}
-          onChange={(event) => setAccepted(event.target.checked)}
-        />
-        <span className={accepted ? 'cbx on' : 'cbx'} aria-hidden="true">
-          <Icon name="check" />
-        </span>
-        <span>
-          Li e aceito os{' '}
-          <Ext href={legalLinks.terms} strong>
-            termos de uso
-          </Ext>{' '}
-          e a{' '}
-          <Ext href={legalLinks.privacy} strong>
-            política de privacidade
-          </Ext>
-          . Sei que a conexão é pelo WhatsApp Web (não oficial) e que o WhatsApp pode desconectar um
-          número.
-        </span>
-      </label>
+      {!termsAccepted && <TermsCheck accepted={accepted} onChange={setAccepted} />}
       <div className="foot">
         <span className={missing ? 'grow missing' : 'grow'} aria-live="polite">
           {missing ?? (withQuestions ? 'Dá para mudar depois em Conta.' : '')}

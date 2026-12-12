@@ -2,10 +2,42 @@
 // - `POST /auth/sign-in/magic-link`: pede o link; o token do Turnstile vai no header.
 // - `POST /auth/sign-in/social`: devolve o endereço do Google para onde o navegador vai.
 // - `POST /auth/terms`: aceite dos termos já logado; no 1º acesso cria a conta e o sandbox.
+// Beta fechado (F2-14, D-97), em `apps/api/src/invites`:
+// - `GET /auth/signup/status?invite=`: o cadastro está aberto? O link do convite vale?
+// - `POST /auth/signup/magic-link` e `POST /auth/signup/google`: cadastro com o `invite_token` do
+//   link do convite e o aceite dos termos; a recusa vem em 422 com o motivo em `Zapet-Signup-Error`.
+// - `POST /auth/signup/request-invite`: "Pedir convite", grava na lista de espera.
 // O `fetch` é injetável: nos testes entra um falso, e nada chama produção.
 import type { Me } from '../shell';
 
 export const TURNSTILE_HEADER = 'X-Turnstile-Token';
+/** Motivo da recusa do cadastro no beta fechado (F2-14). */
+export const SIGNUP_ERROR_HEADER = 'Zapet-Signup-Error';
+/** Motivo da recusa do "Pedir convite" (o mesmo da lista de espera, F1-03). */
+export const WAITLIST_ERROR_HEADER = 'Zapet-Waitlist-Error';
+
+/**
+ * Versão dos termos aceitos no cadastro pelo convite. Tem de ser a `CURRENT_TERMS_VERSION` de
+ * `apps/api/src/auth/terms.ts` (um teste confere): muda junto, no mesmo PR.
+ */
+export const SIGNUP_TERMS_VERSION = '2026-12-10';
+/**
+ * Versão do texto de aceite do "Pedir convite". Tem de ser a `WAITLIST_CONSENT_VERSION` de
+ * `apps/api/src/waitlist/routes.ts` (um teste confere): muda junto com o texto.
+ */
+export const INVITE_CONSENT_VERSION = '2026-12-10';
+
+/** Por que o cadastro foi recusado (header `Zapet-Signup-Error`). */
+export type SignupRefusal = 'invite_required' | 'invite_email_mismatch' | 'invite_invalid';
+
+/** Situação do link de convite (`?convite=`), ou `null` sem link. */
+export type InviteLinkStatus = 'valid' | 'expired' | 'used' | 'revoked' | 'not_found';
+
+export interface SignupStatus {
+  /** Cadastro aberto para todos (flag `signup.open`). No beta, `false`. */
+  readonly open: boolean;
+  readonly invite: InviteLinkStatus | null;
+}
 
 export type MagicLinkResult =
   | { readonly status: 'sent' }
@@ -19,6 +51,31 @@ export type MagicLinkResult =
 export type GoogleResult =
   | { readonly status: 'redirect'; readonly url: string }
   | { readonly status: 'failed' };
+
+/** Recusa do cadastro no beta fechado. */
+export type SignupRefused = { readonly status: 'refused'; readonly reason: SignupRefusal };
+
+export type SignupLinkResult = MagicLinkResult | SignupRefused;
+
+export type SignupGoogleResult = GoogleResult | SignupRefused | { readonly status: 'robot' };
+
+export type RequestInviteResult =
+  | { readonly status: 'joined' }
+  /** Já estava na lista: não é erro. `since` em texto de tela, como "02/12". */
+  | { readonly status: 'already_joined'; readonly since: string }
+  | { readonly status: 'invalid_email' }
+  /** O texto do aceite mudou desde que a página abriu. */
+  | { readonly status: 'consent' }
+  | { readonly status: 'robot' }
+  | { readonly status: 'failed' };
+
+export interface SignupInput {
+  /** Token do link do convite (`?convite=`). */
+  readonly inviteToken: string | null;
+  readonly turnstileToken: string;
+  /** Endereço de volta, de sucesso e de erro (as rotas de cadastro só aceitam um). */
+  readonly callbackURL: string;
+}
 
 export interface CallbackUrls {
   /** Para onde o navegador volta depois de entrar. */
@@ -34,6 +91,17 @@ export interface AuthApi {
   googleUrl(input: CallbackUrls): Promise<GoogleResult>;
   /** Grava o aceite da versão vigente e devolve a sessão atualizada. */
   acceptTerms(termsVersion: string): Promise<Me>;
+  /** Beta fechado: o cadastro está aberto? O link do convite vale? Rejeita se a API falhar. */
+  signupStatus(inviteToken: string | null): Promise<SignupStatus>;
+  /** Cadastro pelo link do convite, com o aceite dos termos. */
+  signupMagicLink(input: SignupInput & { readonly email: string }): Promise<SignupLinkResult>;
+  /** Cadastro com Google pelo link do convite, com o aceite dos termos. */
+  signupGoogle(input: SignupInput): Promise<SignupGoogleResult>;
+  /** "Pedir convite": grava na lista de espera do beta. */
+  requestInvite(input: {
+    readonly email: string;
+    readonly turnstileToken: string;
+  }): Promise<RequestInviteResult>;
 }
 
 export interface AuthApiOptions {
@@ -78,16 +146,7 @@ export function createAuthApi(options: AuthApiOptions): AuthApi {
         { [TURNSTILE_HEADER]: input.turnstileToken },
       );
       if (response.ok) return { status: 'sent' };
-      if (response.status === 429) {
-        const seconds = Number(
-          response.headers.get('X-Retry-After') ?? response.headers.get('Retry-After'),
-        );
-        return {
-          status: 'rate_limited',
-          retryAfterSeconds:
-            Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_RETRY_AFTER_SECONDS,
-        };
-      }
+      if (response.status === 429) return rateLimited(response);
       const code = await errorCode(response);
       if (code === 'INVALID_EMAIL') return { status: 'invalid_email' };
       if (code === 'validation_failed') return { status: 'robot' };
@@ -117,7 +176,132 @@ export function createAuthApi(options: AuthApiOptions): AuthApi {
       if (!response.ok) throw new AuthRequestError(response.status);
       return (await response.json()) as Me;
     },
+
+    async signupStatus(inviteToken) {
+      const query = inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : '';
+      const response = await (options.fetch ?? globalThis.fetch)(
+        `${baseUrl}/auth/signup/status${query}`,
+        { credentials: 'include', headers: { Accept: 'application/json' } },
+      );
+      if (!response.ok) throw new AuthRequestError(response.status);
+      const body = (await response.json()) as { open?: unknown; invite?: unknown };
+      return {
+        open: body.open === true,
+        invite: isInviteLinkStatus(body.invite) ? body.invite : null,
+      };
+    },
+
+    async signupMagicLink(input) {
+      const response = await post('/auth/signup/magic-link', {
+        email: input.email,
+        terms_accepted: true,
+        terms_version: SIGNUP_TERMS_VERSION,
+        turnstile_token: input.turnstileToken,
+        callback_url: input.callbackURL,
+        ...(input.inviteToken && { invite_token: input.inviteToken }),
+      });
+      if (response.ok) return { status: 'sent' };
+      const refused = signupRefusal(response);
+      if (refused) return refused;
+      if (response.status === 429) return rateLimited(response);
+      const code = await errorCode(response);
+      if (code === 'INVALID_EMAIL' || code === 'invalid_email') return { status: 'invalid_email' };
+      if (code === 'validation_failed') return { status: 'robot' };
+      return { status: 'failed' };
+    },
+
+    async signupGoogle(input) {
+      const response = await post('/auth/signup/google', {
+        terms_accepted: true,
+        terms_version: SIGNUP_TERMS_VERSION,
+        turnstile_token: input.turnstileToken,
+        callback_url: input.callbackURL,
+        ...(input.inviteToken && { invite_token: input.inviteToken }),
+      });
+      if (!response.ok) {
+        const refused = signupRefusal(response);
+        if (refused) return refused;
+        return (await errorCode(response)) === 'validation_failed'
+          ? { status: 'robot' }
+          : { status: 'failed' };
+      }
+      const body = (await response.json().catch(() => null)) as { url?: unknown } | null;
+      return typeof body?.url === 'string' && body.url
+        ? { status: 'redirect', url: body.url }
+        : { status: 'failed' };
+    },
+
+    async requestInvite(input) {
+      const response = await post('/auth/signup/request-invite', {
+        email: input.email,
+        consent: true,
+        consent_version: INVITE_CONSENT_VERSION,
+        turnstile_token: input.turnstileToken,
+      });
+      if (response.status === 201) return { status: 'joined' };
+      if (response.status === 200) {
+        const body = (await response.json().catch(() => null)) as { joined_at?: unknown } | null;
+        const since = typeof body?.joined_at === 'string' ? sinceLabel(body.joined_at) : '';
+        return since ? { status: 'already_joined', since } : { status: 'joined' };
+      }
+      if (response.status === 422) {
+        const reason = response.headers.get(WAITLIST_ERROR_HEADER);
+        if (reason === 'invalid_email') return { status: 'invalid_email' };
+        if (reason === 'consent_required') return { status: 'consent' };
+        if (reason === 'challenge_required') return { status: 'robot' };
+      }
+      return { status: 'failed' };
+    },
   };
+}
+
+const INVITE_LINK_STATUSES: readonly string[] = [
+  'valid',
+  'expired',
+  'used',
+  'revoked',
+  'not_found',
+];
+
+function isInviteLinkStatus(value: unknown): value is InviteLinkStatus {
+  return typeof value === 'string' && INVITE_LINK_STATUSES.includes(value);
+}
+
+const SIGNUP_REFUSALS: readonly string[] = [
+  'invite_required',
+  'invite_email_mismatch',
+  'invite_invalid',
+];
+
+/** Recusa do beta fechado: 422 com o motivo no header. */
+function signupRefusal(response: Response): SignupRefused | null {
+  if (response.status !== 422) return null;
+  const reason = response.headers.get(SIGNUP_ERROR_HEADER);
+  return reason && SIGNUP_REFUSALS.includes(reason)
+    ? { status: 'refused', reason: reason as SignupRefusal }
+    : null;
+}
+
+function rateLimited(response: Response): MagicLinkResult {
+  const seconds = Number(
+    response.headers.get('X-Retry-After') ?? response.headers.get('Retry-After'),
+  );
+  return {
+    status: 'rate_limited',
+    retryAfterSeconds:
+      Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_RETRY_AFTER_SECONDS,
+  };
+}
+
+/** `2026-12-02T13:00:00Z` → `02/12`, no fuso de São Paulo. */
+export function sinceLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  }).format(date);
 }
 
 /** `code` do erro: o do Better Auth (`INVALID_EMAIL`) ou o do problem+json das nossas rotas. */

@@ -2,7 +2,15 @@
 // Responde como as rotas reais de `apps/api/src/auth` (mesmos caminhos, status e corpos), então
 // o `createAuthApi` e o `createSessionApi` de verdade rodam contra ela. Nada chama produção.
 import type { Me } from '../../shell';
-import { TURNSTILE_HEADER } from '../api';
+import {
+  INVITE_CONSENT_VERSION,
+  type InviteLinkStatus,
+  SIGNUP_ERROR_HEADER,
+  SIGNUP_TERMS_VERSION,
+  type SignupRefusal,
+  TURNSTILE_HEADER,
+  WAITLIST_ERROR_HEADER,
+} from '../api';
 import type { Turnstile } from '../turnstile';
 import type { ConfirmCodeResult, SendCodeResult, WhatsappVerifier } from '../WhatsappStep';
 
@@ -41,9 +49,17 @@ interface FakeLink {
   expired: boolean;
 }
 
+/** Convite do beta (F2-14): o link `?convite=<token>` vale só para `email`. */
+export interface FakeBetaInvite {
+  readonly token: string;
+  readonly email: string;
+  status: InviteLinkStatus;
+}
+
 export interface FakeRequest {
   readonly method: string;
   readonly path: string;
+  readonly query: URLSearchParams;
   readonly headers: Headers;
   readonly body: Record<string, unknown> | null;
 }
@@ -58,6 +74,22 @@ export interface FakeAuthServerOptions {
   readonly offline?: boolean;
   /** `POST /auth/terms` responde 500. */
   readonly termsFail?: boolean;
+  /**
+   * Flag `signup.open` (F2-14). Padrão `true`, para os testes de antes do beta fechado; com
+   * `false`, só cria conta quem tem convite em aberto (ou quem já tem conta).
+   */
+  readonly signupOpen?: boolean;
+  readonly betaInvites?: readonly {
+    readonly token: string;
+    readonly email: string;
+    readonly status?: InviteLinkStatus;
+  }[];
+  /** E-mails que já têm conta (com os termos aceitos). */
+  readonly accounts?: readonly string[];
+  /** E-mails que já estão na lista de espera, com a data de entrada. */
+  readonly waitlist?: Readonly<Record<string, string>>;
+  /** `GET /auth/signup/status` responde 500. */
+  readonly statusFail?: boolean;
 }
 
 export interface FakeAuthServer {
@@ -78,6 +110,9 @@ export interface FakeAuthServer {
   setOffline(offline: boolean): void;
   /** Conta de quem está logado agora, como o banco guardaria. */
   currentUser(): FakeUser | null;
+  /** Lista de espera do "Pedir convite": e-mail → quando entrou. */
+  readonly waitlist: Map<string, string>;
+  readonly betaInvites: FakeBetaInvite[];
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -94,6 +129,24 @@ const problem = (status: number, code: string, detail: string): Response =>
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const signupRefused = (reason: SignupRefusal): Response =>
+  new Response(
+    JSON.stringify({ type: 'about:blank', status: 422, code: 'validation_failed', detail: reason }),
+    {
+      status: 422,
+      headers: { 'Content-Type': 'application/problem+json', [SIGNUP_ERROR_HEADER]: reason },
+    },
+  );
+
+const waitlistRefused = (reason: string): Response =>
+  new Response(
+    JSON.stringify({ type: 'about:blank', status: 422, code: 'validation_failed', detail: reason }),
+    {
+      status: 422,
+      headers: { 'Content-Type': 'application/problem+json', [WAITLIST_ERROR_HEADER]: reason },
+    },
+  );
+
 export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeAuthServer {
   const users = new Map<string, FakeUser>();
   const links = new Map<string, FakeLink>();
@@ -103,6 +156,38 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
   let offline = options.offline ?? false;
   let linkRequests = 0;
   let sequence = 0;
+  const signupOpen = options.signupOpen ?? true;
+  const betaInvites: FakeBetaInvite[] = (options.betaInvites ?? []).map((invite) => ({
+    token: invite.token,
+    email: invite.email,
+    status: invite.status ?? 'valid',
+  }));
+  const waitlist = new Map<string, string>(Object.entries(options.waitlist ?? {}));
+  /** Aceite dado no cadastro, aplicado no 1º login (como o `claim_signup_consent`). */
+  const pendingConsent = new Set<string>();
+  for (const email of options.accounts ?? []) {
+    users.set(email, {
+      id: `usr_fake_conta_${users.size + 1}`,
+      email,
+      name: '',
+      accepted: { version: FAKE_TERMS_VERSION, at: '2026-12-01T12:00:00.000Z' },
+    });
+  }
+
+  const openInvite = (email: string) =>
+    betaInvites.find((invite) => invite.email === email && invite.status === 'valid');
+
+  /** Mesma regra do `checkSignup` da API (`apps/api/src/invites/gate.ts`). */
+  function checkSignup(email: string | null, token: string | undefined): SignupRefusal | null {
+    if (signupOpen) return null;
+    if (token) {
+      const invite = betaInvites.find((item) => item.token === token);
+      if (invite?.status !== 'valid') return 'invite_invalid';
+      if (email !== null && invite.email !== email) return 'invite_email_mismatch';
+      return null;
+    }
+    return email && openInvite(email) ? null : 'invite_required';
+  }
 
   function userFor(email: string, name = ''): FakeUser {
     let user = users.get(email);
@@ -164,6 +249,67 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
       return json({ status: true });
     }
 
+    if (method === 'GET' && path === '/auth/signup/status') {
+      if (options.statusFail) return problem(500, 'internal_error', 'Falha simulada.');
+      const token = request.query.get('invite');
+      const invite = token
+        ? (betaInvites.find((item) => item.token === token)?.status ?? 'not_found')
+        : null;
+      return json({ open: signupOpen, invite });
+    }
+
+    if (
+      method === 'POST' &&
+      (path === '/auth/signup/magic-link' || path === '/auth/signup/google')
+    ) {
+      if (body?.turnstile_token !== TURNSTILE_TEST_TOKEN) {
+        return problem(422, 'validation_failed', 'Não conseguimos confirmar que é uma pessoa.');
+      }
+      if (body.terms_accepted !== true || body.terms_version !== SIGNUP_TERMS_VERSION) {
+        return problem(422, 'validation_failed', 'É preciso aceitar os termos de uso.');
+      }
+      const google = path === '/auth/signup/google';
+      const email =
+        typeof body.email === 'string' ? body.email.trim().toLowerCase() : google ? null : '';
+      if (!google && !EMAIL.test(email ?? '')) {
+        return problem(422, 'validation_failed', 'O e-mail informado não é válido.');
+      }
+      const token = typeof body.invite_token === 'string' ? body.invite_token : undefined;
+      const refused = checkSignup(email, token);
+      if (refused) return signupRefused(refused);
+      const callbackURL = String(body.callback_url ?? '/');
+      if (google) return json({ url: FAKE_GOOGLE_URL });
+      const to = email ?? '';
+      pendingConsent.add(to);
+      sequence += 1;
+      const linkToken = `tok_fake_${sequence}`;
+      links.set(linkToken, {
+        email: to,
+        callbackURL,
+        errorCallbackURL: callbackURL,
+        used: false,
+        expired: false,
+      });
+      outbox.push({ to, url: `${FAKE_API_URL}/auth/magic-link/verify?token=${linkToken}` });
+      return json({ status: 'sent' }, 202);
+    }
+
+    if (method === 'POST' && path === '/auth/signup/request-invite') {
+      const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!EMAIL.test(email)) return waitlistRefused('invalid_email');
+      if (body?.consent !== true || body.consent_version !== INVITE_CONSENT_VERSION) {
+        return waitlistRefused('consent_required');
+      }
+      if (body.turnstile_token !== TURNSTILE_TEST_TOKEN) {
+        return waitlistRefused('challenge_required');
+      }
+      const since = waitlist.get(email);
+      if (since) return json({ status: 'already_joined', joined_at: since });
+      const now = new Date().toISOString();
+      waitlist.set(email, now);
+      return json({ status: 'joined', joined_at: now }, 201);
+    }
+
     if (method === 'POST' && path === '/auth/sign-in/social') {
       if (options.google === false) return problem(404, 'not_found', 'Rota não encontrada.');
       return json({ url: FAKE_GOOGLE_URL, redirect: false });
@@ -200,6 +346,7 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
     const request: FakeRequest = {
       method: (init?.method ?? 'GET').toUpperCase(),
       path: url.pathname,
+      query: url.searchParams,
       headers: new Headers(init?.headers),
       body: rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : null,
     };
@@ -222,7 +369,20 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
         return back.toString();
       }
       link.used = true;
+      // Beta fechado: sem conta e sem convite em aberto, a conta não nasce (hook do Better Auth).
+      if (!signupOpen && !users.has(link.email)) {
+        const invite = openInvite(link.email);
+        if (!invite) {
+          const back = new URL(link.errorCallbackURL, FAKE_API_URL);
+          back.searchParams.set('error', 'signup_closed');
+          return back.toString();
+        }
+        invite.status = 'used';
+      }
       session = userFor(link.email);
+      if (pendingConsent.delete(link.email) && !session.accepted) {
+        session.accepted = { version: FAKE_TERMS_VERSION, at: new Date().toISOString() };
+      }
       return link.callbackURL;
     },
     expireLink(email) {
@@ -237,6 +397,8 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
       offline = value;
     },
     currentUser: () => session,
+    waitlist,
+    betaInvites,
   };
 }
 
