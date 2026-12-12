@@ -49,7 +49,12 @@ export interface LiveSender {
   registerOutgoing?(
     auth: ApiKeyAuth,
     instance: SendTarget,
-    registration: { messageId: string; providerMessageId: string; chatId: string },
+    registration: {
+      messageId: string;
+      providerMessageId: string;
+      chatId: string;
+      source?: SendSource;
+    },
   ): Promise<void>;
 }
 
@@ -81,7 +86,12 @@ export interface SendInput {
   readonly type: MessageType;
   readonly to: NormalizedRecipient;
   readonly content: OutgoingContent;
+  /** Origem do envio nos eventos (`message.sent`, eco). Padrão: `api`; o MCP manda `mcp` (F5-04). */
+  readonly source?: SendSource;
 }
+
+/** Quem pediu o envio pela rota pública: o app (key) ou uma ferramenta de IA (MCP, D-141). */
+export type SendSource = 'api' | 'mcp';
 
 export interface SentMessage {
   readonly httpStatus: 201 | 202;
@@ -154,7 +164,7 @@ async function startSandbox(
     .send(target, {
       message: { to: { phone: chat.phone }, content: input.content },
       messageId,
-      source: 'api',
+      source: input.source ?? 'api',
     })
     .then((result) => ({ status: result.status }));
   return { chat, attempt };
@@ -251,6 +261,7 @@ async function startLive(
           messageId,
           providerMessageId: result.providerMessageId,
           chatId: chat.chat_id,
+          source: input.source ?? 'api',
         }).catch(() => undefined);
       }
       return { status: 'sent' };
