@@ -1,6 +1,9 @@
 // Entrada do Worker da API (D-55). O `withSentry` liga o Sentry por requisição a partir dos
 // bindings; sem `SENTRY_DSN`, ele fica desligado e a API responde igual.
 import * as Sentry from '@sentry/cloudflare';
+import { handleAgentQueue } from './agents/runtime/consumer.js';
+import { AGENT_QUEUE_NAME } from './agents/runtime/queue.js';
+import { consoleAgentLogger } from './agents/runtime/run.js';
 import { createApp } from './app.js';
 import { runScheduled } from './cron/index.js';
 import type { Env } from './env.js';
@@ -29,6 +32,9 @@ export default Sentry.withSentry<Env, unknown>((env) => sentryOptions(env), {
     } else if (batch.queue === WEBHOOK_QUEUE_NAME) {
       // Entrega dos webhooks (F2-10).
       await handleWebhookQueue(batch, env, consoleLogger);
+    } else if (batch.queue === AGENT_QUEUE_NAME) {
+      // Execução do agente de IA (F8-04).
+      await handleAgentQueue(batch, env, consoleAgentLogger);
     } else {
       // Fila sem consumidor aqui (configuração trocada): devolve, nada se perde.
       batch.retryAll({ delaySeconds: 60 });

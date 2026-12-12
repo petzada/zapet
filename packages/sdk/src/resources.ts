@@ -5,6 +5,8 @@ import type { HttpClient, RequestOptions } from './core.js';
 import type {
   Agent,
   AgentCreateRequest,
+  AgentRun,
+  AgentStartRequest,
   AgentUpdateRequest,
   ExportChatDataQuery,
   InboxChat,
@@ -298,6 +300,14 @@ export class Agents {
   delete(agentId: string, options?: RequestOptions): Promise<void> {
     return this.http.call('deleteAgent', { path: { agent_id: agentId }, options });
   }
+
+  /**
+   * Gatilho: o agente escreve primeiro para o contato em `to`, usando o `context` (D-138). A
+   * execução vai para a fila (`status: queued`); a mensagem chega como `message.sent`.
+   */
+  start(agentId: string, body: AgentStartRequest, options?: RequestOptions): Promise<AgentRun> {
+    return this.http.call('startAgent', { path: { agent_id: agentId }, body, options });
+  }
 }
 
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
@@ -327,4 +337,5 @@ export const RESOURCE_OPERATIONS = {
   getAgent: 'zapet.agents.get()',
   updateAgent: 'zapet.agents.update()',
   deleteAgent: 'zapet.agents.delete()',
+  startAgent: 'zapet.agents.start()',
 } as const satisfies Record<OperationId, string>;

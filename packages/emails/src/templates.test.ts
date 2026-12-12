@@ -31,6 +31,8 @@ describe('quadros de emails.html', () => {
       '06a-numeros-cairam',
       '06b-exportacao-pronta',
       '07a-um-numero-caiu',
+      '08a-franquia-ia-80',
+      '08b-franquia-ia-100',
       's1-fim-do-teste-recusado',
     ]);
   });

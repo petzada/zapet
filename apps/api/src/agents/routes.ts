@@ -7,21 +7,32 @@
 // - `GET    /v1/agents/:id`  → um agente (`agt_...`).
 // - `PATCH  /v1/agents/:id`  → ajusta campos; `enabled` liga ou desliga.
 // - `DELETE /v1/agents/:id`  → exclui (as conversas ficam na Inbox).
+// - `POST   /v1/agents/:id/start` → gatilho (F8-04, D-138): o agente escreve primeiro; 202 com a
+//   execução na fila `zapet-agent-runs`.
 //
 // Limites do degrau (D-135) no servidor, em `policy.ts`: sem agente no plano, `402
 // plan_upgrade_required`; no Agentes 1, um agente por número e sem roteamento. Só a leitura e a
 // exclusão funcionam no plano API (os agentes guardados aparecem como `kept`, D-137).
-// Quem executa o agente é a F8-04. Instruções nunca vão para log (são texto do cliente).
+// A execução do agente fica em `runtime/` (F8-04). Instruções nunca vão para log (são texto do
+// cliente).
 import { type Context, Hono } from 'hono';
+import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { type RateLimitOptions, readRateLimit } from '../ratelimit/http.js';
+import { agentRuntimeEnabled } from './runtime/consumer.js';
+import { type AgentQueue, agentQueueFromEnv } from './runtime/queue.js';
+import { parseStart, startAgentRun } from './runtime/start.js';
 import { agentBody, createAgent, deleteAgent, getAgent, listAgents, updateAgent } from './store.js';
 import { parseCreate, parseUpdate } from './validate.js';
 
 export interface AgentsRoutesOptions extends ApiKeyAuthOptions {
   /** Rate limit de leitura (D-49). Padrão: o binding `RATE_LIMIT`; sem ele, não limita. */
   readonly rateLimit?: RateLimitOptions;
+  /** Fila do agente (F8-04). Padrão: o binding `AGENT_RUNS`. */
+  readonly agentQueue?: AgentQueue | null;
+  /** Flag `agents.runtime` por tenant. Padrão: `INTERNAL_TENANT_IDS` do ambiente. */
+  readonly agentRuntimeEnabled?: (tenantId: string) => boolean;
 }
 
 export function agentsRoutes(options: AgentsRoutesOptions = {}): Hono<ApiKeyEnv> {
@@ -56,6 +67,21 @@ export function agentsRoutes(options: AgentsRoutesOptions = {}): Hono<ApiKeyEnv>
     const input = parseUpdate(await readJson(c.req.raw));
     const row = await updateAgent(c.get('db'), c.get('apiKey'), c.req.param('id'), input);
     return send(c, agentBody(row));
+  });
+
+  app.post('/:id/start', async (c) => {
+    const input = parseStart(await readJson(c.req.raw));
+    const key = c.get('apiKey');
+    const env: Pick<Env, 'AGENT_RUNS' | 'INTERNAL_TENANT_IDS'> = c.env ?? {};
+    const run = await startAgentRun(c.get('db'), key, c.req.param('id'), input, {
+      queue: options.agentQueue !== undefined ? options.agentQueue : agentQueueFromEnv(env),
+      enabled: options.agentRuntimeEnabled
+        ? options.agentRuntimeEnabled(key.tenantId)
+        : agentRuntimeEnabled(env, key.tenantId),
+      idempotencyKey: c.req.header('Idempotency-Key'),
+    });
+    c.header('Cache-Control', 'no-store');
+    return c.json(run, 202);
   });
 
   app.delete('/:id', async (c) => {

@@ -337,7 +337,7 @@ function assertRouting(
  * Agente pelo id público, no tenant, projeto e modo da key. Fora disso, o mesmo `404` de um id
  * que não existe.
  */
-async function findAgentForKey(
+export async function findAgentForKey(
   tx: TenantTx,
   auth: ApiKeyAuth,
   agentId: string,

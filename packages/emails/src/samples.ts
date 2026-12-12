@@ -3,6 +3,8 @@
 // Tudo fictício (a clínica e a pessoa são as do desenho; e-mail em `example.com`, RFC 2606).
 
 import {
+  type AiAllowance,
+  aiAllowance,
   extraNumberCents,
   getPlan,
   planTotalCents,
@@ -31,6 +33,9 @@ const INVOICE_EXTRAS = 2;
 const INVOICE_NUMBERS = INVOICE_PLAN.included + INVOICE_EXTRAS;
 const INVOICE_ADDON = RETENTION_ADDONS.find((a) => a.days === 30) as RetentionAddon;
 const INVOICE_EXTRAS_CENTS = INVOICE_EXTRAS * extraNumberCents(INVOICE_PLAN.id);
+// Franquia de IA (D-136): a do Agentes 1, lida de @zapet/pricing.
+const ALLOWANCE_PLAN = getPlan('agents_1');
+const ALLOWANCE = aiAllowance(ALLOWANCE_PLAN.id) as AiAllowance;
 const INVOICE_CENTS = INVOICE_PLAN.monthlyCents + INVOICE_EXTRAS_CENTS + INVOICE_ADDON.monthlyCents;
 
 export function accountSamples(config: EmailConfig): {
@@ -155,6 +160,32 @@ export function accountSamples(config: EmailConfig): {
           daysLeft: 5,
           payUrl: pay(config),
           exportUrl: `${config.appUrl}/instancias`,
+        },
+      ],
+    ],
+    ai_allowance: [
+      [
+        '08a-franquia-ia-80',
+        {
+          organization: SAMPLE_ORG,
+          level: 80,
+          planName: ALLOWANCE_PLAN.name,
+          served: Math.floor((ALLOWANCE.included * 80) / 100),
+          included: ALLOWANCE.included,
+          hardLimit: ALLOWANCE.hardLimit,
+          resetsAt: sp('2027-01-01T00:00'),
+        },
+      ],
+      [
+        '08b-franquia-ia-100',
+        {
+          organization: SAMPLE_ORG,
+          level: 100,
+          planName: ALLOWANCE_PLAN.name,
+          served: ALLOWANCE.included,
+          included: ALLOWANCE.included,
+          hardLimit: ALLOWANCE.hardLimit,
+          resetsAt: sp('2027-01-01T00:00'),
         },
       ],
     ],
