@@ -5,7 +5,6 @@ import { buildProblem, type ErrorCode, type HealthResponse, type Problem } from 
 import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/flags';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { unconfiguredMailer } from './auth/mailer.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
 import { type InicioRoutesOptions, inicioRoutes } from './dashboard/inicio.js';
 import type { Env } from './env.js';
@@ -90,7 +89,6 @@ export function createApp(
     '/auth',
     authRoutes(
       deps.auth ?? {
-        mailer: unconfiguredMailer,
         onProvisionError: (error) =>
           deps.logger({
             level: 'error',
