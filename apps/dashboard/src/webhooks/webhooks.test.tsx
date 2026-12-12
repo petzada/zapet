@@ -566,7 +566,7 @@ describe('enviar evento de teste (folha S3)', () => {
       'Não deu para enviar o evento de teste. Tente de novo.',
     );
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 
