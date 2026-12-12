@@ -442,10 +442,12 @@ describe('lista de entregas (folha S2)', () => {
     expect(rowsOf(card)).toHaveLength(11);
 
     await user.click(pill);
-    expect(rowsOf(card)).toHaveLength(12);
+    await waitFor(() => expect(rowsOf(card)).toHaveLength(12));
     expect(rowsOf(card)[0]?.textContent).toContain('Joana: "Chegou!"');
-    expect(scroller.scrollTop).toBe(0);
-    expect(within(card).queryByRole('button', { name: /nova entrega/ })).toBeNull();
+    await waitFor(() => expect(scroller.scrollTop).toBe(0));
+    await waitFor(() =>
+      expect(within(card).queryByRole('button', { name: /nova entrega/ })).toBeNull(),
+    );
   });
 });
 
