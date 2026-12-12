@@ -81,6 +81,12 @@
 //   wrangler secret put AGENT_PREMIUM_MODEL   (id do modelo de ponta do degrau Agência; só aqui,
 //                                              nunca no código. Sem ele, o Agência usa AGENT_MODEL)
 // O id do modelo da linha Agentes fica em `vars.AGENT_MODEL` (não é segredo).
+// Ferramentas do agente (F8-05): tokens das integrações (sistema do cliente, Google Agenda)
+// cifrados no banco. Sem ela, nada com token é guardado e a Agenda fica indisponível:
+//   wrangler secret put AGENT_SECRETS_KEY     (32+ caracteres aleatórios; trocar invalida os
+//                                              tokens já gravados)
+// A Google Agenda usa o GOOGLE_CLIENT_ID/SECRET acima (escopos calendar.freebusy e
+// calendar.events, volta em /oauth/google-calendar/callback) e a flag `agents.google_calendar`.
 // Não use `vars` para configuração mutável: o deploy sobrescreve os vars do painel.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",

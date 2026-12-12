@@ -486,7 +486,9 @@ describe('agente: execução (F8-04)', { timeout: 120_000 }, () => {
     const d = deps();
     await deliver(num, queue, 'oi');
     await runAll(d, queue);
+    // Agentes 3: salvar lead já executa (F8-05).
     expect(d.model.requests[0]?.tools?.map((t) => (t as { name: string }).name)).toEqual([
+      'save_lead',
       'handoff',
     ]);
 

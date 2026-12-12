@@ -10,6 +10,8 @@ import { createFlags, parseTenantIds } from '@zapet/flags';
 import { createKillSwitch } from '../../abuse/killswitch.js';
 import type { Env } from '../../env.js';
 import { whatsMiauFromEnv } from '../../instances/live.js';
+import { googleCalendarApi, googleOAuthFromEnv } from '../tools/calendar.js';
+import { usableAgentSecretsKey } from '../tools/secrets.js';
 import { anthropicModelFromEnv, modelChoiceFromEnv } from './model.js';
 import {
   type AgentLogger,
@@ -20,11 +22,18 @@ import {
 
 /** Flag da F8-04: o agente responde pelo número real. Só tenant interno até a prova real. */
 export const AGENT_RUNTIME_FLAG = 'agents.runtime';
+/** Flag da F8-05: a ferramenta Google Agenda (OAuth e API reais do Google). */
+export const AGENT_CALENDAR_FLAG = 'agents.google_calendar';
 
 const AGENT_FLAGS = {
   [AGENT_RUNTIME_FLAG]: {
     description:
       'F8-04: o agente de IA responde pelo número de produção (modelo da linha Agentes). Só tenant interno até a prova real (D-109).',
+    rollout: { mode: 'internal' },
+  },
+  [AGENT_CALENDAR_FLAG]: {
+    description:
+      'F8-05: conectar a Google Agenda do agente e marcar horários pela API do Google. Só tenant interno até a prova real (D-109).',
     rollout: { mode: 'internal' },
   },
 } as const;
@@ -37,6 +46,16 @@ export function agentRuntimeEnabled(
     internalTenantIds: parseTenantIds(env.INTERNAL_TENANT_IDS),
     definitions: AGENT_FLAGS,
   }).isEnabled(AGENT_RUNTIME_FLAG, tenantId);
+}
+
+export function agentCalendarEnabled(
+  env: { readonly INTERNAL_TENANT_IDS?: string },
+  tenantId: string,
+): boolean {
+  return createFlags({
+    internalTenantIds: parseTenantIds(env.INTERNAL_TENANT_IDS),
+    definitions: AGENT_FLAGS,
+  }).isEnabled(AGENT_CALENDAR_FLAG, tenantId);
 }
 
 /** Espera da primeira nova tentativa (modelo fora, execução em andamento); dobra a cada uma. */
@@ -94,11 +113,19 @@ export async function handleAgentQueue(
       enabledFor: (tenantId) => agentRuntimeEnabled(env, tenantId),
       mailer: safeMailer(env),
       killSwitch: createKillSwitch(),
+      secretsKey: usableAgentSecretsKey(env.AGENT_SECRETS_KEY),
+      calendar: calendarFromEnv(env),
+      calendarEnabledFor: (tenantId) => agentCalendarEnabled(env, tenantId),
       logger,
     });
   } finally {
     await db.end();
   }
+}
+
+function calendarFromEnv(env: Env) {
+  const oauth = googleOAuthFromEnv(env);
+  return oauth ? { api: googleCalendarApi(), oauth } : null;
 }
 
 function safeMailer(env: EmailEnv) {

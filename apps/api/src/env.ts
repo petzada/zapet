@@ -65,6 +65,12 @@ export interface Env extends EmailEnv {
   readonly AGENT_MODEL?: string;
   /** Id do modelo de ponta do degrau Agência: só variável/secret, nunca no código. */
   readonly AGENT_PREMIUM_MODEL?: string;
+  /**
+   * Chave que cifra os tokens das integrações do agente no banco (token do sistema do cliente,
+   * refresh token da Google Agenda), 32+ caracteres (secret, F8-05). Sem ela, nada é guardado.
+   * A Google Agenda usa o mesmo cliente OAuth do login (`GOOGLE_CLIENT_ID`/`SECRET`).
+   */
+  readonly AGENT_SECRETS_KEY?: string;
 
   /**
    * R2 `zapet-media` (F3-03): o consumidor da fila `zapet-ingress-events` lê dali os corpos de

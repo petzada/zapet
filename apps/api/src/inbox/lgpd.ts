@@ -216,6 +216,12 @@ export async function deleteChatData(
         RETURNING id`,
       [scope.tenantId, toPublicId('inst', scope.instanceId), ids],
     );
+    // Lead e etiquetas salvos pelo agente nesta conversa (F8-05): dado pessoal, sai junto.
+    await tx.query(
+      `DELETE FROM agent_leads
+        WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = ANY(string_to_array($3, ','))`,
+      [scope.tenantId, scope.instanceId, ids],
+    );
     await tx.query(
       `DELETE FROM chats
         WHERE tenant_id = $1 AND instance_id = $2 AND id = ANY(string_to_array($3, ','))`,

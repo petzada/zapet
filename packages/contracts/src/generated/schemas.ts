@@ -596,6 +596,368 @@ export interface AgentRun {
   created_at: string;
 }
 /**
+ * Um documento da base de conhecimento do agente (sem o texto).
+ */
+export interface AgentKnowledgeDocument {
+  id: string;
+  agent_id: string;
+  title: string;
+  /**
+   * `text` (texto colado) ou `file` (arquivo de texto).
+   */
+  source: 'text' | 'file';
+  /**
+   * Nome do arquivo enviado. `null` para texto colado.
+   */
+  filename: string | null;
+  /**
+   * Tamanho do texto guardado, em caracteres.
+   */
+  characters: number;
+  created_at: string;
+}
+/**
+ * Documentos da base no formato do `ListEnvelope` (D-50).
+ */
+export interface AgentKnowledgeList {
+  data: AgentKnowledgeDocument[];
+  /**
+   * Sempre `false`, porque a base tem no máximo 50 documentos.
+   */
+  has_more: boolean;
+}
+/**
+ * Arquivo de texto (`.txt`, `.md` ou `.csv`), UTF-8, em base64.
+ */
+export interface AgentKnowledgeFile {
+  filename: string;
+  content_base64: string;
+}
+/**
+ * Um documento novo. Mande exatamente um de `text` ou `file`.
+ */
+export interface AgentKnowledgeCreateRequest {
+  title: string;
+  text?: string;
+  file?: AgentKnowledgeFile;
+}
+/**
+ * Configuração da chamada ao seu sistema (`customer_api`).
+ */
+export interface AgentCustomerApiRequest {
+  /**
+   * Endereço `https` público, porta 443, sem usuário e senha.
+   */
+  url: string;
+  /**
+   * Para o agente: o que o seu sistema responde e quando consultar (ex.: "Situação do
+   * pedido pelo número do pedido ou pelo telefone do cliente").
+   */
+  description: string;
+  /**
+   * Token enviado como `Authorization: Bearer`. `null` apaga o guardado.
+   */
+  auth_token?: string | null;
+  /**
+   * JSON Schema que a resposta precisa seguir (subconjunto: `type`, `properties`,
+   * `required`, `items`, `enum`, `maxLength`, `additionalProperties`). Resposta fora
+   * dele não chega ao agente. Padrão: `{"type": "object"}`.
+   */
+  response_schema?: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * Chamada ao seu sistema configurada.
+ */
+export interface AgentCustomerApi {
+  url: string;
+  description: string;
+  /**
+   * `true` se há token guardado (o valor nunca volta).
+   */
+  auth_token_set: boolean;
+  response_schema: {
+    [k: string]: unknown | undefined;
+  };
+  updated_at: string;
+}
+/**
+ * Google Agenda do agente.
+ */
+export interface AgentGoogleCalendar {
+  /**
+   * `pending` até a autorização voltar; `connected` pronta para uso.
+   */
+  status: 'pending' | 'connected';
+  calendar_id: string;
+  slot_minutes: number;
+  schedule: AgentSchedule;
+  updated_at: string;
+}
+/**
+ * Integrações do agente.
+ */
+export interface AgentIntegrations {
+  agent_id: string;
+  customer_api: AgentCustomerApi | null;
+  google_calendar: AgentGoogleCalendar | null;
+  /**
+   * Etiquetas que o agente pode usar. Vazia desliga a ferramenta `labels`.
+   */
+  labels: string[];
+}
+/**
+ * A lista inteira de etiquetas (substitui a anterior).
+ */
+export interface AgentLabelsRequest {
+  /**
+   * @maxItems 20
+   */
+  labels:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
+}
+/**
+ * Agenda usada e quando o agente pode marcar.
+ */
+export interface AgentGoogleCalendarRequest {
+  /**
+   * Agenda do Google. Padrão `primary` (a agenda principal da conta).
+   */
+  calendar_id?: string;
+  /**
+   * Duração de cada horário marcado, em minutos. Padrão 60.
+   */
+  slot_minutes?: number;
+  schedule?: AgentSchedule1;
+}
+/**
+ * Quando o agente responde. Fora das faixas, ele não responde.
+ */
+export interface AgentSchedule1 {
+  /**
+   * Fuso IANA das faixas, por exemplo `America/Sao_Paulo`.
+   */
+  timezone: string;
+  /**
+   * De 1 a 14 faixas.
+   */
+  windows: AgentScheduleWindow[];
+}
+/**
+ * Link para autorizar a Google Agenda.
+ */
+export interface AgentGoogleCalendarConnect {
+  authorize_url: string;
+  expires_at: string;
+}
+/**
+ * Contato salvo pelo agente numa conversa do número.
+ */
+export interface AgentLead {
+  id: string;
+  /**
+   * Último agente que salvou. `null` se ele foi excluído.
+   */
+  agent_id: string | null;
+  instance_id: string;
+  chat_id: string;
+  /**
+   * Telefone da conversa (E.164), quando o número é conhecido.
+   */
+  phone: string | null;
+  name: string | null;
+  email: string | null;
+  interest: string | null;
+  notes: string | null;
+  labels: string[];
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * Página de leads no formato do `ListEnvelope` (D-50).
+ */
+export interface AgentLeadList {
+  data: AgentLead[];
+  /**
+   * `true` se existem mais itens depois desta página.
+   */
+  has_more: boolean;
+}
+/**
  * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
  * `video`, `audio`, `document`, `sticker`, `location`, `contact` ou `reaction`).
  * Nenhuma ou mais de uma gera `422 validation_failed`. `type` é opcional e, se
