@@ -42,7 +42,7 @@ const cleanName = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
 const FOCUSABLE = 'input:not([disabled]), select:not([disabled]), button:not([disabled])';
 
-interface DialogProps {
+export interface DialogProps {
   readonly title: string;
   /** Com uma chamada em andamento, Esc e "Cancelar" esperam. */
   readonly busy: boolean;
@@ -52,7 +52,7 @@ interface DialogProps {
 }
 
 /** Moldura do modal: foco entra e fica dentro, Esc fecha, e o foco volta para quem abriu. */
-function Dialog({ title, busy, onClose, onSubmit, children }: DialogProps) {
+export function Dialog({ title, busy, onClose, onSubmit, children }: DialogProps) {
   const titleId = useId();
   const box = useRef<HTMLFormElement | null>(null);
 
@@ -106,7 +106,7 @@ function Dialog({ title, busy, onClose, onSubmit, children }: DialogProps) {
   );
 }
 
-interface FootProps {
+export interface FootProps {
   readonly busy: boolean;
   readonly onClose: () => void;
   readonly confirm: string;
@@ -116,7 +116,7 @@ interface FootProps {
   readonly cancel?: string;
 }
 
-function Foot({ busy, onClose, confirm, danger, disabled, cancel = 'Cancelar' }: FootProps) {
+export function Foot({ busy, onClose, confirm, danger, disabled, cancel = 'Cancelar' }: FootProps) {
   const tone = danger ? 'dan' : 'pri';
   return (
     <div className="foot">

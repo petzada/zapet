@@ -9,7 +9,7 @@ import {
   type ReauthActions,
   RouteErrorPage,
 } from '../erros';
-import { type PageKey, pageTitles, paths } from './paths';
+import { nestedPages, type PageKey, pageTitles, paths } from './paths';
 import { Shell, type ShellServices } from './Shell';
 
 function PageStub({ title }: { readonly title: string }) {
@@ -81,7 +81,7 @@ export function shellRoutes(options: ShellRoutesOptions): RouteObject[] {
               children: [
                 ...keys.map(
                   (key): RouteObject => ({
-                    path: paths[key],
+                    path: nestedPages.has(key) ? `${paths[key]}/*` : paths[key],
                     element: options.pages?.[key] ?? <PageStub title={pageTitles[key]} />,
                   }),
                 ),

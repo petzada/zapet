@@ -67,6 +67,7 @@ describe('barra lateral', () => {
       'Início',
       'Playground',
       'Instâncias',
+      'Agentes',
       'Webhooks',
       'Inbox',
       'API keys',

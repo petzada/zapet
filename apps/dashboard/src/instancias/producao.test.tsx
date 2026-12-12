@@ -403,4 +403,23 @@ describe('quadros 06 e 07: configurações de produção', () => {
     expect(within(panel).queryByText(/MCP/)).toBeNull();
     expect(within(panel).getAllByRole('switch')).toHaveLength(1);
   });
+
+  it('guardar por mais tempo: 7, 30 e 90 dias com o preço do plano, e segue para Conta e plano', async () => {
+    const { router, user } = open();
+    const panel = await detail('Atendimento Loja Centro');
+    await user.click(within(panel).getByRole('tab', { name: 'Configurações' }));
+    await user.click(await within(panel).findByRole('button', { name: 'Guardar por mais tempo' }));
+
+    const modal = await dialog('Guardar conversas por mais tempo?');
+    const options = within(modal).getAllByRole('radio');
+    expect(options).toHaveLength(3);
+    expect(within(modal).getByText('Seu histórico atual')).toBeTruthy();
+    expect(within(modal).getByText('R$ 9,90')).toBeTruthy();
+    expect(within(modal).getByText('R$ 19,90')).toBeTruthy();
+    // Abre já no próximo degrau (90 dias, quem tem 30).
+    expect((options[2] as HTMLInputElement).checked).toBe(true);
+
+    await user.click(within(modal).getByRole('button', { name: 'Continuar em Conta e plano' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/conta'));
+  });
 });
