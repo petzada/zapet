@@ -15,6 +15,7 @@ import { handleWebhookQueue } from './webhooks/consumer.js';
 import { WEBHOOK_QUEUE_NAME } from './webhooks/queue.js';
 
 // Durable Objects do wrangler.jsonc: a classe precisa sair do módulo principal.
+export { CliLogin } from './cli-auth/durable-object.js';
 export { LiveInspector } from './live/durable-object.js';
 export { IdempotencyStore } from './messages/idempotency-object.js';
 export { RateLimiter } from './ratelimit/durable-object.js';

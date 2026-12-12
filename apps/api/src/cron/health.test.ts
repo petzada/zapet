@@ -3,7 +3,7 @@
 // envio falso de `@zapet/emails` (regra 9: nada real no CI).
 import { createDb, type Db } from '@zapet/db';
 import { EmailError, FakeEmailSender, Mailer } from '@zapet/emails';
-import { FakeProvider, type Provider, ProviderError } from '@zapet/provider';
+import { delegateOperations, FakeProvider, type Provider, ProviderError } from '@zapet/provider';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import { type CronLogEntry, runInstanceHealth } from './health.js';
@@ -44,6 +44,7 @@ describe('health check das instâncias por Cron (F3-10)', () => {
     send: (ref, message) => fake.send(raw(ref), message),
     disconnect: (ref) => fake.disconnect(raw(ref)),
     delete: (ref) => fake.delete(raw(ref)),
+    ...delegateOperations(fake, raw),
   });
   const raw = (ref: string) => ref.replace(/^zp_/, '');
 

@@ -13,9 +13,13 @@ export const paths = {
   perfil: '/conta/perfil',
   notificacoes: '/conta/notificacoes',
   entrar: '/entrar',
+  /** Autorização das ferramentas de IA (MCP, F5-08), fora da casca como a Entrada. */
+  autorizar: '/autorizar',
+  /** Autorização do terminal (`npx zapet login`, F5-02/F5-08), fora da casca. */
+  cli: '/cli',
 } as const;
 
-export type PageKey = Exclude<keyof typeof paths, 'entrar'>;
+export type PageKey = Exclude<keyof typeof paths, 'entrar' | 'autorizar' | 'cli'>;
 
 /**
  * Endereços de fora, pela configuração do build (`VITE_DOCS_URL`, `VITE_STATUS_URL`).

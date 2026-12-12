@@ -1,6 +1,7 @@
-// Só para o E2E do inspetor ao vivo no Worker local (`wrangler dev`, workerd): o mesmo app do
-// `src/index.ts` (login com e-mail em memória e siteverify falso do Turnstile) e todos os DOs do
-// wrangler.jsonc de verdade. Nunca é publicado: o `main` do wrangler.jsonc é o `src/index.ts`.
+// Só para os E2E do inspetor ao vivo (F2-12), do link de conexão (F3-05) e do túnel do CLI
+// (F5-02) no Worker local (`wrangler dev`, workerd): o mesmo app do `src/index.ts` (login com
+// e-mail em memória e siteverify falso do Turnstile) e todos os DOs do wrangler.jsonc de verdade.
+// Nunca é publicado: o `main` do wrangler.jsonc é o `src/index.ts`.
 //
 // - `GET  /__e2e/outbox`  → os e-mails "enviados" (link mágico do cadastro).
 // - `POST /__e2e/inbound` `{ target, text }` → "simula mensagem recebida" no DO do sandbox, que
@@ -13,6 +14,7 @@ import { consoleLogger } from '../../log.js';
 import { SandboxClient } from '../../sandbox/client.js';
 import type { SandboxTarget } from '../../sandbox/engine.js';
 
+export { CliLogin } from '../../cli-auth/durable-object.js';
 export { IdempotencyStore } from '../../messages/idempotency-object.js';
 export { RateLimiter } from '../../ratelimit/durable-object.js';
 export { SandboxInstance } from '../../sandbox/durable-object.js';

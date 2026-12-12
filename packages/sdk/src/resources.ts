@@ -8,6 +8,8 @@ import type {
   AgentRun,
   AgentStartRequest,
   AgentUpdateRequest,
+  ChatPicture,
+  ChatPresenceRequest,
   CommunityCreateRequest,
   CommunityGroupCreateRequest,
   CommunityJoinRequestList,
@@ -34,6 +36,8 @@ import type {
   InstanceConnectRequest,
   InstanceCreateRequest,
   InstanceQr,
+  InstanceSettings,
+  InstanceSettingsPatch,
   InstanceUpdateRequest,
   ListAgentsQuery,
   ListChatsQuery,
@@ -43,7 +47,10 @@ import type {
   Media as MediaFile,
   MediaType,
   Message,
+  MessageEdit,
   MessageSendRequest,
+  NumberCheckList,
+  NumberCheckRequest,
   OperationId,
 } from './generated/openapi.js';
 import { type Page, PagePromise } from './pagination.js';
@@ -130,6 +137,33 @@ export class Instances {
       options,
     });
   }
+
+  /** Quais números têm WhatsApp, até 20, na ordem pedida (D-120). */
+  checkNumbers(
+    instanceId: string,
+    body: NumberCheckRequest,
+    options?: RequestOptions,
+  ): Promise<NumberCheckList> {
+    return this.http.call('checkNumbers', { path: { instance_id: instanceId }, body, options });
+  }
+
+  /** Opções da instância: recusar ligações, ignorar grupos, sempre online, ler sozinho. */
+  settings(instanceId: string, options?: RequestOptions): Promise<InstanceSettings> {
+    return this.http.call('getInstanceSettings', { path: { instance_id: instanceId }, options });
+  }
+
+  /** Muda só as opções enviadas e devolve todas. */
+  updateSettings(
+    instanceId: string,
+    body: InstanceSettingsPatch,
+    options?: RequestOptions,
+  ): Promise<InstanceSettings> {
+    return this.http.call('updateInstanceSettings', {
+      path: { instance_id: instanceId },
+      body,
+      options,
+    });
+  }
 }
 
 export interface SendMessageOptions extends RequestOptions {
@@ -163,6 +197,28 @@ export class Messages {
     });
   }
 
+  /** Troca o texto de uma mensagem de texto enviada, até 15 min depois do envio (D-120). */
+  edit(
+    instanceId: string,
+    messageId: string,
+    text: string,
+    options?: RequestOptions,
+  ): Promise<MessageEdit> {
+    return this.http.call('editMessage', {
+      path: { instance_id: instanceId, message_id: messageId },
+      body: { text },
+      options,
+    });
+  }
+
+  /** Apaga para todos (D-120). Repetir é seguro. */
+  delete(instanceId: string, messageId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('deleteMessage', {
+      path: { instance_id: instanceId, message_id: messageId },
+      options,
+    });
+  }
+
   /**
    * Mensagens guardadas na Inbox (D-15; retenção do plano, 7, 30 ou 90 dias, D-140), da mais
    * nova para a mais antiga. `chat_id` filtra por conversa; `q` busca por trecho no texto e na
@@ -187,6 +243,36 @@ export class Messages {
 
 export class Chats {
   constructor(private readonly http: HttpClient) {}
+
+  /** Marca como lidas as mensagens recebidas na conversa (D-120). */
+  markRead(instanceId: string, chatId: string, options?: RequestOptions): Promise<void> {
+    return this.http.call('markChatRead', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
+
+  /** Mostra "digitando…" (`typing`) ou "gravando áudio…" (`recording`) na conversa. */
+  presence(
+    instanceId: string,
+    chatId: string,
+    body: ChatPresenceRequest,
+    options?: RequestOptions,
+  ): Promise<void> {
+    return this.http.call('sendChatPresence', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      body,
+      options,
+    });
+  }
+
+  /** Foto de perfil do contato ou grupo (`url: null` sem foto). A URL expira: baixe na hora. */
+  picture(instanceId: string, chatId: string, options?: RequestOptions): Promise<ChatPicture> {
+    return this.http.call('getChatPicture', {
+      path: { instance_id: instanceId, chat_id: chatId },
+      options,
+    });
+  }
 
   /** Conversas com mensagem na retenção da Inbox, da última mensagem para a mais antiga. */
   list(
@@ -556,8 +642,16 @@ export const RESOURCE_OPERATIONS = {
   getInstanceStatus: 'zapet.instances.status()',
   disconnectInstance: 'zapet.instances.disconnect()',
   sendMessage: 'zapet.messages.send()',
+  editMessage: 'zapet.messages.edit()',
+  deleteMessage: 'zapet.messages.delete()',
   listMessages: 'zapet.messages.list()',
   listChats: 'zapet.chats.list()',
+  markChatRead: 'zapet.chats.markRead()',
+  sendChatPresence: 'zapet.chats.presence()',
+  getChatPicture: 'zapet.chats.picture()',
+  checkNumbers: 'zapet.instances.checkNumbers()',
+  getInstanceSettings: 'zapet.instances.settings()',
+  updateInstanceSettings: 'zapet.instances.updateSettings()',
   listContacts: 'zapet.contacts.list()',
   exportChatData: 'zapet.chats.exportData()',
   deleteChatData: 'zapet.chats.deleteData()',

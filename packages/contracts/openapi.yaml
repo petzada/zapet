@@ -1259,6 +1259,240 @@ paths:
         "5XX":
           $ref: "#/components/responses/Problem"
 
+  /v1/instances/{instance_id}/messages/{message_id}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/MessageId"
+    patch:
+      operationId: editMessage
+      tags: [Mensagens]
+      summary: Editar mensagem
+      description: |
+        Troca o texto de uma mensagem de texto enviada pela instância (D-120). Quem recebeu
+        vê "Editada". Só vale para mensagem enviada por esta instância e nos primeiros 15
+        minutos depois do envio, como no WhatsApp; fora disso, `422 validation_failed`.
+
+        **Produção:** a mensagem precisa ser conhecida pelo Zapet (enviada pela API ou vista
+        num evento, dentro da retenção do número) e a instância, conectada. Conta suspensa responde
+        `403 account_suspended`. **Sandbox:** confere a mensagem e responde sem mudar nada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageEditRequest"
+      responses:
+        "200":
+          description: Texto trocado no WhatsApp.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageEdit"
+              examples:
+                edited:
+                  $ref: "#/components/examples/MessageEdited"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteMessage
+      tags: [Mensagens]
+      summary: Apagar mensagem para todos
+      description: |
+        Apaga a mensagem para todos (D-120): no lugar dela, quem recebeu vê "Mensagem
+        apagada". Vale para mensagem enviada pela instância e, em grupo, para a de outro
+        participante quando o número da instância é admin. Mensagem recebida numa conversa
+        individual não pode ser apagada para todos (`422 validation_failed`).
+
+        **Produção:** a mensagem precisa ser conhecida pelo Zapet e a instância, conectada.
+        Conta suspensa responde `403 account_suspended`. **Sandbox:** confere a mensagem e
+        responde sem mudar nada.
+      responses:
+        "204":
+          description: Mensagem apagada para todos.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/chats/{chat_id}/read:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    post:
+      operationId: markChatRead
+      tags: [Mensagens]
+      summary: Marcar conversa como lida
+      description: |
+        Marca como lidas as mensagens recebidas na conversa (o tique azul para quem mandou,
+        D-120): as últimas 50 recebidas guardadas na Inbox. Sem mensagem recebida, não faz
+        nada. Para marcar tudo sozinho, ligue `auto_read` nas opções da instância.
+
+        **Produção:** instância conectada; conta suspensa responde `403 account_suspended`.
+        **Sandbox:** confere a conversa e responde sem mudar nada.
+      responses:
+        "204":
+          description: Conversa marcada como lida.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/chats/{chat_id}/presence:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    post:
+      operationId: sendChatPresence
+      tags: [Mensagens]
+      summary: Mostrar digitando ou gravando
+      description: |
+        Mostra "digitando…" (`typing`) ou "gravando áudio…" (`recording`) na conversa por
+        `duration_ms` (D-120), para a resposta parecer de gente. Use antes de enviar; o
+        aviso some sozinho no fim do tempo ou quando a mensagem chega.
+
+        **Produção:** instância conectada; conta suspensa responde `403 account_suspended`.
+        Gasta uma ficha do limite de envio da instância (D-49). **Sandbox:** confere a
+        conversa e responde sem mudar nada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatPresenceRequest"
+      responses:
+        "204":
+          description: Aviso mostrado na conversa.
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/chats/{chat_id}/picture:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+      - $ref: "#/components/parameters/ChatId"
+    get:
+      operationId: getChatPicture
+      tags: [Inbox]
+      summary: Foto de perfil
+      description: |
+        Foto de perfil do contato ou do grupo da conversa (D-120), lida agora no WhatsApp.
+        `url` vem `null` quando não há foto ou ela está escondida para este número. A URL é
+        do próprio WhatsApp e expira em pouco tempo: baixe na hora, não guarde o link.
+
+        **Sandbox:** `url` sempre `null`.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      responses:
+        "200":
+          description: A foto, ou `null`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatPicture"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/numbers/check:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      operationId: checkNumbers
+      tags: [Instâncias]
+      summary: Verificar números
+      description: |
+        Diz quais números têm WhatsApp (D-120), até 20 por chamada, na ordem pedida. Os
+        números aceitam os mesmos formatos do `to` do envio (D-19); um formato inválido
+        responde `422 invalid_phone` dizendo qual. `whatsapp_phone` é o número como o
+        WhatsApp o registrou, que pode diferir do pedido no 9º dígito.
+
+        **Produção:** instância conectada; conta suspensa responde `403 account_suspended`.
+        Cada número distinto gasta uma ficha do limite de envio da instância (D-49), como uma
+        mensagem; sem fichas para todos, `429 rate_limited` com `Retry-After` e nada é
+        verificado. Não use para varrer listas de números: é sinal de disparo em massa.
+        **Sandbox:** todo número válido existe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NumberCheckRequest"
+      responses:
+        "200":
+          description: Um resultado por número, na ordem pedida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberCheckList"
+              examples:
+                checked:
+                  $ref: "#/components/examples/NumberCheckListLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
+  /v1/instances/{instance_id}/settings:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      operationId: getInstanceSettings
+      tags: [Instâncias]
+      summary: Ler opções da instância
+      description: |
+        Opções de comportamento do número (D-120): recusar ligações (com mensagem
+        automática), ignorar grupos, ficar sempre online e marcar como lida sozinho.
+        Instância nova começa com tudo desligado.
+
+        **Rate limit (D-49):** leitura, 50 requisições por segundo por key.
+      responses:
+        "200":
+          description: As opções atuais.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceSettings"
+              examples:
+                settings:
+                  $ref: "#/components/examples/InstanceSettingsLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateInstanceSettings
+      tags: [Instâncias]
+      summary: Mudar opções da instância
+      description: |
+        Muda só os campos enviados e devolve todas as opções. Em produção, a mudança vale
+        no WhatsApp na hora, mesmo com a instância desconectada; conta suspensa responde
+        `403 account_suspended`. `reject_call_message: null` tira a mensagem automática.
+        Com `ignore_groups`, eventos de grupo deixam de chegar no seu webhook.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InstanceSettingsPatch"
+      responses:
+        "200":
+          description: As opções depois da mudança.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceSettings"
+              examples:
+                settings:
+                  $ref: "#/components/examples/InstanceSettingsLive"
+        "4XX":
+          $ref: "#/components/responses/Problem"
+        "5XX":
+          $ref: "#/components/responses/Problem"
+
   /v1/media:
     post:
       operationId: uploadMedia
@@ -1691,6 +1925,14 @@ components:
       schema:
         type: string
         pattern: "^chat_[A-Za-z0-9]+$"
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      description: Id da mensagem (`msg_...`), da resposta do envio, de um evento `message.*` ou da Inbox.
+      schema:
+        type: string
+        pattern: "^msg_[A-Za-z0-9]+$"
     GroupChatId:
       name: group_chat_id
       in: path
@@ -3367,6 +3609,163 @@ components:
           enum: [expire, delete]
           default: expire
 
+    MessageEditRequest:
+      title: MessageEditRequest
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          description: Texto novo, de 1 a 4096 caracteres.
+          type: string
+          minLength: 1
+          maxLength: 4096
+
+    MessageEdit:
+      title: MessageEdit
+      description: Mensagem editada (D-120). O texto novo não volta na resposta.
+      type: object
+      additionalProperties: false
+      required: [id, instance_id, edited_at]
+      properties:
+        id:
+          type: string
+          pattern: "^msg_[A-Za-z0-9]+$"
+        instance_id:
+          type: string
+          pattern: "^inst_[A-Za-z0-9]+$"
+        edited_at:
+          description: Quando o WhatsApp aceitou a edição (ISO 8601, UTC).
+          type: string
+          format: date-time
+          pattern: "Z$"
+
+    ChatPresenceRequest:
+      title: ChatPresenceRequest
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          description: '`typing` mostra "digitando…"; `recording`, "gravando áudio…".'
+          type: string
+          enum: [typing, recording]
+        duration_ms:
+          description: Quanto tempo o aviso fica, em milissegundos (de 500 a 60000).
+          type: integer
+          minimum: 500
+          maximum: 60000
+          default: 3000
+
+    ChatPicture:
+      title: ChatPicture
+      type: object
+      additionalProperties: false
+      required: [chat_id, url]
+      properties:
+        chat_id:
+          type: string
+          pattern: "^chat_[A-Za-z0-9]+$"
+        url:
+          description: URL https da foto no WhatsApp, que expira em pouco tempo; `null` sem foto.
+          type: [string, "null"]
+          format: uri
+
+    NumberCheckRequest:
+      title: NumberCheckRequest
+      type: object
+      additionalProperties: false
+      required: [phones]
+      properties:
+        phones:
+          description: De 1 a 20 telefones, em qualquer formato aceito no `to` do envio (D-19).
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+
+    NumberCheck:
+      title: NumberCheck
+      type: object
+      additionalProperties: false
+      required: [input, phone, exists, whatsapp_phone]
+      properties:
+        input:
+          description: O número como foi enviado.
+          type: string
+        phone:
+          description: O número normalizado (E.164).
+          type: string
+          pattern: '^\+[1-9]\d{7,14}$'
+        exists:
+          description: "`true` se o número tem WhatsApp."
+          type: boolean
+        whatsapp_phone:
+          description: |
+            O número como o WhatsApp o registrou (E.164), que pode diferir de `phone` no 9º
+            dígito; `null` se não existe.
+          type: [string, "null"]
+          pattern: '^\+[1-9]\d{7,14}$'
+
+    NumberCheckList:
+      title: NumberCheckList
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberCheck"
+
+    InstanceSettings:
+      title: InstanceSettings
+      description: Opções de comportamento do número (D-120).
+      type: object
+      additionalProperties: false
+      required: [reject_calls, reject_call_message, ignore_groups, always_online, auto_read]
+      properties:
+        reject_calls:
+          description: Recusa as ligações recebidas.
+          type: boolean
+        reject_call_message:
+          description: Mensagem enviada a quem ligou, quando `reject_calls` está ligado; `null` sem mensagem.
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 500
+        ignore_groups:
+          description: Ignora grupos. Eventos de grupo não chegam no webhook.
+          type: boolean
+        always_online:
+          description: Mantém o número sempre "online" para os contatos.
+          type: boolean
+        auto_read:
+          description: Marca como lida toda mensagem recebida, assim que chega.
+          type: boolean
+
+    InstanceSettingsPatch:
+      title: InstanceSettingsPatch
+      description: Só os campos que mudam; pelo menos um.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        reject_calls:
+          type: boolean
+        reject_call_message:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 500
+        ignore_groups:
+          type: boolean
+        always_online:
+          type: boolean
+        auto_read:
+          type: boolean
+
     HealthResponse:
       title: HealthResponse
       type: object
@@ -3830,6 +4229,33 @@ components:
       value:
         instance_id: inst_Lc4n7R
         enabled: false
+
+    MessageEdited:
+      summary: Texto trocado
+      value:
+        id: msg_8Yq2LmN4pR7sT1vW3xZ5aB
+        instance_id: inst_7Kx2aP9
+        edited_at: "2026-12-12T14:03:11Z"
+    NumberCheckListLive:
+      summary: Um com WhatsApp (registrado sem o 9º dígito) e um sem
+      value:
+        data:
+          - input: (81) 98888-7777
+            phone: "+5581988887777"
+            exists: true
+            whatsapp_phone: "+558188887777"
+          - input: "11 90000-0000"
+            phone: "+5511900000000"
+            exists: false
+            whatsapp_phone: null
+    InstanceSettingsLive:
+      summary: Recusa ligações com mensagem e marca como lida
+      value:
+        reject_calls: true
+        reject_call_message: Não atendemos ligações por aqui. Mande uma mensagem!
+        ignore_groups: false
+        always_online: false
+        auto_read: true
 
     WebhookMessageReceived:
       summary: Mensagem recebida

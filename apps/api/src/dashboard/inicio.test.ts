@@ -11,7 +11,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
 } from '@zapet/contracts';
 import { createDb, type Db } from '@zapet/db';
-import { FakeProvider, type Provider } from '@zapet/provider';
+import { delegateOperations, FakeProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
@@ -115,6 +115,7 @@ describe('Início pelo painel (F2-15)', () => {
     send: (ref, message) => fakeProvider.send(real(ref), message),
     disconnect: (ref) => fakeProvider.disconnect(real(ref)),
     delete: (ref) => fakeProvider.delete(real(ref)),
+    ...delegateOperations(fakeProvider, real),
   };
   const app = createApp({
     reporter: {

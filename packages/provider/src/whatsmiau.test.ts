@@ -422,6 +422,142 @@ describe('WhatsMiauProvider: desconectar e apagar', () => {
   });
 });
 
+describe('WhatsMiauProvider: operações além do envio (F3-11)', () => {
+  const group = { address: '120363000000000001@g.us' };
+  const member = { address: '5511977776666@s.whatsapp.net' };
+
+  function last(sim: SimulatedWhatsMiau) {
+    return sim.requests.at(-1);
+  }
+
+  it('editar manda número, texto e a chave com JID e fromMe', async () => {
+    const { sim, provider, ref } = await online();
+    await provider.editText(
+      ref,
+      { chat: RECIPIENT, providerMessageId: '3EB0A', fromMe: true },
+      'novo',
+    );
+    expect(last(sim)).toMatchObject({
+      method: 'POST',
+      path: `/chat/updateMessage/${ref}`,
+      body: {
+        number: '5511988887777',
+        text: 'novo',
+        key: { remoteJid: '5511988887777@s.whatsapp.net', id: '3EB0A', fromMe: true },
+      },
+    });
+  });
+
+  it('apagar para todos é DELETE com corpo; em grupo leva o participante', async () => {
+    const { sim, provider, ref } = await online();
+    await provider.deleteForEveryone(ref, {
+      chat: group,
+      providerMessageId: '3EB0B',
+      fromMe: false,
+      sender: member,
+    });
+    expect(last(sim)).toMatchObject({
+      method: 'DELETE',
+      path: `/chat/deleteMessageForEveryone/${ref}`,
+      body: {
+        id: '3EB0B',
+        remoteJid: group.address,
+        fromMe: false,
+        participant: member.address,
+      },
+    });
+  });
+
+  it('marcar como lida manda a lista com o remetente em grupo', async () => {
+    const { sim, provider, ref } = await online();
+    await provider.markRead(ref, [
+      { chat: RECIPIENT, providerMessageId: '3EB0C', fromMe: false },
+      { chat: group, providerMessageId: '3EB0D', fromMe: false, sender: member },
+    ]);
+    expect(last(sim)?.body).toEqual({
+      readMessages: [
+        { remoteJid: '5511988887777@s.whatsapp.net', id: '3EB0C' },
+        { remoteJid: group.address, id: '3EB0D', sender: member.address },
+      ],
+    });
+  });
+
+  it('gravando é composing com type audio; digitando é type text', async () => {
+    const { sim, provider, ref } = await online();
+    await provider.sendPresence(ref, RECIPIENT, { kind: 'recording', durationMs: 4_000 });
+    expect(last(sim)?.body).toEqual({
+      number: '5511988887777',
+      presence: 'composing',
+      type: 'audio',
+      delay: 4_000,
+    });
+    await provider.sendPresence(ref, group, { kind: 'typing', durationMs: 1_000 });
+    expect(last(sim)?.body).toMatchObject({ number: group.address, type: 'text' });
+  });
+
+  it('verificar números: um por pedido, na ordem, com o número que o WhatsApp registrou', async () => {
+    const { sim, provider, ref } = await online();
+    sim.unregister('+5511900000000');
+    sim.respondOnce(/^POST \/chat\/whatsappNumbers/, () =>
+      Response.json([
+        { exists: false, jid: '5511900000000@s.whatsapp.net', number: '5511900000000' },
+        // 9º dígito (D-19): o WhatsApp registrou o número antigo, sem o 9.
+        { exists: true, jid: '558188887777@s.whatsapp.net', number: '5581988887777' },
+      ]),
+    );
+    const result = await provider.checkNumbers(ref, ['+5581988887777', '+5511900000000']);
+    expect(result).toEqual([
+      { phone: '+5581988887777', exists: true, whatsappPhone: '+558188887777' },
+      { phone: '+5511900000000', exists: false, whatsappPhone: null },
+    ]);
+    expect(sim.requests.at(-1)?.body).toEqual({ numbers: ['5581988887777', '5511900000000'] });
+  });
+
+  it('verificar números sem lista na resposta é provider_unavailable', async () => {
+    const { sim, provider, ref } = await online();
+    sim.respondOnce(/^POST \/chat\/whatsappNumbers/, () => Response.json({ ok: true }));
+    await expectProviderError(
+      provider.checkNumbers(ref, ['+5511988887777']),
+      'provider_unavailable',
+    );
+  });
+
+  it('foto de perfil: URL https ou null; nada que não seja https passa', async () => {
+    const { sim, provider, ref } = await online();
+    expect(await provider.profilePicture(ref, RECIPIENT)).toBeNull();
+    sim.setPicture('5511988887777', 'https://pps.whatsapp.net/v/foto.jpg');
+    expect(await provider.profilePicture(ref, RECIPIENT)).toBe(
+      'https://pps.whatsapp.net/v/foto.jpg',
+    );
+    sim.setPicture(group.address, 'http://inseguro.example/foto.jpg');
+    expect(await provider.profilePicture(ref, group)).toBeNull();
+  });
+
+  it('opções: PUT parcial com os nomes do fornecedor; null remove a mensagem', async () => {
+    const { sim, provider } = setup();
+    const { ref } = await provider.create();
+    await provider.updateOptions(ref, {
+      rejectCalls: true,
+      rejectCallMessage: 'Só por mensagem.',
+      ignoreGroups: true,
+      alwaysOnline: false,
+      autoRead: true,
+    });
+    expect(sim.optionsOf(ref)).toEqual({
+      rejectCall: true,
+      msgCall: 'Só por mensagem.',
+      groupsIgnore: true,
+      alwaysOnline: false,
+      readMessages: true,
+    });
+    await provider.updateOptions(ref, { rejectCallMessage: null });
+    expect(sim.optionsOf(ref)?.msgCall).toBe('');
+    const before = sim.requests.length;
+    await provider.updateOptions(ref, {});
+    expect(sim.requests.length).toBe(before);
+  });
+});
+
 describe('ulid', () => {
   it('26 caracteres de Crockford, tempo na frente e ordem por criação', () => {
     const zeros = () => new Uint8Array(10);
