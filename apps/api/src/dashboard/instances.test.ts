@@ -11,7 +11,7 @@ import {
   type Problem,
 } from '@zapet/contracts';
 import { createDb, createSubscription, type Db } from '@zapet/db';
-import { FakeProvider, type Provider } from '@zapet/provider';
+import { delegateOperations, FakeProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
@@ -55,6 +55,7 @@ describe('Instâncias pelo painel (F3-20)', () => {
       fake.send(raw(ref), message),
     disconnect: (ref: string) => fake.disconnect(raw(ref)),
     delete: (ref: string) => fake.delete(raw(ref)),
+    ...delegateOperations(fake, raw),
   } satisfies Provider;
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },

@@ -29,16 +29,18 @@ export interface RateLimitOptions {
 }
 
 /**
- * Gasta uma ficha do envio da instância. Liberada: põe os headers `RateLimit-*` na resposta e
- * devolve `null`. Recusada: devolve o `429` pronto, que a rota responde sem enviar.
+ * Gasta uma ficha do envio da instância (ou `cost` fichas: a verificação de números gasta uma
+ * por número). Liberada: põe os headers `RateLimit-*` na resposta e devolve `null`. Recusada:
+ * devolve o `429` pronto, que a rota responde sem enviar.
  */
 export async function limitSend(
   c: Context<ApiKeyEnv>,
   instanceId: string,
   options: RateLimitOptions = {},
+  cost = 1,
 ): Promise<Response | null> {
   const { tenantId } = c.get('apiKey');
-  const decision = await decide(c, sendLimitName({ tenantId, instanceId }), 'send', options);
+  const decision = await decide(c, sendLimitName({ tenantId, instanceId }), 'send', options, cost);
   if (!decision) return null;
   if (decision.allowed) {
     setRateLimitHeaders(c, decision);
@@ -73,11 +75,12 @@ async function decide(
   name: string,
   kind: 'send' | 'read',
   options: RateLimitOptions,
+  cost = 1,
 ): Promise<RateLimitDecision | null> {
   const client = options.client !== undefined ? options.client : rateLimitFromEnv(c.env);
   if (!client) return null;
   try {
-    return await client.consume(name, kind === 'send' ? SEND_POLICY : READ_POLICY);
+    return await client.consume(name, kind === 'send' ? SEND_POLICY : READ_POLICY, cost);
   } catch (error) {
     (options.logger ?? consoleLogger)({
       level: 'warn',
