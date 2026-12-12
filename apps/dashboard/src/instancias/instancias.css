@@ -19,9 +19,26 @@
   gap: var(--space-4);
 }
 .instancias .quota {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
   font-size: var(--text-small);
   color: var(--color-text-muted);
   font-weight: 600;
+}
+.instancias .quota i {
+  display: inline-block;
+  width: 120px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+.instancias .quota i b {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
 }
 
 /* ── Lista à esquerda, instância selecionada à direita (quadro 03) ── */
@@ -454,4 +471,291 @@
 }
 :is(.instancias, .instancias-modal) .btn:disabled {
   cursor: not-allowed;
+}
+
+/* ── Produção (F3-20): avisos, conexão, primeira vez e excluídas recentemente ── */
+.instancias .notice {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  font-size: var(--text-small);
+}
+.instancias .notice.off {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+.instancias .notice .acts,
+.instancias .waitlink .acts {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.instancias .waitlink {
+  margin-bottom: var(--space-4);
+}
+.instancias .waitlink p {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.instancias .conn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+.instancias .conn > div:last-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.instancias .conn .qrcard {
+  box-shadow: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+}
+.instancias .conn .qrbox img {
+  display: block;
+}
+.instancias .conn .qrbox.skel,
+.instancias .conn .qrbox.exp {
+  width: 172px;
+  height: 172px;
+}
+.instancias .conn .qrbox .over {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  text-align: center;
+  font-size: var(--text-caption);
+  padding: var(--space-3);
+}
+.instancias .conn .alt {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.instancias .conn .alt .lnk {
+  font-weight: 700;
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+/* Quadro 02: uma instância só ocupa o painel, centrada. */
+.instancias .solo {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+.instancias .solo-in {
+  width: min(720px, 100%);
+}
+.instancias .solo-in > .detail {
+  box-shadow: none;
+  padding: 0;
+  background: none;
+}
+.instancias .solo .conn {
+  gap: var(--space-10);
+}
+.instancias .solo .qrbox img {
+  width: 208px;
+  height: 208px;
+}
+
+/* Quadro 08 */
+.instancias .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text);
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-bottom: var(--space-3);
+  cursor: pointer;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: elementos diferentes dos do seletor mais específico. */
+.instancias button.back .ic {
+  transform: rotate(180deg);
+}
+.instancias .back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.instancias button.drow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+  width: calc(100% + 2 * var(--space-3));
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.instancias button.drow.s {
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.instancias button.drow:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.instancias button.drow:hover:not(.s) {
+  background: var(--color-fill-1);
+}
+.instancias .drow .who-inst {
+  display: grid;
+  min-width: 0;
+}
+.instancias .drow .nm {
+  font-weight: 700;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.instancias .drow .sub {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.instancias .drow .left {
+  font-size: var(--text-caption);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.instancias .drow .left.last {
+  color: var(--color-danger-text);
+}
+.instancias .facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: elementos diferentes dos do seletor mais específico. */
+.instancias .facts > div {
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.instancias .facts > div > span {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: elementos diferentes dos do seletor mais específico. */
+.instancias .facts > div > b {
+  display: block;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.instancias .checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+}
+.instancias .checks li {
+  display: flex;
+  gap: var(--space-2);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: elementos diferentes dos do seletor mais específico. */
+.instancias .checks li > .ic {
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  flex: none;
+  color: var(--color-success-text);
+}
+.instancias .checks li.muted,
+.instancias .checks li.muted > .ic {
+  color: var(--color-text-muted);
+}
+.instancias .dacts .note {
+  align-self: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.instancias .deleted-empty {
+  flex: 1;
+}
+
+/* Folhas S1 e S2 de produção: o comparativo de planos e o link de conexão. */
+.instancias-modal .cmp {
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.instancias-modal .linkrow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.instancias-modal .linkrow code.url {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Links de ação que são botões de verdade: sem o estilo do navegador, com o do `.lnk`. */
+.instancias button.lnk,
+.instancias-modal button.lnk {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.instancias .more button.lnk {
+  font-size: var(--text-caption);
+}
+.instancias button.lnk:focus-visible,
+.instancias-modal button.lnk:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Links com cara de botão (Ver o plano, Pagar a fatura): a cor do botão, sem sublinhado. */
+:is(.instancias, .instancias-modal) a.btn {
+  color: var(--color-text);
+  text-decoration: none;
+}
+:is(.instancias, .instancias-modal) a.btn.pri {
+  color: var(--color-on-primary);
+}
+:is(.instancias, .instancias-modal) a.btn.dan {
+  color: var(--color-on-danger-action);
 }

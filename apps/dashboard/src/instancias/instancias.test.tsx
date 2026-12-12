@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MODE_STORAGE_KEY, PROJECT_STORAGE_KEY, shellRoutes } from '../shell';
+import { PROJECT_STORAGE_KEY, shellRoutes } from '../shell';
 import { createFakeSession, fakeLiveWorkspace, fakeSandboxWorkspace } from '../shell/testing/fakes';
 import type { TestInstance } from './api';
 import { InstanciasRequestError } from './http';
@@ -59,8 +59,10 @@ const many = (count: number, projectId = FAKE_PROJECT_ID): TestInstance[] =>
     projectId,
     name: `Instância ${index + 1}`,
     phone: `+55 11 90000-000${index}`,
+    mode: 'test' as const,
     status: 'connected' as const,
     createdAt: new Date(NOW.getTime() - index * 60_000).toISOString(),
+    downSince: null,
   }));
 
 beforeEach(() => localStorage.clear());
@@ -216,18 +218,6 @@ describe('vazio, carregando e erro (quadro 05 e folha S1)', () => {
     open({ failList: true, listError: apiError(503, 'Fora do ar.', 'Tente em 1 minuto.') });
 
     expect(await screen.findByText('Tente em 1 minuto.')).toBeTruthy();
-  });
-
-  it('no modo produção, explica que a tela mostra as de teste', async () => {
-    localStorage.setItem(MODE_STORAGE_KEY, 'live');
-    const { api } = open();
-
-    expect(
-      await screen.findByRole('heading', {
-        name: 'As instâncias de produção ainda não aparecem aqui',
-      }),
-    ).toBeTruthy();
-    expect(api.calls.list).toBe(0);
   });
 });
 
@@ -389,7 +379,7 @@ describe('configurações (quadro 06 e folha S3, "Instância de teste")', () => 
     return { ...opened, panel };
   }
 
-  it('mostra identificação, conversas, MCP e excluir, sem exportar', async () => {
+  it('mostra identificação, conversas e excluir, sem MCP (D-141) nem exportar', async () => {
     const { panel } = await openSettings();
 
     expect(within(panel).getByText('Identificação')).toBeTruthy();
@@ -401,44 +391,55 @@ describe('configurações (quadro 06 e folha S3, "Instância de teste")', () => 
     expect(inbox.textContent).toBe('Ligado');
     expect(
       within(panel).getByText(
-        'Texto por 90 dias e mídia por 30 dias, para ler na Inbox e pela API.',
+        'Texto e mídia por 30 dias, para ler na Inbox e pela API. O prazo é o mesmo para todos os números da conta.',
       ),
     ).toBeTruthy();
-    expect(within(panel).getByText('No modo teste não há limite.')).toBeTruthy();
+    expect(within(panel).queryByText(/MCP/)).toBeNull();
+    expect(within(panel).queryAllByRole('switch')).toHaveLength(1);
     expect(
       within(panel).getByText('Instância de teste: some na hora, sem os 7 dias.'),
     ).toBeTruthy();
     expect(within(panel).queryByText(/Exportar/)).toBeNull();
   });
 
-  it('desliga o envio pelo MCP: salva e mostra desligado', async () => {
+  it('desligar a Inbox salva com o switch travado em "Salvando…"', async () => {
     const { api, user, panel } = await openSettings({ holdSaveSettings: true });
-    const mcp = await within(panel).findByRole('switch', { name: 'Deixar agentes de IA enviarem' });
+    const inbox = await within(panel).findByRole('switch', { name: 'Guardar conversas' });
 
-    await user.click(mcp);
+    await user.click(inbox);
+    await user.click(
+      within(await dialog('Parar de guardar conversas?')).getByRole('button', {
+        name: 'Parar de guardar',
+      }),
+    );
     // S3, "Salvando": o switch mostra que está carregando e trava.
-    expect(mcp.textContent).toBe('Salvando…');
-    expect(mcp.getAttribute('aria-busy')).toBe('true');
-    expect(mcp).toHaveProperty('disabled', true);
+    expect(inbox.textContent).toBe('Salvando…');
+    expect(inbox.getAttribute('aria-busy')).toBe('true');
+    expect(inbox).toHaveProperty('disabled', true);
 
     api.release();
-    await waitFor(() => expect(mcp.textContent).toBe('Desligado'));
-    expect(mcp.getAttribute('aria-checked')).toBe('false');
-    expect(api.settingsOf('inst_7Kx2aP9').mcpSend).toBe(false);
+    await waitFor(() => expect(inbox.textContent).toBe('Desligado'));
+    expect(inbox.getAttribute('aria-checked')).toBe('false');
+    expect(api.settingsOf('inst_7Kx2aP9').storeConversations).toBe(false);
   });
 
   it('se não salva, volta ao estado anterior, diz na linha e tenta de novo', async () => {
     const { api, user, panel } = await openSettings({ failSaveSettings: 1 });
-    const mcp = await within(panel).findByRole('switch', { name: 'Deixar agentes de IA enviarem' });
+    const inbox = await within(panel).findByRole('switch', { name: 'Guardar conversas' });
 
-    await user.click(mcp);
+    await user.click(inbox);
+    await user.click(
+      within(await dialog('Parar de guardar conversas?')).getByRole('button', {
+        name: 'Parar de guardar',
+      }),
+    );
 
     const alert = await within(panel).findByRole('alert');
     expect(alert.textContent).toContain('Não conseguimos salvar. Continua ligado.');
-    expect(mcp.getAttribute('aria-checked')).toBe('true');
+    expect(inbox.getAttribute('aria-checked')).toBe('true');
 
     await user.click(within(alert).getByRole('button', { name: 'Tentar de novo' }));
-    await waitFor(() => expect(mcp.getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(inbox.getAttribute('aria-checked')).toBe('false'));
     expect(within(panel).queryByRole('alert')).toBeNull();
     expect(api.calls.saveSettings).toBe(2);
   });
@@ -462,7 +463,7 @@ describe('configurações (quadro 06 e folha S3, "Instância de teste")', () => 
 
   it('cancelar a confirmação não muda nada; religar também pergunta', async () => {
     const { api, user, panel } = await openSettings({
-      settings: { inst_7Kx2aP9: { storeConversations: false, mcpSend: false } },
+      settings: { inst_7Kx2aP9: { storeConversations: false, retentionDays: 30 } },
     });
     const inbox = await within(panel).findByRole('switch', { name: 'Guardar conversas' });
     expect(inbox.textContent).toBe('Desligado');

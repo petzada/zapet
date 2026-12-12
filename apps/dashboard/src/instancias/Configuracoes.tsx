@@ -1,20 +1,25 @@
-// Aba Configurações da instância (instancias.html, quadro 06 e folha S3, "Instância de teste"):
-// identificação, conversas (Inbox), envio pelo MCP e excluir. A de teste não exporta.
+// Aba Configurações da instância (instancias.html, quadros 06 e 07 e folha S3): identificação,
+// conversas (Inbox) com o prazo do histórico da conta (D-140) e, por último, desconectar e excluir.
+// O envio pelo MCP não tem interruptor: a D-141 liberou o MCP sem limite.
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import type { InstanceSettings, InstanciasApi, TestInstance } from './api';
 import { CopyButton } from './CopyButton';
 import { InboxDialog } from './dialogs';
 
-type SettingKey = keyof InstanceSettings;
+type SettingKey = 'storeConversations';
 
 export interface ConfiguracoesProps {
   readonly api: InstanciasApi;
   readonly instance: TestInstance;
   readonly onRename: () => void;
   readonly onRemove: () => void;
+  /** Produção: "Desconectar o número" (a vaga e as conversas ficam). */
+  readonly onDisconnect?: () => void;
 }
 
-export function Configuracoes({ api, instance, onRename, onRemove }: ConfiguracoesProps) {
+export function Configuracoes(props: ConfiguracoesProps) {
+  const { api, instance, onRename, onRemove, onDisconnect } = props;
+  const live = instance.mode === 'live';
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -109,49 +114,48 @@ export function Configuracoes({ api, instance, onRename, onRemove }: Configuraco
           <div className="sk tall" />
         </section>
       ) : (
-        <>
-          <div className="g">
-            <h4>Conversas (Inbox)</h4>
-            <Toggle
-              title="Guardar conversas"
-              on={settings.storeConversations}
-              saving={saving === 'storeConversations'}
-              locked={saving !== null}
-              failed={unsaved?.key === 'storeConversations'}
-              onToggle={() => setInboxAsk(!settings.storeConversations)}
-              onRetry={() => unsaved && void save(unsaved.key, unsaved.value)}
-            >
-              {settings.storeConversations ? (
-                'Texto por 90 dias e mídia por 30 dias, para ler na Inbox e pela API.'
-              ) : (
-                <>
-                  <b>Só relay:</b> o webhook entrega tudo e nada fica guardado, nem para o suporte.
-                </>
-              )}
-            </Toggle>
-          </div>
-          <div className="g">
-            <h4>Envio pelo MCP</h4>
-            <Toggle
-              title="Deixar agentes de IA enviarem"
-              on={settings.mcpSend}
-              saving={saving === 'mcpSend'}
-              locked={saving !== null}
-              failed={unsaved?.key === 'mcpSend'}
-              onToggle={() => void save('mcpSend', !settings.mcpSend)}
-              onRetry={() => unsaved && void save(unsaved.key, unsaved.value)}
-            >
-              No modo teste não há limite.
-            </Toggle>
-          </div>
-        </>
+        <div className="g">
+          <h4>Conversas (Inbox)</h4>
+          <Toggle
+            title="Guardar conversas"
+            on={settings.storeConversations}
+            saving={saving === 'storeConversations'}
+            locked={saving !== null}
+            failed={unsaved?.key === 'storeConversations'}
+            onToggle={() => setInboxAsk(!settings.storeConversations)}
+            onRetry={() => unsaved && void save(unsaved.key, unsaved.value)}
+          >
+            {settings.storeConversations ? (
+              `Texto e mídia por ${settings.retentionDays} dias, para ler na Inbox e pela API. O prazo é o mesmo para todos os números da conta.`
+            ) : (
+              <>
+                <b>Só relay:</b> o webhook entrega tudo e nada fica guardado, nem para o suporte.
+              </>
+            )}
+          </Toggle>
+        </div>
       )}
       <div className="g danger">
-        <h4>Excluir</h4>
+        <h4>{live ? 'Desconectar e excluir' : 'Excluir'}</h4>
+        {live && onDisconnect && instance.status !== 'created' && (
+          <div className="r">
+            <div>
+              <b>Desconectar o número</b>
+              <span className="d">A vaga, as conversas e as configurações ficam.</span>
+            </div>
+            <button type="button" className="btn sec sm" onClick={onDisconnect}>
+              Desconectar
+            </button>
+          </div>
+        )}
         <div className="r">
           <div>
             <b>Excluir instância</b>
-            <span className="d">Instância de teste: some na hora, sem os 7 dias.</span>
+            <span className="d">
+              {live
+                ? 'Libera a vaga. Dá para restaurar por 7 dias.'
+                : 'Instância de teste: some na hora, sem os 7 dias.'}
+            </span>
           </div>
           <button type="button" className="btn sec sm del" onClick={onRemove}>
             Excluir
@@ -161,6 +165,7 @@ export function Configuracoes({ api, instance, onRename, onRemove }: Configuraco
       {inboxAsk !== null && (
         <InboxDialog
           store={inboxAsk}
+          retentionDays={settings?.retentionDays ?? 0}
           onClose={() => setInboxAsk(null)}
           onConfirm={() => {
             const value = inboxAsk;

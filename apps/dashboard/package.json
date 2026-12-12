@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@zapet/contracts": "workspace:*",
+    "@zapet/pricing": "workspace:*",
     "@zapet/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
