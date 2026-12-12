@@ -98,6 +98,10 @@ export interface ReceivedMediaInput {
    * instância, vale `DEFAULT_RECEIVED_MEDIA_RETENTION_DAYS` (7).
    */
   readonly retentionDays?: number;
+  /** Conversa da mensagem (`chat_...`): apagar os dados do contato apaga a mídia (F3-08). */
+  readonly chatId?: string | null;
+  /** Em grupo, quem mandou (`chat_...`). */
+  readonly senderChatId?: string | null;
 }
 
 /**
@@ -119,8 +123,8 @@ export async function registerReceivedMedia(
   const id = await uuidFromSeed(`media:${input.key}`);
   await tx.query(
     `INSERT INTO media (id, tenant_id, project_id, mode, instance_id, direction, kind, r2_key,
-                        mime_type, filename, created_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, 'received', $6, $7, $8, $9, $10, $11)
+                        mime_type, filename, created_at, expires_at, chat_id, sender_chat_id)
+     VALUES ($1, $2, $3, $4, $5, 'received', $6, $7, $8, $9, $10, $11, $12, $13)
      ON CONFLICT (r2_key) DO NOTHING`,
     [
       id,
@@ -134,6 +138,8 @@ export async function registerReceivedMedia(
       cleanFilename(input.filename),
       new Date(createdAt).toISOString(),
       new Date(expiresAt).toISOString(),
+      input.chatId ?? null,
+      input.senderChatId ?? null,
     ],
   );
   return toPublicId('med', id);
@@ -154,6 +160,42 @@ export async function deleteExpiredRows(
     ),
   );
   return rows.length;
+}
+
+/** Mídia vencida na hora, à espera do objeto sair do R2 (`removeExpiredMedia`). */
+export interface ExpiredMedia {
+  readonly mediaId: string;
+  readonly r2Key: string;
+}
+
+/**
+ * Vence agora a mídia recebida de uma família de conversas da instância (LGPD, F3-08): a da
+ * conversa, a que o contato mandou em grupo e a que as mensagens da Inbox citam por `media_id`.
+ * Com `chatIds` nulo, toda a mídia recebida da instância. Roda dentro da transação do tenant,
+ * antes de as mensagens saírem; a API já responde 404 para ela (`expires_at`).
+ */
+export async function expireReceivedMedia(
+  tx: TenantTx,
+  scope: { readonly tenantId: string; readonly instanceId: string },
+  chatIds: readonly string[] | null,
+): Promise<ExpiredMedia[]> {
+  const rows = await tx.query<{ id: string; r2_key: string }>(
+    `UPDATE media
+        SET expires_at = greatest(now(), created_at + interval '1 millisecond')
+      WHERE tenant_id = $1 AND instance_id = $2 AND direction = 'received'
+        AND ($3::text[] IS NULL
+             OR chat_id = ANY($3::text[])
+             OR sender_chat_id = ANY($3::text[])
+             OR id IN (
+               SELECT app.uuid_from_public_id('med', m.content->(m.content->>'type')->>'media_id')
+                 FROM inbox_messages m
+                WHERE m.tenant_id = $1 AND m.instance_id = $2
+                  AND (m.chat_id = ANY($3::text[]) OR m.sender_chat_id = ANY($3::text[]))
+                  AND m.content IS NOT NULL))
+      RETURNING id, r2_key`,
+    [scope.tenantId, scope.instanceId, chatIds === null ? null : [...chatIds]],
+  );
+  return rows.map((row) => ({ mediaId: row.id, r2Key: row.r2_key }));
 }
 
 /** Corpo público (schema `Media`), com a URL assinada já pronta. */
