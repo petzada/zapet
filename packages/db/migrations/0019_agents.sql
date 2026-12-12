@@ -25,7 +25,7 @@ CREATE TABLE public.agents (
   tenant_id uuid NOT NULL,
   project_id uuid NOT NULL,
   mode text NOT NULL CHECK (mode IN ('live', 'test')),
-  instance_id uuid REFERENCES public.instances (id) ON DELETE SET NULL,
+  instance_id uuid,
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
   template text NOT NULL
     CHECK (template IN ('support', 'scheduling', 'reminders', 'lead_qualification', 'post_sale', 'blank')),
@@ -43,7 +43,11 @@ CREATE TABLE public.agents (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((status = 'kept') = (kept_at IS NOT NULL)),
-  FOREIGN KEY (project_id, tenant_id) REFERENCES public.projects (id, tenant_id) ON DELETE CASCADE
+  FOREIGN KEY (project_id, tenant_id) REFERENCES public.projects (id, tenant_id) ON DELETE CASCADE,
+  -- Número do mesmo tenant (chave composta, como nas outras tabelas); excluído, só `instance_id`
+  -- vira `NULL` e o `tenant_id` fica.
+  FOREIGN KEY (instance_id, tenant_id) REFERENCES public.instances (id, tenant_id)
+    ON DELETE SET NULL (instance_id)
 );
 -- Lista da key (projeto e modo), da mais nova para a mais antiga (D-50, D-93.14).
 CREATE INDEX agents_tenant_project_idx

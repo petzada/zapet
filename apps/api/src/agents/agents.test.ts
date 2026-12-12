@@ -506,7 +506,21 @@ describe('agentes: /v1/agents e limites do degrau (F8-03)', { timeout: 60_000 },
         402,
         'plan_upgrade_required',
       );
-      const on = await expectAgent(await patch(owner.live, recepcao.id, { enabled: true }), 200);
+      // A Recepção veio do Agentes 3 com Google Agenda e roteamento: ligar no Agentes 1 confere o
+      // plano de agora e pede para tirar o que ele não libera.
+      await expectProblem(
+        await patch(owner.live, recepcao.id, { enabled: true }),
+        402,
+        'plan_upgrade_required',
+      );
+      const on = await expectAgent(
+        await patch(owner.live, recepcao.id, {
+          enabled: true,
+          tools: ['knowledge_base', 'handoff'],
+          routing: null,
+        }),
+        200,
+      );
       expect(on.status).toBe('enabled');
 
       // De volta ao Agentes 3: o guardado volta desligado; ninguém liga sozinho.
@@ -551,6 +565,32 @@ describe('agentes: /v1/agents e limites do degrau (F8-03)', { timeout: 60_000 },
       expect(v.status).toBe('kept');
       expect(v.routing).toEqual({ by: 'topic', topics: ['vendas'], fallback: false });
       expect(s.status).toBe('enabled');
+
+      // Ligar de novo confere o plano de agora: o roteamento do degrau maior trava até sair.
+      await expectAgent(await patch(owner.live, suporte.id, { enabled: false }), 200);
+      await expectProblem(
+        await patch(owner.live, suporte.id, { enabled: true }),
+        402,
+        'plan_upgrade_required',
+      );
+      const religado = await expectAgent(
+        await patch(owner.live, suporte.id, { enabled: true, routing: null }),
+        200,
+      );
+      expect(religado.status).toBe('enabled');
+
+      // Número excluído: o agente fica, sem número, no mesmo tenant.
+      await db.withTenant(owner.tenantId, (tx) =>
+        tx.query('DELETE FROM instances WHERE tenant_id = $1 AND id = $2', [
+          owner.tenantId,
+          fromPublicId('inst', inst),
+        ]),
+      );
+      const semNumero = await expectAgent(
+        await request(owner.live, `/v1/agents/${suporte.id}`),
+        200,
+      );
+      expect(semNumero.instance_id).toBeNull();
     });
   });
 });

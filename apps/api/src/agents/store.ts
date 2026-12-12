@@ -202,6 +202,10 @@ export async function updateAgent(
           hint: 'Escreva em `instructions` o que ele faz e como fala, depois ligue.',
         });
       }
+      // Ligar confere o estado final contra o plano de agora: um agente que voltou de um degrau
+      // maior (downgrade, D-137) pode ter ferramentas ou roteamento que o plano não libera.
+      requireTools(plan, input.tools ?? current.tools);
+      if (routing !== null) requireRouting(plan);
     }
 
     if (instanceId !== null) {
