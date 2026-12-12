@@ -79,9 +79,14 @@ type View =
 /** Sem resposta do status, segue como cadastro aberto: a API recusa de qualquer jeito. */
 const UNKNOWN_STATUS: SignupStatus = { open: true, invite: null };
 
-/** Só caminho de dentro do painel: nada de mandar a pessoa para outro site depois de entrar. */
+/**
+ * Só caminho de dentro do painel: nada de mandar a pessoa para outro site depois de entrar. Recusa
+ * caractere de controle (tab e quebra de linha somem no parser de URL: `/\t/fora` vira `//fora`).
+ */
 export function safeNext(value: string | null): string | null {
   if (!value?.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: é exatamente o que recusamos.
+  if (/[\u0000-\u001f\u007f]/.test(value)) return null;
   const pathname = value.split(/[?#]/)[0];
   return pathname === paths.entrar ? null : value;
 }

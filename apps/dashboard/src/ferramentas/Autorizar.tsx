@@ -28,7 +28,16 @@ import { FerramentasRequestError } from './http';
 export const TOOLS_TAB_PATH = `${paths.keys}?aba=ferramentas`;
 
 /** Esquemas que rodam código ou leem arquivo: a página nunca segue para eles. */
-const UNSAFE_PROTOCOLS = new Set(['javascript:', 'data:', 'vbscript:', 'blob:', 'file:', 'about:']);
+const UNSAFE_PROTOCOLS = new Set([
+  'javascript:',
+  'data:',
+  'vbscript:',
+  'blob:',
+  'file:',
+  'about:',
+  'filesystem:',
+  'view-source:',
+]);
 
 /**
  * A `redirect_url` da API é a `redirect_uri` que a ferramenta registrou (registro aberto). Só

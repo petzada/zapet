@@ -177,6 +177,9 @@ describe('peças da autorização', () => {
     expect(safeRedirect('javascript:alert(1)')).toBeNull();
     expect(safeRedirect('JaVaScRiPt:alert(1)')).toBeNull();
     expect(safeRedirect('data:text/html,oi')).toBeNull();
+    expect(safeRedirect(' javascript:alert(1)')).toBeNull();
+    expect(safeRedirect('java\tscript:alert(1)')).toBeNull();
+    expect(safeRedirect('vbscript:msgbox(1)')).toBeNull();
     expect(safeRedirect('não é endereço')).toBeNull();
   });
 
