@@ -5,9 +5,13 @@
 // produção para, D-93.13) → corpo (D-22) → `to` (D-19) → idempotência e dedupe (D-47, D-93.4,
 // F2-08) → rate limit (D-49, F2-09) → envio híbrido (D-78). A idempotência vem antes do limite:
 // repetição ou duplicata devolve o guardado sem gastar ficha, e um `429` libera a guarda (não
-// fica guardado como resultado da key; o SDK repete com a mesma key).
+// fica guardado como resultado da key; o SDK repete com a mesma key). Envio de produção aceito
+// passa pelo kill-switch (F6-05, D-142): sinais e, passou do limiar, a conta pausa sozinha e o
+// próximo envio de produção já recebe `403 account_suspended`.
 // Erros em problem+json pelo `onError` do app (D-21).
+import { connectionStringFromEnv, createDb, type DbEnv, openSql } from '@zapet/db';
 import { type Context, Hono } from 'hono';
+import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
 import { executionContext } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
@@ -42,9 +46,17 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   readonly idempotency?: IdempotencyClient;
   /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
   readonly onLateFailure?: (failure: LateFailure) => void;
+  /**
+   * Kill-switch (F6-05): sinais do envio de produção e pausa automática. Padrão: limiares de
+   * `abuse/config.ts` e alerta pelo Sentry (D-74); `null` desliga.
+   */
+  readonly killSwitch?: KillSwitch | null;
   /** Mídia por `base64`/`media_id` (F3-07). Padrão: `MEDIA_BUCKET` e `MEDIA_URL_SECRET` do env. */
   readonly media?: MediaConfig | null;
 }
+
+/** Kill-switch padrão do Worker: um por isolate, sem estado além da config. */
+const defaultKillSwitch = createKillSwitch();
 
 export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKeyEnv> {
   const app = new Hono<ApiKeyEnv>();
@@ -61,9 +73,10 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     const key = c.get('apiKey');
     const instance = await findInstanceForSend(c.get('db'), key, instanceIdParam(c));
     if (instance.mode === 'live' && key.tenantStatus === 'suspended') {
+      // Faixa neutra (D-87): não acusa nem explica o gatilho; o caminho é o suporte.
       throw new ApiError('account_suspended', {
         detail: 'A conta está suspensa: o envio por instâncias de produção está parado.',
-        hint: 'Regularize o pagamento no painel, em Cobrança. Keys de teste continuam funcionando.',
+        hint: 'Fale com o suporte pelo painel para revisar a conta. Keys de teste continuam funcionando.',
       });
     }
     const body = await readJson(c.req.raw);
@@ -133,6 +146,34 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
       throw error;
     }
     await guard.complete(sent);
+    const killSwitch = options.killSwitch === undefined ? defaultKillSwitch : options.killSwitch;
+    if (instance.mode === 'live' && killSwitch) {
+      // Nunca lança: o envio já aconteceu e a resposta não muda (D-142). No Worker roda depois
+      // da resposta (`waitUntil`), com conexão própria e curta: a da requisição fecha quando a
+      // resposta sai. Fora do Worker (testes), roda antes, no banco da requisição.
+      const signal = {
+        tenantId: key.tenantId,
+        instanceId: instance.id,
+        chat: sent.body.chat,
+        content: parsed.content,
+        source: 'api',
+      } as const;
+      if (ctx) {
+        const env = (c.env ?? {}) as DbEnv;
+        ctx.waitUntil(
+          (async () => {
+            const db = createDb({ sql: openSql(connectionStringFromEnv(env), 1) });
+            try {
+              await killSwitch.afterSend(db, signal);
+            } finally {
+              await db.end().catch(() => undefined);
+            }
+          })().catch(() => undefined),
+        );
+      } else {
+        await killSwitch.afterSend(c.get('db'), signal);
+      }
+    }
     if (instance.mode === 'test') {
       const queue =
         options.webhookQueue === undefined ? webhookQueueFromEnv(c.env) : options.webhookQueue;

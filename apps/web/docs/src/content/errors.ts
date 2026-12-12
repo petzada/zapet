@@ -158,18 +158,19 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     summary: 'A conta está suspensa e a produção está parada.',
     causes: [
       'Uma cobrança ficou em aberto além do prazo.',
+      'A conta foi pausada para revisão pela proteção automática da plataforma.',
       'A conta foi suspensa por descumprir os termos de uso.',
     ],
     fixes: [
-      'Regularize a conta no painel: a faixa no topo diz o que está pendente.',
-      'Se não entendeu o motivo, fale com o suporte pelo painel e mande o `request_id`.',
+      'Fale com o suporte pelo painel e mande o `request_id`: a equipe revisa a conta e libera o envio.',
+      'Se houver cobrança em aberto, a faixa no topo do painel mostra o que está pendente.',
     ],
     retry:
-      'Depois de regularizar a conta. O sandbox (keys `zp_test_`) segue funcionando enquanto isso.',
+      'Depois que o suporte liberar a conta. O sandbox (keys `zp_test_`) segue funcionando enquanto isso.',
     example: {
-      detail: 'A conta está suspensa: instâncias de produção não podem ser criadas nem conectadas.',
-      instance: '/v1/instances',
-      hint: 'Regularize a conta no painel. O sandbox (keys zp_test_) segue funcionando.',
+      detail: 'A conta está suspensa: o envio por instâncias de produção está parado.',
+      instance: '/v1/instances/inst_01JDZ8Q5W7Y3K2N4M6P8R0T2V4/messages',
+      hint: 'Fale com o suporte pelo painel para revisar a conta. Keys de teste continuam funcionando.',
     },
   },
   browser_requests_blocked: {

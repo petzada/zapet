@@ -14,6 +14,9 @@ import {
 } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { memoryAlerter } from '../abuse/alert.js';
+import { KILL_SWITCH_CONFIG } from '../abuse/config.js';
+import { createKillSwitch, resumeTenant } from '../abuse/killswitch.js';
 import { createApp } from '../app.js';
 import { createMemoryMailer } from '../auth/mailer.js';
 import { CURRENT_TERMS_VERSION } from '../auth/terms.js';
@@ -55,6 +58,8 @@ const HOOKS_DOWN = '/v1/_hooks_down/instances';
 /** Envio com a guarda de idempotência (F2-08): DO falso por tenant, como o binding `IDEMPOTENCY`. */
 const IDEM = '/v1/_idem/instances';
 const IDEM_FAST = '/v1/_idem_fast/instances';
+/** Produção com o kill-switch de limiar baixo (F6-05): 2 números novos pausam. */
+const GUARDED = '/v1/_guarded/instances';
 const FAST_WAIT_MS = 30;
 
 interface MessageBody {
@@ -213,6 +218,23 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
       live: { provider: () => live.provider, registerOutgoing: outgoingRecorder(() => db) },
       waitMs: FAST_WAIT_MS,
       onLateFailure: (failure) => late.push(failure),
+    }),
+  );
+
+  const killAlerts = memoryAlerter();
+  app.route(
+    GUARDED,
+    messagesRoutes({
+      live: { provider: () => live.provider, registerOutgoing: outgoingRecorder(() => db) },
+      waitMs: 5_000,
+      killSwitch: createKillSwitch({
+        config: {
+          ...KILL_SWITCH_CONFIG,
+          newNumbers: { windowMs: 24 * 60 * 60 * 1000, pauseAt: 2 },
+        },
+        alerter: killAlerts,
+        logger: () => {},
+      }),
     }),
   );
 
@@ -701,6 +723,54 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
       } finally {
         await setStatus('active');
       }
+    });
+  });
+
+  describe('kill-switch automático (F6-05)', () => {
+    it('passou do limiar: pausa sozinha, alerta, 403 account_suspended; despausar volta o envio', async () => {
+      const cora = await signIn('cora.killswitch@exemplo.test');
+      const coraLive = await createKey(cora, 'live');
+      const coraTest = await createKey(cora, 'test');
+      const coraSandbox = await newTestInstance(coraTest);
+      const instanceId = await addLiveInstance(cora);
+
+      await expectMessage(
+        await send(coraLive, instanceId, { to: '11 95555-0001', text: 'Oi' }, GUARDED),
+        201,
+      );
+      expect(killAlerts.sent).toEqual([]);
+      // O 2º número novo passa do limiar: este envio sai, a conta pausa e o fundador é alertado.
+      await expectMessage(
+        await send(coraLive, instanceId, { to: '11 95555-0002', text: 'Oi' }, GUARDED),
+        201,
+      );
+      expect(killAlerts.sent).toEqual([
+        expect.objectContaining({ tenantId: cora.tenantId, signal: 'new_number', observed: 2 }),
+      ]);
+
+      const blocked = await expectProblem(
+        await send(coraLive, instanceId, { to: '11 95555-0003', text: 'Oi' }, GUARDED),
+        403,
+        'account_suspended',
+      );
+      // Faixa neutra (D-87): não acusa nem fala de pagamento; o caminho é o suporte.
+      expect(blocked.hint).toContain('suporte');
+      expect(JSON.stringify(blocked)).not.toMatch(/pagamento|disparo|spam/i);
+      // O sandbox segue funcionando na pausa (D-93.13).
+      await expectMessage(
+        await send(coraTest, coraSandbox, { to: '11 95555-0003', text: 'Oi' }),
+        201,
+      );
+
+      expect(await resumeTenant(db, cora.tenantId, { resumedBy: 'admin:teste' })).toEqual({
+        resumed: true,
+      });
+      // Despausado: o envio volta, e os números de antes da despausa não pausam de novo.
+      await expectMessage(
+        await send(coraLive, instanceId, { to: '11 95555-0003', text: 'Oi' }, GUARDED),
+        201,
+      );
+      expect(killAlerts.sent).toHaveLength(1);
     });
   });
 
