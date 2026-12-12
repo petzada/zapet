@@ -1,7 +1,8 @@
 // Cards de entrar, link enviado e link expirado (entrada.html, quadros 01, 02, 03, 07, 08 e S1).
+// No beta fechado (F2-16), o mesmo card de entrar ganha a variante do convite do beta.
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { Icon } from '../shell';
-import type { MagicLinkResult } from './api';
+import type { SignupLinkResult } from './api';
 import {
   emailProblem,
   humanWait,
@@ -22,9 +23,9 @@ import {
 } from './parts';
 
 /** Resultado de pedir o link; `offline` quando a chamada nem chegou na API. */
-export type LinkOutcome = MagicLinkResult | { readonly status: 'offline' };
+export type LinkOutcome = SignupLinkResult | { readonly status: 'offline' };
 
-export type CardProblem = 'google' | 'google_closed' | 'robot' | 'failed';
+export type CardProblem = 'google' | 'google_closed' | 'robot' | 'failed' | 'invite_mismatch';
 
 /** Convite para uma organização (quadro 07). */
 export interface Invite {
@@ -59,7 +60,16 @@ const problemText: Record<CardProblem, ReactNode> = {
       <b>Não conseguimos enviar o link agora.</b> Tente de novo em instantes ou continue com Google.
     </>
   ),
+  invite_mismatch: (
+    <>
+      <b>Este convite é para outro e-mail.</b> Entre com o e-mail que recebeu o convite.
+    </>
+  ),
 };
+
+/** O convite do beta só vale para o e-mail convidado (F2-14). */
+export const INVITE_MISMATCH =
+  'Este convite é para outro e-mail. Use o e-mail que recebeu o convite.';
 
 const INVALID_ON_SERVER = 'Esse e-mail não parece completo. Confira o endereço, com o @.';
 
@@ -69,10 +79,19 @@ interface EmailFormProps {
   readonly buttonLabel: string;
   readonly onSend: (email: string) => Promise<LinkOutcome>;
   readonly onProblem: (problem: CardProblem | null) => void;
+  /** Confere algo fora do campo antes de enviar (o aceite do convite); `false` segura o envio. */
+  readonly beforeSend?: () => boolean;
 }
 
 /** Campo de e-mail + botão de pedir o link, com os estados da folha S1. */
-function EmailForm({ initialEmail, autoFocus, buttonLabel, onSend, onProblem }: EmailFormProps) {
+function EmailForm({
+  initialEmail,
+  autoFocus,
+  buttonLabel,
+  onSend,
+  onProblem,
+  beforeSend,
+}: EmailFormProps) {
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -91,6 +110,7 @@ function EmailForm({ initialEmail, autoFocus, buttonLabel, onSend, onProblem }: 
       inputRef.current?.focus();
       return;
     }
+    if (beforeSend && !beforeSend()) return;
     onProblem(null);
     setSending(true);
     const result = await onSend(email.trim().toLowerCase());
@@ -100,6 +120,9 @@ function EmailForm({ initialEmail, autoFocus, buttonLabel, onSend, onProblem }: 
       limit.start(result.retryAfterSeconds);
     } else if (result.status === 'invalid_email') {
       setError(INVALID_ON_SERVER);
+    } else if (result.status === 'refused' && result.reason === 'invite_email_mismatch') {
+      setError(INVITE_MISMATCH);
+      inputRef.current?.focus();
     } else if (result.status === 'robot' || result.status === 'failed') {
       onProblem(result.status);
     }
@@ -157,15 +180,18 @@ function GoogleButton({
   last,
   onGoogle,
   onProblem,
+  beforeSend,
 }: {
   readonly last: boolean;
   readonly onGoogle: () => Promise<boolean>;
   readonly onProblem: (problem: CardProblem | null) => void;
+  readonly beforeSend?: () => boolean;
 }) {
   const [loading, setLoading] = useState(false);
 
   async function go(): Promise<void> {
     if (loading) return;
+    if (beforeSend && !beforeSend()) return;
     onProblem(null);
     setLoading(true);
     // Deu certo: o navegador já está indo para o Google, e o botão segue carregando.
@@ -194,10 +220,21 @@ function initials(name: string): string {
   return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase();
 }
 
+/**
+ * Beta fechado (F2-16, D-97):
+ * - `closed`: cadastro fechado e sem link de convite; o card serve para quem já tem conta e
+ *   oferece o "Pedir convite";
+ * - `beta_invite`: chegou pelo link do convite do beta; cria a conta com o aceite dos termos.
+ */
+export type LoginVariant = 'default' | 'closed' | 'beta_invite';
+
 export interface LoginCardProps {
   /** O que este navegador lembra do último acesso (quadro 02). */
   readonly last: LastLogin | null;
   readonly invite?: Invite | null;
+  readonly variant?: LoginVariant;
+  /** "Pedir convite" (cadastro fechado). */
+  readonly onAskInvite?: () => void;
   /** Aviso que já chega pronto, por exemplo a volta do Google com erro. */
   readonly initialProblem?: CardProblem | null;
   /** E-mail já digitado antes de trocar de tela ("Trocar" no link enviado). */
@@ -210,18 +247,44 @@ export interface LoginCardProps {
 export function LoginCard({
   last,
   invite,
+  variant = 'default',
+  onAskInvite,
   initialProblem,
   email,
   onSendLink,
   onGoogle,
 }: LoginCardProps) {
   const [problem, setProblem] = useState<CardProblem | null>(initialProblem ?? null);
+  const [accepted, setAccepted] = useState(false);
+  const [termsMissing, setTermsMissing] = useState(false);
+  const termsId = useId();
+  const betaInvite = variant === 'beta_invite' && !invite;
   const heading = invite
     ? { title: 'Entre para aceitar o convite', lead: 'Use o e-mail que recebeu o convite.' }
-    : last
-      ? { title: 'Que bom te ver de novo', lead: 'Entre do mesmo jeito da última vez.' }
-      : { title: 'Entre ou crie sua conta', lead: 'Mesmo caminho para as duas coisas. Sem senha.' };
-  const initialEmail = email ?? (invite ? '' : (last?.email ?? ''));
+    : betaInvite
+      ? {
+          title: 'Seu convite para o beta chegou',
+          lead: 'Crie sua conta com o e-mail que recebeu o convite. Sem senha.',
+        }
+      : last
+        ? { title: 'Que bom te ver de novo', lead: 'Entre do mesmo jeito da última vez.' }
+        : variant === 'closed'
+          ? {
+              title: 'Entre na sua conta',
+              lead: 'O Zapet está em beta fechado: conta nova só com convite.',
+            }
+          : {
+              title: 'Entre ou crie sua conta',
+              lead: 'Mesmo caminho para as duas coisas. Sem senha.',
+            };
+  const initialEmail = email ?? (invite || betaInvite ? '' : (last?.email ?? ''));
+  // Clickwrap do cadastro pelo convite: a caixa nunca começa marcada e segura os dois botões.
+  const checkTerms = betaInvite
+    ? () => {
+        setTermsMissing(!accepted);
+        return accepted;
+      }
+    : undefined;
 
   return (
     <div className="acard">
@@ -242,26 +305,92 @@ export function LoginCard({
         <p className="lead">{heading.lead}</p>
       </div>
       <GoogleButton
-        last={!invite && last?.method === 'google'}
+        last={!invite && !betaInvite && last?.method === 'google'}
         onGoogle={onGoogle}
         onProblem={setProblem}
+        {...(checkTerms && { beforeSend: checkTerms })}
       />
       <div className="or">ou com e-mail</div>
       <EmailForm
         initialEmail={initialEmail}
         autoFocus={!initialEmail}
-        buttonLabel="Enviar link de acesso"
+        buttonLabel={betaInvite ? 'Criar conta com o link' : 'Enviar link de acesso'}
         onSend={onSendLink}
         onProblem={setProblem}
+        {...(checkTerms && { beforeSend: checkTerms })}
       />
-      <p className="fine">
-        {`Mandamos um link que vale ${MAGIC_LINK_MINUTES} minutos. Ao continuar, você aceita os `}
+      {betaInvite ? (
+        <>
+          <TermsCheck
+            accepted={accepted}
+            describedBy={termsMissing ? termsId : undefined}
+            onChange={(value) => {
+              setAccepted(value);
+              if (value) setTermsMissing(false);
+            }}
+          />
+          {termsMissing && (
+            <InlineError id={termsId}>Falta aceitar os termos para criar a conta.</InlineError>
+          )}
+          <p className="fine">{`Mandamos um link que vale ${MAGIC_LINK_MINUTES} minutos.`}</p>
+        </>
+      ) : (
+        <p className="fine">
+          {`Mandamos um link que vale ${MAGIC_LINK_MINUTES} minutos. Ao continuar, você aceita os `}
+          <Ext href={legalLinks.terms} strong>
+            termos de uso
+          </Ext>
+          .
+          {variant === 'closed' && onAskInvite && (
+            <>
+              {' Ainda não tem convite? '}
+              <button type="button" className="lnk" onClick={onAskInvite}>
+                Pedir convite
+              </button>
+            </>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Aceite ativo dos termos (D-93.16), o mesmo texto do passo das perguntas (quadro 04). */
+export function TermsCheck({
+  accepted,
+  describedBy,
+  onChange,
+}: {
+  readonly accepted: boolean;
+  readonly describedBy?: string | undefined;
+  readonly onChange: (accepted: boolean) => void;
+}) {
+  return (
+    <label className="terms">
+      <input
+        className="sr"
+        type="checkbox"
+        checked={accepted}
+        aria-describedby={describedBy}
+        aria-invalid={describedBy ? true : undefined}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className={accepted ? 'cbx on' : 'cbx'} aria-hidden="true">
+        <Icon name="check" />
+      </span>
+      <span>
+        Li e aceito os{' '}
         <Ext href={legalLinks.terms} strong>
           termos de uso
+        </Ext>{' '}
+        e a{' '}
+        <Ext href={legalLinks.privacy} strong>
+          política de privacidade
         </Ext>
-        .
-      </p>
-    </div>
+        . Sei que a conexão é pelo WhatsApp Web (não oficial) e que o WhatsApp pode desconectar um
+        número.
+      </span>
+    </label>
   );
 }
 
