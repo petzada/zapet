@@ -84,7 +84,7 @@ export const TERMS_SECTIONS: readonly Section[] = [
           'O WhatsApp pode desconectar, restringir ou banir qualquer número conectado ao Zapet, a qualquer momento, pelos critérios dele e sem aviso. O Zapet não controla essa decisão, não consegue revertê-la e não sabe dizer a causa.',
           'O risco de banimento é seu. Antes de conectar um número, avalie se você pode perdê-lo. Não conecte um número do qual o seu negócio não pode ficar sem.',
           'Se um número cair, a instância continua sua: você pode reconectar o mesmo número ou conectar outro na mesma instância, sem custo.',
-          'Desconexão ou banimento de número não dá direito a reembolso, crédito ou indenização, fora do que a política de reembolso já garante.',
+          'Desconexão ou banimento de número não dá direito a reembolso, crédito ou indenização, fora do que a política de reembolso já garante (o arrependimento na primeira cobrança vale mesmo nesse caso).',
           'Uma mudança do WhatsApp pode tirar recursos do ar, por um tempo ou de vez. Quando isso acontecer, avisamos e adaptamos o que for possível.',
         ],
       },
@@ -183,7 +183,7 @@ export const TERMS_SECTIONS: readonly Section[] = [
           ],
         },
       },
-      'Enquanto a conta estiver suspensa, a leitura da Inbox, a exportação e o modo teste continuam funcionando.',
+      'Enquanto a conta estiver suspensa, você continua entrando no painel e pode ver e exportar a Inbox até os dados serem apagados.',
     ],
   },
   {
@@ -205,7 +205,7 @@ export const TERMS_SECTIONS: readonly Section[] = [
     title: '9. Reembolso',
     blocks: [
       [
-        'Se você se arrepender, a primeira cobrança paga pode ser devolvida por inteiro, se pedida em até 7 dias, como garante o Código de Defesa do Consumidor (art. 49). As regras completas, incluindo como e quando o dinheiro volta, estão na ',
+        'Se você se arrepender, a primeira cobrança paga pode ser devolvida por inteiro, se pedida em até 7 dias, como garante o Código de Defesa do Consumidor (art. 49). Esse reembolso vale uma vez por pessoa (CPF ou CNPJ) ou cartão. As regras completas, incluindo como e quando o dinheiro volta, estão na ',
         docLink('refund', 'política de reembolso'),
         '.',
       ],
@@ -229,7 +229,7 @@ export const TERMS_SECTIONS: readonly Section[] = [
       },
       'Todos os clientes compartilham a mesma infraestrutura de conexão com o WhatsApp. Por isso, quando há sinais de disparo em massa ou de abuso (por exemplo, muitos contatos novos em pouco tempo, quedas seguidas de número ou trocas de número em série), podemos pausar o envio da sua conta, sem afetar as outras. Você vê um aviso no painel, a API responde com o erro 403 account_suspended e o agente de suporte explica o próximo passo. Também podemos pausar por ordem de autoridade ou para proteger a infraestrutura comum.',
       `Se você achar que a pausa foi um engano, peça a revisão por ${CONTACT_EMAIL} ou pelo suporte. Uma pessoa revê o caso.`,
-      'Em violação grave ou repetida destes termos, podemos encerrar a conta. Avisamos antes, salvo quando o aviso atrapalhar uma investigação ou a lei mandar agir na hora. Encerramento por violação não dá direito a reembolso.',
+      'Em violação grave ou repetida destes termos, podemos encerrar a conta. Avisamos antes, salvo quando o aviso atrapalhar uma investigação ou a lei mandar agir na hora. Encerramento por violação não dá direito a reembolso, fora do arrependimento na primeira cobrança.',
     ],
   },
   {

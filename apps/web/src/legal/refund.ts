@@ -82,6 +82,7 @@ export const REFUND_SECTIONS: readonly Section[] = [
         ],
       },
       'A conferência do prazo e das regras é automática. Se você discordar da resposta, peça a revisão pelo suporte ou por e-mail: uma pessoa revê o caso.',
+      'Para nos proteger de fraude, há um limite diário de reembolsos automáticos. Se ele for atingido, o seu pedido fica registrado e uma pessoa o conclui depois. Isso não tira o seu direito: vale a data em que você pediu, mesmo que a devolução saia depois dos 7 dias.',
     ],
   },
   {
@@ -115,6 +116,7 @@ export const REFUND_SECTIONS: readonly Section[] = [
     id: 'sem-reembolso',
     title: '7. Quando não há reembolso',
     blocks: [
+      'Fora do arrependimento na primeira cobrança (seção 3), que vale em qualquer desses casos se pedido no prazo, não há reembolso de:',
       {
         list: [
           'Mensalidades depois da primeira. Ao cancelar, o serviço segue até o fim do período pago e nada mais é cobrado.',
