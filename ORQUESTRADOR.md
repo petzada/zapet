@@ -9,8 +9,9 @@ Uma fatia está pronta quando todas as issues de "Depende de" estão fechadas. S
 
 ## Agentes
 - `backend`: Opus 5.5 (claude-opus-5-5), esforço medium.
-- `ui`: Fable 5.2 (claude-fable-5-2), esforço low, fiel aos quadros de design/telas e aos tokens.
-- Os dois rótulos: Opus faz o backend e depois Fable faz a tela, na mesma branch.
+- `ui`: Opus 5.5 (claude-opus-5-5), esforço medium, fiel aos quadros de design/telas e aos tokens. Sem Fable.
+- Os dois rótulos: o mesmo Opus faz backend e tela, ou outro Opus em sequência na mesma branch.
+- Todo subagente roda com isolation worktree. Nunca Docker; banco nos testes só com PGlite.
 - Revisor: Opus 5.5, esforço medium, agente NOVO e sem contexto a cada fatia. Recebe só o número da issue e a branch.
 
 ## Ciclo por fatia
@@ -22,10 +23,10 @@ Uma fatia está pronta quando todas as issues de "Depende de" estão fechadas. S
 6. Ao fechar o último item de um milestone, confira o marco da fase antes de abrir a próxima.
 
 ## Automação (sua responsabilidade)
-No início, confira e conecte: gh (já autenticado como petzada), wrangler/cf e o MCP da Cloudflare, PlanetScale (pscale), Sentry MCP e Claude in Chrome (painéis de AbacatePay, Woovi, WhatsMiau e MillionSend, conferência visual e E2E). O CI usa só runners padrão do GitHub (grátis em repo público), com cache do pnpm e sem runners maiores.
+No início, confira e conecte: gh (já autenticado como petzada), wrangler/cf e o MCP da Cloudflare, Neon (MCP do Neon), Sentry MCP e Claude in Chrome (painéis de AbacatePay, Woovi, WhatsMiau e MillionSend, conferência visual e E2E). O CI usa só runners padrão do GitHub (grátis em repo público), com cache do pnpm e sem runners maiores.
 
 ## Segurança (repo público)
-Segredo nunca entra em código, issue, PR, comentário ou chat. Quando precisar de um, peça ao fundador para rodar `gh secret set NOME -R petzada/zapet` ou `wrangler secret put NOME` no próprio terminal. Nada de dado pessoal ou de cliente em issue ou log. Você não digita senha, 2FA nem dado de pagamento, e não aceita termos em nome do fundador.
+Segredo nunca entra em código, issue, PR, comentário ou chat. Quando precisar de um, o orquestrador mesmo cadastra (`wrangler secret put` com o valor gerado no pipe, `gh secret set`, MCP da Cloudflare, MCP do Neon); ao fundador só se pede o que exige login, 2FA, pagamento ou aceite. Nada de dado pessoal ou de cliente em issue ou log. Você não digita senha, 2FA nem dado de pagamento, e não aceita termos em nome do fundador.
 
 ## Passos manuais
 Ficam nas issues `manual`. Peça só quando uma fatia travar de verdade e agrupe o que der. Enquanto isso, siga com o resto. Fatia travada: rótulo `bloqueado` e um comentário dizendo o que falta.

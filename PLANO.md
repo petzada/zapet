@@ -51,7 +51,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 
 | Bloqueia | O que fazer | Ref |
 |---|---|---|
-| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), PlanetScale Postgres SP, Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.dev` no Cloudflare | D-55..58, D-110 |
+| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), Neon Postgres (antes PlanetScale, D-56), Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.dev` no Cloudflare | D-55..58, D-110 |
 | F1 | **MillionSend:** conta, domínio de envio verificado (SPF/DKIM) e chave de API | D-96 |
 | F3 | **Key do WhatsMiau** para o tenant interno + respostas por escrito (tolerância a disparo em massa, limite de instâncias). Cobrança da vaga e pareamento já decididos (D-128, D-130) | §5 SPEC |
 | F3 | Número de founder + número reserva (D-82) | D-82 |
@@ -218,6 +218,9 @@ Entra no beta fechado junto com a F4. As fatias abaixo **refazem** partes já en
 | F8-09 | Site na escada nova: preços, recomendador, comparativo, FAQ de cobrança, "modelo de ponta" sem nome de modelo, páginas por público | F8-00, F8-01 | `apps/web` | Quadros de preços da F8-00 batem; nenhum texto cita o modelo da Agência | D-133, D-144 |
 | F8-10 | Bancada de custo do agente: conversas curtas, médias, longas e com base de conhecimento grande, rodadas no Haiku real; relatório de custo por cliente atendido para fechar a D-136 | F8-04 | `apps/api/agent-runtime/bancada` | Relatório anexado ao PR e decisão do fundador sobre franquia e preço | D-136 |
 | F8-11 | Textos legais com o agente: termos, privacidade e DPA cobrindo o agente que lê conversas, dados sensíveis (art. 11) e a Anthropic como suboperadora | F4-09 | `apps/web/legal`, `packages/contracts` | Fundador aprovou no PR; versão nova do clickwrap gravada | D-143, D-61 |
+| F8-12 | Docs da linha Agentes: agentes e gatilho, ferramentas por degrau, franquia, grupos e comunidades, busca e retenção, MCP sem limite, `llms.txt` e erros novos | F8-02, F8-03, F8-06, F5-04 | `apps/web/docs` | Páginas no ar, exemplos conferidos contra a OpenAPI; nenhum texto cita o modelo da Agência | D-132, D-138..141 |
+| F8-13 | Painel do cliente final com a marca da agência (white label), só no degrau Agência; escopo por cliente final, sem preço nem fatura do Zapet | F8-00, F8-01, F8-03, F7-02 | `apps/dashboard/cliente-final`, `apps/api/client-portal`, `packages/db` | Quadro da F8-00 bate; cliente final A não vê B; domínio da agência no tenant interno | D-135, D-137 |
+| F8-14 | Prova real de grupos, comunidades e menção em grupo como `@lid` | F8-06 | — (prova e flag) | Prova comentada na issue e flag liberada | D-138, D-139 |
 
 > O id do modelo da Agência vem de variável de ambiente (secret), nunca de constante no código: o repositório é público (D-110) e o modelo não é divulgado (D-133).
 
