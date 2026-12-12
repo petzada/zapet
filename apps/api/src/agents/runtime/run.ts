@@ -48,7 +48,13 @@ import {
 } from '../tools/integrations.js';
 import { hasKnowledge } from '../tools/knowledge.js';
 import { readyTools, ToolRunner, toolDefinitions } from '../tools/registry.js';
-import { type AgentModel, isPermanentModelError, type ModelChoice, modelFor } from './model.js';
+import {
+  type AgentModel,
+  isPermanentModelError,
+  type ModelChoice,
+  type ModelRequest,
+  modelFor,
+} from './model.js';
 import {
   AGENT_HISTORY_LIMIT,
   AGENT_MAX_MODEL_CALLS,
@@ -386,12 +392,7 @@ async function execute(
     history: decision.history,
     trigger: run.kind === 'start' ? (run.context ?? '') : null,
   });
-  const tokens = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let text = '';
-  let handoff = false;
-  let refused = false;
-  let truncated = false;
-  let messages = request.messages;
+  const tokens = emptyTokens();
   const model = deps.model as AgentModel;
   const runner = new ToolRunner({
     db: deps.db,
@@ -410,38 +411,9 @@ async function execute(
     log: (tool, outcome) =>
       deps.logger({ level: 'info', event: 'agents_tool_used', ...base, tool, outcome }),
   });
+  let loop: ModelLoopResult;
   try {
-    for (let call = 0; call < AGENT_MAX_MODEL_CALLS; call += 1) {
-      const response = await model.complete({ ...request, messages });
-      addUsage(tokens, response.usage);
-      if (response.stop_reason === 'refusal') {
-        refused = true;
-        text = '';
-        break;
-      }
-      if (response.stop_reason === 'max_tokens') {
-        // Resposta cortada no meio: melhor não mandar meia frase ao contato.
-        truncated = true;
-        text = '';
-        break;
-      }
-      text = replyText(response);
-      if (response.stop_reason !== 'tool_use') break;
-      // Todos os resultados numa mensagem só (chamadas em paralelo), na ordem dos pedidos.
-      // O servidor decide cada uma (tools/registry.ts): ferramenta não oferecida não roda.
-      const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const block of response.content) {
-        if (block.type !== 'tool_use') continue;
-        const outcome = await runner.run(block);
-        if (outcome.handoff) handoff = true;
-        results.push(outcome.result);
-      }
-      messages = [
-        ...messages,
-        { role: 'assistant', content: response.content },
-        { role: 'user', content: results },
-      ];
-    }
+    loop = await runModelLoop(model, request, runner, tokens);
   } catch (error) {
     await saveUsage(deps, tenantId, now, tokens);
     deps.logger({
@@ -466,6 +438,7 @@ async function execute(
     }
     throw new AgentRetryLater('agents: modelo indisponível');
   }
+  const { text, handoff, refused, truncated } = loop;
   await saveUsage(deps, tenantId, now, tokens);
   const metrics = {
     model_calls: tokens.calls,
@@ -541,6 +514,72 @@ async function execute(
     ...(handoff && { outcome: 'handoff' }),
   });
   return { status: 'replied', runId: run.id, outcome: handoff ? 'handoff' : null };
+}
+
+/** Contagem de chamadas e tokens de uma execução (vai para o uso do mês). */
+export interface TokenCount {
+  calls: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export function emptyTokens(): TokenCount {
+  return { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+}
+
+export interface ModelLoopResult {
+  /** Texto final para o contato; vazio em recusa ou resposta cortada. */
+  readonly text: string;
+  readonly handoff: boolean;
+  readonly refused: boolean;
+  readonly truncated: boolean;
+}
+
+/**
+ * Conversa com o modelo: até `AGENT_MAX_MODEL_CALLS` chamadas, com a ida e volta das ferramentas
+ * pelo `runner` (o servidor decide cada uma). Soma o uso em `tokens` a cada resposta, inclusive
+ * quando uma chamada falha no meio (quem chama grava o que foi gasto). Usada pela execução da
+ * fila e pelo teste do agente no sandbox (MCP, F8-07), que nada envia.
+ */
+export async function runModelLoop(
+  model: AgentModel,
+  request: ModelRequest,
+  runner: Pick<ToolRunner, 'run'>,
+  tokens: TokenCount,
+): Promise<ModelLoopResult> {
+  let text = '';
+  let handoff = false;
+  let messages = request.messages;
+  for (let call = 0; call < AGENT_MAX_MODEL_CALLS; call += 1) {
+    const response = await model.complete({ ...request, messages });
+    addUsage(tokens, response.usage);
+    if (response.stop_reason === 'refusal') {
+      return { text: '', handoff, refused: true, truncated: false };
+    }
+    if (response.stop_reason === 'max_tokens') {
+      // Resposta cortada no meio: melhor não mandar meia frase ao contato.
+      return { text: '', handoff, refused: false, truncated: true };
+    }
+    text = replyText(response);
+    if (response.stop_reason !== 'tool_use') break;
+    // Todos os resultados numa mensagem só (chamadas em paralelo), na ordem dos pedidos.
+    // O servidor decide cada uma (tools/registry.ts): ferramenta não oferecida não roda.
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const block of response.content) {
+      if (block.type !== 'tool_use') continue;
+      const outcome = await runner.run(block);
+      if (outcome.handoff) handoff = true;
+      results.push(outcome.result);
+    }
+    messages = [
+      ...messages,
+      { role: 'assistant', content: response.content },
+      { role: 'user', content: results },
+    ];
+  }
+  return { text, handoff, refused: false, truncated: false };
 }
 
 async function decide(
@@ -885,10 +924,7 @@ function isPaused(until: Date | string | null, now: Date): boolean {
   return until !== null && new Date(until).getTime() > now.getTime();
 }
 
-function addUsage(
-  tokens: { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number },
-  usage: Anthropic.Usage | undefined,
-): void {
+function addUsage(tokens: TokenCount, usage: Anthropic.Usage | undefined): void {
   tokens.calls += 1;
   if (!usage) return;
   tokens.input += usage.input_tokens ?? 0;

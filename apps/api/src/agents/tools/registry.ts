@@ -224,6 +224,12 @@ export interface ToolContext {
   readonly calendar: { readonly api: CalendarApi; readonly oauth: GoogleOAuth } | null;
   readonly now: () => Date;
   readonly log: (tool: string, outcome: string) => void;
+  /**
+   * Teste no sandbox (MCP, F8-07): as consultas rodam de verdade, mas o que muda algo (marcar
+   * horário, salvar lead, etiquetas) passa por todas as conferências e não grava nada. O
+   * resultado diz ao modelo o mesmo que diria de verdade; o log marca `simulated`.
+   */
+  readonly simulate?: boolean;
 }
 
 export interface ToolOutcome {
@@ -484,6 +490,12 @@ export class ToolRunner {
       );
     }
     const summary = text(input.summary, 100) || 'Atendimento pelo WhatsApp';
+    if (this.#ctx.simulate) {
+      return reply(
+        `Marcado: ${localLabel(start, tz)} (${minutes} minutos). Confirme ao contato.`,
+        'simulated',
+      );
+    }
     await this.#ctx.calendar.api.createEvent(token, calendar.config.calendar_id, {
       start,
       end,
@@ -510,12 +522,16 @@ export class ToolRunner {
     if (!fields.name && !fields.email && !fields.interest && !fields.notes) {
       return reply('Nada para salvar: preencha ao menos um campo.', 'invalid_input', true);
     }
-    await this.#ctx.db.withTenant(this.#ctx.tenantId, (tx) => saveLead(tx, this.#scope(), fields));
+    if (!this.#ctx.simulate) {
+      await this.#ctx.db.withTenant(this.#ctx.tenantId, (tx) =>
+        saveLead(tx, this.#scope(), fields),
+      );
+    }
     return reply(
       email && !fields.email
         ? 'Contato salvo. O e-mail parecia inválido e ficou de fora.'
         : 'Contato salvo para a equipe.',
-      'ok',
+      this.#ctx.simulate ? 'simulated' : 'ok',
     );
   }
 
@@ -530,12 +546,14 @@ export class ToolRunner {
     if (add.length === 0 && remove.length === 0) {
       return reply(`Use só as etiquetas: ${allowed.join(', ')}.`, 'invalid_input', true);
     }
-    const labels = await this.#ctx.db.withTenant(this.#ctx.tenantId, (tx) =>
-      applyLabels(tx, this.#scope(), add, remove),
-    );
+    const labels = this.#ctx.simulate
+      ? add.filter((l) => !remove.includes(l))
+      : await this.#ctx.db.withTenant(this.#ctx.tenantId, (tx) =>
+          applyLabels(tx, this.#scope(), add, remove),
+        );
     return reply(
       `Etiquetas da conversa: ${labels.length > 0 ? labels.join(', ') : '(nenhuma)'}.`,
-      'ok',
+      this.#ctx.simulate ? 'simulated' : 'ok',
     );
   }
 
