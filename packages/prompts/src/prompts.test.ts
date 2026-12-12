@@ -2,7 +2,9 @@
 // `code` e tools do MCP que existem (a OpenAPI é a fonte da verdade), nenhum manda a key para o
 // front, e todas as ferramentas e públicos estão presentes. O teste de ponta a ponta no Lovable,
 // Bolt e Cursor reais fica no roteiro manual (ROTEIRO-TESTE-MANUAL.md).
+import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ERROR_CATALOG, MCP_SERVER_PATH } from '@zapet/contracts';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -22,7 +24,7 @@ import {
   recipeMcpPrompt,
   SECRET_NAMES,
 } from './index.js';
-import { SEND_EXAMPLE } from './shared.js';
+import { SEND_EXAMPLE, VERIFY_SNIPPET } from './shared.js';
 
 type Json = Record<string, unknown>;
 
@@ -100,6 +102,20 @@ const MCP_NAMES = new Set([
   ...[...MCP_SOURCE.matchAll(/\b([a-z][a-z0-9_]*): z\b/g)].map((m) => m[1] as string),
   ...[...MCP_SOURCE.matchAll(/\b(third_party_content)\b/g)].map((m) => m[1] as string),
 ]);
+
+/** Ferramentas que pedem `agent_integrations` (Agentes 3+), lidas do catálogo da API (F8-03). */
+const CATALOG_SOURCE = readFileSync(
+  fileURLToPath(new URL('../../../apps/api/src/agents/catalog.ts', import.meta.url)),
+  'utf8',
+);
+const CATALOG_INTEGRATION_TOOLS = [
+  ...CATALOG_SOURCE.matchAll(/^\s+([a-z_]+): 'agent_integrations',$/gm),
+].map((m) => m[1] as string);
+/** Esquema da assinatura que a API usa ao entregar (apps/api/src/webhooks/crypto.ts). */
+const API_SIGN_SOURCE = readFileSync(
+  fileURLToPath(new URL('../../../apps/api/src/webhooks/crypto.ts', import.meta.url)),
+  'utf8',
+);
 
 const ERROR_STATUS = new Map(
   Object.entries(ERROR_CATALOG).map(([code, entry]) => [code, entry.status]),
@@ -201,6 +217,34 @@ const PUBLIC_ENV = /(?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|PUBLIC)_ZAPET|import\.meta\.
 describe('prompts por ferramenta (D-52)', () => {
   const INSTANCE = 'inst_Lc4n7R';
   const prompts = [...buildToolPrompts(), ...buildToolPrompts({ instanceId: INSTANCE })];
+
+  it('o verificador de assinatura do prompt aceita o que a API assina e recusa o resto', async () => {
+    // A API assina `${t}.${body}` com HMAC-SHA256 e manda `t=<unix>,v1=<hex>`.
+    expect(API_SIGN_SOURCE).toContain(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto do código da API.
+      'return `t=${timestampSeconds},v1=${await hmacHex(secret, `${timestampSeconds}.${body}`)}`;',
+    );
+    const ts = /```ts\n([\s\S]*?)```/.exec(VERIFY_SNIPPET)?.[1] ?? '';
+    const strip = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string })
+      .stripTypeScriptTypes;
+    const verify = new Function(`${strip(ts)}\nreturn verifyZapetSignature;`)() as (
+      secret: string,
+      rawBody: string,
+      header: string | null,
+    ) => Promise<boolean>;
+    const secret = 'whsec_teste_assinatura';
+    const body = '{"id":"evt_1","type":"message.received"}';
+    const now = Math.floor(Date.now() / 1000);
+    const sign = (t: number, payload = body, key = secret) =>
+      `t=${t},v1=${createHmac('sha256', key).update(`${t}.${payload}`).digest('hex')}`;
+    expect(await verify(secret, body, sign(now))).toBe(true);
+    expect(await verify(secret, body, sign(now - 299))).toBe(true);
+    expect(await verify(secret, body, sign(now - 400))).toBe(false);
+    expect(await verify(secret, `${body} `, sign(now))).toBe(false);
+    expect(await verify(secret, body, sign(now, body, 'whsec_outro'))).toBe(false);
+    expect(await verify(secret, body, null)).toBe(false);
+    expect(await verify(secret, body, sign(now).toUpperCase())).toBe(false);
+  });
 
   it('tem as seis ferramentas, cada uma com prompt próprio', () => {
     expect(PROMPT_TOOLS).toEqual(['lovable', 'bolt', 'v0', 'cursor', 'claude_code', 'windsurf']);
@@ -385,6 +429,11 @@ describe('receitas de agente por público (D-132)', () => {
       expect(validate('AgentStartRequest', body)).toEqual([]);
     }
     if (recipe.tools.includes('labels')) expect(recipe.labels).toBeDefined();
+  });
+
+  it('as ferramentas de integração são as mesmas do catálogo da API (D-135)', () => {
+    expect(CATALOG_INTEGRATION_TOOLS.length).toBeGreaterThan(0);
+    expect([...INTEGRATION_TOOLS].sort()).toEqual([...CATALOG_INTEGRATION_TOOLS].sort());
   });
 
   it.each(AUDIENCES)('%s: degrau mínimo bate com as ferramentas (D-135)', (a) => {

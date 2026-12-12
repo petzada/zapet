@@ -93,7 +93,7 @@ export function webhookBlock(): string {
     '1. Read the raw body as text (do not parse JSON first) and verify the `Zapet-Signature` header with `ZAPET_WEBHOOK_SECRET`. Invalid or missing signature: respond `400` and do nothing else.',
     VERIFY_SNIPPET,
     '2. Parse the envelope: `id` (`evt_...`), `type`, `created_at`, `instance_id`, `from_me`, `redelivered`, `data`.',
-    '3. Deduplicate by `id`: delivery is at-least-once and unordered. Insert the event `id` into a table with a unique constraint; if it already exists, respond `200` and stop.',
+    '3. Deduplicate by `id`: delivery is at-least-once and unordered. Insert the event `id` into a table with a unique constraint in the same transaction that stores the event data; if it already exists, respond `200` and stop. If storing fails, respond `500` without keeping the `id`, so the retry is not lost.',
     '4. Handle `type`: for `message.received` read `data.chat.chat_id`, `data.chat.phone`, `data.chat.name`, `data.message.id` and `data.message.text`. Also handle `message.status`, `message.failed` and `instance.disconnected` (show "WhatsApp disconnected, reconnect in the Zapet dashboard"). Ignore unknown `type` values without failing: new ones can appear.',
     '5. Respond `2xx` within 8 seconds. Any other response makes Zapet retry. Do slow work (AI replies, emails) after storing the event.',
   ].join('\n');

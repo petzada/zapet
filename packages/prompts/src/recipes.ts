@@ -293,12 +293,12 @@ export function recipeMcpPrompt(audience: Audience): string {
   const integrations: string[] = [];
   if (recipe.customerApi) {
     integrations.push(
-      `\`customer_api\`: \`PUT /v1/agents/{agent_id}/integrations/customer_api\` with my HTTPS endpoint and this \`description\`: ${JSON.stringify(recipe.customerApi.description)}\n     My endpoint receives \`agent_id\`, \`chat_id\`, \`phone\` and \`query\` and must answer within 8 seconds.`,
+      `\`customer_api\`: \`PUT /v1/agents/{agent_id}/integrations/customer_api\` with my HTTPS endpoint and this \`description\`: ${JSON.stringify(recipe.customerApi.description)}\n     My endpoint receives \`agent_id\`, \`chat_id\`, \`phone\` and \`query\` and must answer within 8 seconds. It returns customer data, so protect it: set an \`auth_token\` (a long random value kept as a server secret, never pasted here) and make my endpoint reject any request without \`Authorization: Bearer <token>\`.`,
     );
   }
   if (recipe.tools.includes('google_calendar')) {
     integrations.push(
-      '`google_calendar`: `POST /v1/agents/{agent_id}/integrations/google_calendar` to connect the calendar.',
+      '`google_calendar`: `POST /v1/agents/{agent_id}/integrations/google_calendar` returns an `authorize_url`; the calendar owner opens it in the browser and authorizes. Google Calendar is in gradual rollout: if this returns `404 not_found`, tell me it is not available for my account yet and remove `google_calendar` from the agent `tools` with `update_agent`.',
     );
   }
   if (recipe.labels) {

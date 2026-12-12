@@ -26,6 +26,7 @@ O "Pronto quando" da F5-06 pede o teste de ponta a ponta no **Lovable**, no **Bo
    - [ ] "Enviar evento de teste" em Webhooks no painel aparece no app; reenviar o mesmo evento não duplica.
    - [ ] Um `curl` no webhook com assinatura errada recebe `400`.
    - [ ] Duplo clique em Enviar não manda duas mensagens (mesma `Idempotency-Key`).
+   - [ ] Uma conta nova, que não é admin do app, não vê a lista de mensagens nem consegue enviar.
 6. Anote o que a ferramenta errou ou perguntou. Se o prompt precisou de ajuste, corrija em `src/` e rode `pnpm --filter @zapet/prompts test`.
 
 ## Receitas de agente (opcional, Claude Code com o MCP)

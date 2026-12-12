@@ -63,12 +63,13 @@ const SUPABASE_CONFIG = [
 const SUPABASE_TABLES = [
   'Tables (RLS enabled on both; only the Edge Functions write, using the `SUPABASE_SERVICE_ROLE_KEY` that Supabase injects into Edge Functions):',
   '- `zapet_events`: `id text primary key`, `type text not null`, `received_at timestamptz not null default now()`. Used to deduplicate webhook events.',
-  '- `whatsapp_messages`: `id text primary key` (the `msg_...` id), `chat_id text`, `phone text`, `contact_name text`, `direction text` (`in` or `out`), `body text`, `status text`, `created_at timestamptz`. Logged-in users of this app can read it through an RLS policy; nobody can write from the browser.',
+  '- `whatsapp_messages`: `id text primary key` (the `msg_...` id), `chat_id text`, `phone text`, `contact_name text`, `direction text` (`in` or `out`), `body text`, `status text`, `created_at timestamptz`. Only the app admins can read it through an RLS policy (admin as defined in "What to build"); nobody can write from the browser.',
 ].join('\n');
 
 const BUILD_LIST = [
   '## What to build',
-  '1. A page for logged-in users only: the list of received and sent WhatsApp messages (newest first) and a form with phone + text that sends a message through the server function.',
+  '1. A page for the app admins only: the list of received and sent WhatsApp messages (newest first) and a form with phone + text that sends a message through the server function.',
+  '   Admin means a user marked as admin on the server (an admin role or an allowlist kept in the database), never just any logged-in user: if anyone can sign up, a plain login check would let strangers read customer messages and send WhatsApp messages from my number.',
   '2. The server code to send and to receive, as described below.',
   '3. On a failed send, show the `hint` from the API error to the user.',
 ].join('\n');
@@ -77,7 +78,7 @@ function supabaseArchitecture(urls: PromptUrls, platform: string): string {
   return [
     `## Architecture (${platform} + Supabase)`,
     'All Zapet calls run in Supabase Edge Functions (Deno). The React code never calls the Zapet API and never sees the key.',
-    "- `zapet-send`: the app calls it with `supabase.functions.invoke('zapet-send', { body: { to, text, requestId } })`. Keep JWT verification ON for it (the default) and only send for a logged-in user. `requestId` is a UUID created in the UI when the user clicks Send and reused if the same send is retried; use it as the `Idempotency-Key`. Store the sent message in `whatsapp_messages`.",
+    "- `zapet-send`: the app calls it with `supabase.functions.invoke('zapet-send', { body: { to, text, requestId } })`. Keep JWT verification ON for it (the default) and, inside the function, check that the caller is an admin before sending. `requestId` is a UUID created in the UI when the user clicks Send and reused if the same send is retried; use it as the `Idempotency-Key`. Store the sent message in `whatsapp_messages`.",
     '- `zapet-webhook`: the public endpoint Zapet calls. Turn JWT verification OFF only for this function:',
     SUPABASE_CONFIG,
     '  The `Zapet-Signature` check is what protects it, so it must run before anything else.',
@@ -133,7 +134,7 @@ function v0(urls: PromptUrls, instanceId: string | undefined): string {
     [
       '## Architecture (Next.js App Router)',
       "- `lib/zapet.ts`: starts with `import 'server-only'` and holds the send function below. Only server code imports it.",
-      '- `app/api/zapet/send/route.ts`: `POST` handler used by the form. Check the user session first. The client sends `{ to, text, requestId }`, where `requestId` is a UUID created when the user clicks Send and reused on retry; use it as the `Idempotency-Key`.',
+      '- `app/api/zapet/send/route.ts`: `POST` handler used by the form. Check first that the session user is an admin. The client sends `{ to, text, requestId }`, where `requestId` is a UUID created when the user clicks Send and reused on retry; use it as the `Idempotency-Key`.',
       '- `app/api/zapet/webhook/route.ts`: `POST` handler that Zapet calls at `https://<my-domain>/api/zapet/webhook`. Read the raw body with `await request.text()` before anything else, verify the signature, then parse.',
       '- Storage: use the database integration of this project (Supabase or Neon) for a `zapet_events` table (`id` primary key, for deduplication) and a `whatsapp_messages` table. If the project has no database yet, add one before building the webhook.',
       '- If this project already uses the Supabase integration, you may instead put the two handlers in Supabase Edge Functions `zapet-send` and `zapet-webhook`, with `verify_jwt = false` only for `zapet-webhook` in `supabase/config.toml` and the webhook URL `' +
