@@ -13,7 +13,7 @@ O Zapet guarda as mensagens dos seus números de produção na Inbox: o texto, o
 | 30 dias | {{retention_30_price}} |
 | 90 dias | {{retention_90_price}} |
 
-- O add-on vale **para todos os números do plano**, por um preço só. Contrate no painel, em Plano.
+- O add-on vale **para todos os números do plano**, por um preço só. A escolha fica no painel, em Conta e plano.
 - **A mídia segue o mesmo prazo do texto.** Um áudio recebido num número de {{retention_base}} dias some junto com a mensagem.
 - O que passou do prazo não aparece mais na API, mesmo antes da limpeza diária apagar.
 - A Inbox começa na conexão do número: o que veio antes não é importado.
@@ -70,7 +70,7 @@ curl "{{api}}/v1/instances/$ZAPET_INSTANCE_ID/messages?q=pedido" \
 
 ## Limites de leitura
 
-A leitura aceita 50 requisições por segundo por key. Passou disso, a resposta é [`rate_limited`]({{errors}}/rate_limited) com `Retry-After`. Para acompanhar mensagens novas, prefira o webhook a consultar a API em laço.
+A leitura aceita 50 requisições por segundo por key (o [MCP](/mcp) segue o mesmo limite). Passou disso, a resposta é [`rate_limited`]({{errors}}/rate_limited) com `Retry-After`. Para acompanhar mensagens novas, prefira o webhook a consultar a API em laço.
 
 ## LGPD
 

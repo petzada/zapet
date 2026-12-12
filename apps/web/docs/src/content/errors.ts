@@ -259,6 +259,7 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     causes: [
       'O app disparou muitas chamadas de uma vez, como um laço de envio sem pausa.',
       'Várias cópias do mesmo código estão rodando ao mesmo tempo.',
+      'A conta usou todos os testes de agente no sandbox do mês (`test_agent` do MCP): o teto volta no dia 1.',
     ],
     fixes: [
       'Espere os segundos do `retry_after` (o header `Retry-After` traz o mesmo valor) e tente de novo.',
@@ -294,6 +295,7 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     causes: [
       'O serviço que liga o Zapet ao WhatsApp não respondeu.',
       'A instância ainda está sendo criada no WhatsApp de produção.',
+      'A execução do agente de IA (gatilho ou `test_agent` do MCP) ainda não foi liberada para a sua conta: ela chega conta a conta.',
     ],
     fixes: [
       'Espere os segundos do `retry_after` e tente de novo.',

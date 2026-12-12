@@ -47,7 +47,7 @@ Erro de tool volta com o mesmo problem+json da API, com `code` e `hint`: veja o 
 - `list_chats` lista as conversas, `list_messages` lê as mensagens (de uma conversa, com `chat_id`) e `search_messages` busca um trecho de 3 a 100 caracteres no texto e na legenda. Tudo dentro do [prazo do histórico](/historico-e-busca) do número.
 - `send_message` envia texto (`text`) ou outro tipo (`message`, no formato do corpo da API) para qualquer contato, sem teto por dia e sem precisar de conversa anterior.
 
-O envio pelo MCP segue as regras da API: 10 mensagens por segundo por instância, conta suspensa não envia, e o envio conta para a proteção automática da conta contra disparo em massa (o kill-switch). Mensagem enviada pelo MCP chega no webhook com `source: "mcp"`. A leitura gasta do mesmo limite da API (50 por segundo); para acompanhar mensagens novas, prefira o webhook a pedir para a IA ler em laço.
+O envio pelo MCP segue as regras da API: 10 mensagens por segundo por instância, conta suspensa não envia, e o envio conta para a proteção automática da conta contra disparo em massa (o kill-switch). Mensagem enviada pelo MCP chega no webhook com `source: "mcp"`. A leitura segue o mesmo limite de leitura da API (50 por segundo por conexão) e, passou dele, responde [`rate_limited`]({{errors}}/rate_limited); para acompanhar mensagens novas, prefira o webhook a pedir para a IA ler em laço.
 
 ## Conteúdo de terceiros
 
@@ -113,11 +113,11 @@ As descrições das tools já dizem isso à IA. Se a sua ferramenta permite, dei
 }
 ```
 
-- Nada é enviado a ninguém e o contato não conta na franquia.
+- Nenhuma mensagem de WhatsApp é enviada e o contato não conta na franquia.
 - Vale para agente desligado ou ligado, de teste ou de produção.
 - As consultas rodam de verdade: base de conhecimento, horários livres da agenda e o **seu sistema**, que recebe a chamada com o header `X-Zapet-Test: 1`, `phone` nulo e um `chat_id` de teste. Se o seu sistema não deve receber consultas de teste, avise a IA antes.
 - As ações (marcar horário, salvar lead, etiquetas, passar para uma pessoa) são simuladas e não gravam nada.
-- Cada teste chama o modelo de IA, e a conta tem um teto de testes por mês. Se a execução do agente ainda não estiver liberada para a sua conta, a tool responde [`provider_unavailable`]({{errors}}/provider_unavailable).
+- Cada teste chama o modelo de IA, e a conta tem um teto de testes por mês, somando todas as keys e agentes. Passou do teto, a tool responde [`rate_limited`]({{errors}}/rate_limited) até o dia 1 do mês seguinte. Se a execução do agente ainda não estiver liberada para a sua conta, a tool responde [`provider_unavailable`]({{errors}}/provider_unavailable).
 
 O resultado traz `outcome` (`replied`, `handoff`, `empty`, `refused` ou `truncated`), as ferramentas oferecidas e chamadas, observações em `notes` e a resposta em `third_party_content.reply`.
 

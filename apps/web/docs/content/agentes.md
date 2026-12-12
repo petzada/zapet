@@ -18,10 +18,12 @@ O agente existe nos planos Agentes. O plano API não tem agente: criar ou ligar 
 
 No Agência, o agente usa um {{frontier_model}}, mais capaz que o dos outros planos. O que cada plano libera é conferido pela API em toda chamada, não só no painel. As ferramentas estão em [Ferramentas do agente](/ferramentas-do-agente).
 
+**Liberação:** a execução do agente (responder pelo número e o gatilho) está em liberação gradual, conta a conta. Fora dela, você já cria, ajusta e liga o agente, mas ele ainda não responde, e o gatilho e o teste no sandbox respondem [`provider_unavailable`]({{errors}}/provider_unavailable).
+
 ## Como o agente se comporta
 
 - **Responde quem escreve.** Fora isso, ele só começa uma conversa quando o seu sistema pede, pelo [gatilho](#iniciar-conversa-por-gatilho). Nunca escreve sozinho.
-- **Para quando você assume.** Se você responde a conversa pelo WhatsApp do celular, o agente pausa naquela conversa por 12 horas, contadas da sua última resposta. Ele também pausa quando passa a conversa para uma pessoa (ferramenta `handoff`).
+- **Para quando você assume.** Se você responde a conversa pelo WhatsApp do celular, o agente pausa naquela conversa por algumas horas, contadas da sua última resposta. Ele também pausa quando passa a conversa para uma pessoa (ferramenta `handoff`). Para devolver antes a conversa ao agente, use **Devolver ao agente** na Inbox do painel.
 - **Em grupo, só quando é mencionado.** Veja [Grupos e comunidades](/grupos).
 - **Respeita o horário.** Com `schedule`, ele só responde dentro das faixas que você definir. Sem `schedule`, responde o tempo todo.
 - **Junta mensagens seguidas.** Se o contato manda três mensagens em sequência, o agente responde uma vez, cobrindo as três.
@@ -96,7 +98,7 @@ Escreva as instruções como você explicaria para alguém novo na equipe: o que
 
 ## Testar antes de ligar
 
-Teste o agente antes de deixá-lo falar com clientes. A tool `test_agent` do [MCP](/mcp#testar-um-agente-no-sandbox) simula uma conversa e devolve a resposta que ele daria, sem enviar nada a ninguém e sem contar na franquia.
+Teste o agente antes de deixá-lo falar com clientes. A tool `test_agent` do [MCP](/mcp#testar-um-agente-no-sandbox) simula uma conversa e devolve a resposta que ele daria, sem mandar mensagem de WhatsApp a ninguém e sem contar na franquia. As consultas rodam de verdade: se o agente usa `customer_api`, o seu sistema recebe a chamada, marcada como teste. Cada conta tem um teto de testes por mês.
 
 ## Ligar e desligar
 
@@ -124,7 +126,7 @@ Excluir (`DELETE /v1/agents/{agent_id}`) apaga o agente e a configuração dele,
 
 ## Iniciar conversa por gatilho
 
-O agente só escreve primeiro quando o seu sistema pede. Mande o contato em `to` e, em `context`, o motivo do contato. O `context` é para o agente e não é enviado como está.
+O agente só escreve primeiro quando o seu sistema pede. Mande o contato em `to` (telefone em qualquer formato ou o `chat_id` de um contato; grupo não vale) e, em `context`, o motivo do contato (até 2.000 caracteres). O `context` é para o agente e não é enviado como está.
 
 ```bash
 curl -X POST "{{api}}/v1/agents/$AGENT_ID/start" \
@@ -154,6 +156,7 @@ O gatilho só funciona com o agente ligado, num número de produção e com a fr
 - Agente desligado, guardado, sem número ou de teste: [`validation_failed`]({{errors}}/validation_failed).
 - Plano sem agente, ou franquia esgotada para um contato novo: [`plan_upgrade_required`]({{errors}}/plan_upgrade_required).
 - Conta suspensa: [`account_suspended`]({{errors}}/account_suspended).
+- Conta fora da liberação da execução do agente: [`provider_unavailable`]({{errors}}/provider_unavailable).
 
 ## Vários agentes no mesmo número
 
