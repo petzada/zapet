@@ -22,7 +22,13 @@ import { fromPublicId, toPublicId } from '../ids.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { createApiKey } from '../keys/store.js';
 import type { LogEntry } from '../log.js';
-import { MCP_AGENT_TOOL_NAMES, SANDBOX_TEST_CHAT_ID } from './agents.js';
+import {
+  MCP_AGENT_TOOL_NAMES,
+  SANDBOX_TEST_CHAT_ID,
+  SANDBOX_TEST_HEADER,
+  SANDBOX_TESTS_PER_MONTH,
+} from './agents.js';
+import { THIRD_PARTY_NOTICE, THIRD_PARTY_TRUST } from './messages.js';
 import { MCP_TOOL_NAMES } from './server.js';
 
 const BASE = 'http://localhost:8787';
@@ -93,6 +99,8 @@ describe('E2E: MCP do agente (F8-07)', { timeout: 120_000 }, () => {
   const fake = scriptedModel();
   /** Contas com a execução do agente desligada (flag `agents.runtime`). */
   const runtimeOff = new Set<string>();
+  /** Chamadas ao "sistema do cliente" no teste (fake: nenhuma rede). */
+  const outbound: { url: string; headers: Headers; body: string }[] = [];
 
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: (error) => captured.push(error) },
@@ -108,8 +116,13 @@ describe('E2E: MCP do agente (F8-07)', { timeout: 120_000 }, () => {
         model: fake.model,
         runtimeEnabled: (tenantId) => !runtimeOff.has(tenantId),
         calendar: null,
-        fetch: (async () => {
-          throw new Error('teste: nenhuma chamada de rede');
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (!url.startsWith('https://sistema.exemplo.com/')) {
+            throw new Error('teste: nenhuma chamada de rede');
+          }
+          outbound.push({ url, headers: new Headers(init?.headers), body: String(init?.body) });
+          return Response.json({ status: 'pago' });
         }) as typeof fetch,
       },
     },
@@ -422,7 +435,8 @@ describe('E2E: MCP do agente (F8-07)', { timeout: 120_000 }, () => {
       sandbox: true,
       sent: false,
       outcome: 'replied',
-      reply: REPLY_TEXT,
+      content_trust: THIRD_PARTY_TRUST,
+      third_party_content: { trust: THIRD_PARTY_TRUST, author: 'agent', reply: REPLY_TEXT },
       handoff: false,
       tools_offered: ['knowledge_base', 'handoff', 'save_lead'],
       tool_calls: [
@@ -490,7 +504,9 @@ describe('E2E: MCP do agente (F8-07)', { timeout: 120_000 }, () => {
     const triggered = expectOk(
       await call(token, 'test_agent', { agent_id: agentId, trigger: 'O pedido 42 saiu.' }),
     );
-    expect(triggered.reply).toBe('Oi! Seu pedido saiu para entrega.');
+    expect(triggered.third_party_content).toMatchObject({
+      reply: 'Oi! Seu pedido saiu para entrega.',
+    });
     expect(JSON.stringify(fake.requests.at(-1)?.messages)).toContain('Gatilho do sistema');
 
     // Liga (no modo teste, sem confirmação) e vê o uso: o teste não contou cliente.
@@ -556,6 +572,163 @@ describe('E2E: MCP do agente (F8-07)', { timeout: 120_000 }, () => {
       await call(owner.test, 'get_agent', { agent_id: toPublicId('agt', crypto.randomUUID()) }),
       'not_found',
     );
+  });
+
+  it('simulado de verdade: sistema do cliente marcado como teste; lead, etiquetas e transbordo não gravam nem enviam', async () => {
+    const owner = await account('Conta simulação', 'agents_3');
+    const inst = await instance(owner, 'test');
+    const agentId = String(
+      expectOk(
+        await call(owner.test, 'create_agent', {
+          instance_id: inst,
+          template: 'blank',
+          instructions: SECRET_INSTRUCTIONS,
+          tools: ['customer_api', 'labels', 'save_lead', 'handoff'],
+        }),
+      ).id,
+    );
+    const agentUuid = fromPublicId('agt', agentId);
+    await db.withTenant(owner.tenantId, async (tx) => {
+      await tx.query(
+        `INSERT INTO agent_integrations (tenant_id, agent_id, kind, config) VALUES
+           ($1, $2, 'customer_api', $3::text::jsonb), ($1, $2, 'labels', $4::text::jsonb)`,
+        [
+          owner.tenantId,
+          agentUuid,
+          JSON.stringify({
+            url: 'https://sistema.exemplo.com/consulta',
+            description: 'Situação do boleto',
+            response_schema: { type: 'object' },
+          }),
+          JSON.stringify({ labels: ['quente', 'boleto'] }),
+        ],
+      );
+    });
+
+    // Tudo de uma vez (chamadas em paralelo), depois a resposta.
+    fake.script.push(
+      message(
+        [
+          {
+            type: 'tool_use',
+            id: 'toolu_s1',
+            name: 'call_customer_system',
+            input: { query: 'boleto' },
+          },
+          { type: 'tool_use', id: 'toolu_s2', name: 'set_labels', input: { add: ['quente'] } },
+          {
+            type: 'tool_use',
+            id: 'toolu_s3',
+            name: 'save_lead',
+            input: { name: 'Joana', email: 'joana@exemplo.test', interest: 'boleto', notes: '' },
+          },
+          { type: 'tool_use', id: 'toolu_s4', name: 'handoff', input: { reason: 'pediu pessoa' } },
+        ] as Anthropic.ToolUseBlock[],
+        'tool_use',
+      ),
+      text('Seu boleto está pago! Vou chamar uma pessoa da equipe.'),
+    );
+    const before = outbound.length;
+    const result = await call(owner.test, 'test_agent', {
+      agent_id: agentId,
+      messages: [{ from: 'contact', text: CONTACT_TEXT }],
+    });
+    // O aviso de conteúdo de terceiro vem antes do resultado, como na leitura (F5-04).
+    expect(result.content[0]?.text).toBe(THIRD_PARTY_NOTICE);
+    const tested = expectOk(result);
+    expect(tested).toMatchObject({
+      outcome: 'handoff',
+      sent: false,
+      handoff: true,
+      third_party_content: {
+        trust: THIRD_PARTY_TRUST,
+        reply: 'Seu boleto está pago! Vou chamar uma pessoa da equipe.',
+      },
+      tool_calls: [
+        { tool: 'call_customer_system', outcome: 'ok' },
+        { tool: 'set_labels', outcome: 'simulated' },
+        { tool: 'save_lead', outcome: 'simulated' },
+        { tool: 'handoff', outcome: 'ok' },
+      ],
+    });
+    expect(tested.notes).toEqual(
+      expect.arrayContaining([expect.stringContaining(`${SANDBOX_TEST_HEADER}: 1`)]),
+    );
+
+    // O sistema do cliente recebeu a chamada real, marcada como teste e sem telefone.
+    expect(outbound.slice(before)).toHaveLength(1);
+    const hit = outbound.at(-1);
+    expect(hit?.headers.get(SANDBOX_TEST_HEADER)).toBe('1');
+    expect(JSON.parse(hit?.body ?? '{}')).toMatchObject({
+      chat_id: SANDBOX_TEST_CHAT_ID,
+      phone: null,
+      query: 'boleto',
+    });
+
+    // Nada gravado nem enviado: sem lead, sem etiqueta, sem transbordo, sem mensagem, sem execução.
+    const [state] = await db.withTenant(owner.tenantId, (tx) =>
+      tx.query<Record<string, number>>(
+        `SELECT (SELECT count(*)::int FROM agent_leads WHERE tenant_id = $1) AS leads,
+                (SELECT count(*)::int FROM agent_conversations WHERE tenant_id = $1) AS conversations,
+                (SELECT count(*)::int FROM agent_runs WHERE tenant_id = $1) AS runs,
+                (SELECT count(*)::int FROM agent_clients_served WHERE tenant_id = $1) AS served,
+                (SELECT count(*)::int FROM inbox_messages WHERE tenant_id = $1) AS messages`,
+        [owner.tenantId],
+      ),
+    );
+    expect(state).toEqual({ leads: 0, conversations: 0, runs: 0, served: 0, messages: 0 });
+    expect(JSON.stringify(logs)).not.toContain('Joana');
+  });
+
+  it(`teto de custo: ${SANDBOX_TESTS_PER_MONTH} testes por mês por conta, contados no uso do mês`, async () => {
+    const owner = await account('Conta teto', 'agents_1');
+    const inst = await instance(owner, 'test');
+    const agentId = String(
+      expectOk(await call(owner.test, 'create_agent', { instance_id: inst, template: 'blank' })).id,
+    );
+    // Um teste conta 1.
+    fake.script.push(text('Oi!'));
+    expectOk(
+      await call(owner.test, 'test_agent', {
+        agent_id: agentId,
+        messages: [{ from: 'contact', text: 'Oi' }],
+      }),
+    );
+    const tests = async () =>
+      (
+        await db.withTenant(owner.tenantId, (tx) =>
+          tx.query<{ n: number }>(
+            'SELECT COALESCE(sum(sandbox_tests), 0)::int AS n FROM agent_usage_monthly WHERE tenant_id = $1',
+            [owner.tenantId],
+          ),
+        )
+      )[0]?.n;
+    expect(await tests()).toBe(1);
+    // Chega ao teto: o próximo cabe; o seguinte volta 429 sem chamar o modelo.
+    await db.withTenant(owner.tenantId, (tx) =>
+      tx.query('UPDATE agent_usage_monthly SET sandbox_tests = $2 WHERE tenant_id = $1', [
+        owner.tenantId,
+        SANDBOX_TESTS_PER_MONTH - 1,
+      ]),
+    );
+    fake.script.push(text('Oi de novo!'));
+    expectOk(
+      await call(owner.test, 'test_agent', {
+        agent_id: agentId,
+        messages: [{ from: 'contact', text: 'Oi' }],
+      }),
+    );
+    const calls = fake.requests.length;
+    const over = expectProblem(
+      await call(owner.test, 'test_agent', {
+        agent_id: agentId,
+        messages: [{ from: 'contact', text: 'Oi' }],
+      }),
+      'rate_limited',
+    );
+    expect(over.detail).toContain(String(SANDBOX_TESTS_PER_MONTH));
+    expect(fake.requests.length).toBe(calls);
+    expect(await tests()).toBe(SANDBOX_TESTS_PER_MONTH);
   });
 
   describe('limites por degrau pelo MCP (D-135)', () => {
