@@ -17,6 +17,12 @@
 //   (D-34) é desconectar e conectar o outro na mesma instância, sem custo.
 // No sandbox, as mesmas rotas respondem na hora (sem QR; `connect` reconecta).
 //
+// Opções e verificação de números (F3-11, D-120), produção atrás da flag `instances.operations`:
+// - `GET    /v1/instances/:id/settings`       → recusar ligações, ignorar grupos, sempre online,
+//   ler sozinho (guardadas pelo Zapet: o fornecedor não tem leitura).
+// - `PATCH  /v1/instances/:id/settings`       → muda só o que vier; produção vale no WhatsApp.
+// - `POST   /v1/instances/:id/numbers/check`  → quais números têm WhatsApp (até 50).
+//
 // Leituras (`GET`) passam pelo rate limit de leitura (F2-09, D-49): 50 req/s por key, com os
 // headers `RateLimit-*` em toda resposta depois da key. As escritas não gastam esse balde.
 //
@@ -28,13 +34,22 @@ import { ApiError } from '../errors.js';
 import { fromPublicId, toPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
 import { trackFunnel } from '../metrics/track.js';
-import { type RateLimitOptions, readRateLimit } from '../ratelimit/http.js';
+import { limitSend, type RateLimitOptions, readRateLimit } from '../ratelimit/http.js';
 import {
   type LiveEnv,
   type LiveProviderFactory,
   liveInstancesEnabled,
   whatsMiauFromEnv,
 } from './live.js';
+import { liveOperation, type OperationsOptions } from './operations.js';
+import {
+  checkNumbers,
+  parseCheckBody,
+  parseSettingsBody,
+  readSettings,
+  settingsTarget,
+  updateSettings,
+} from './options.js';
 import {
   connectInstance,
   createInstance,
@@ -61,6 +76,11 @@ export interface InstancesRoutesOptions extends ApiKeyAuthOptions {
   readonly onProviderAlert?: (alert: ProviderAlert) => void;
   /** Rate limit de leitura (D-49). Padrão: o binding `RATE_LIMIT`; sem ele, não limita. */
   readonly rateLimit?: RateLimitOptions;
+  /**
+   * Operações além do envio (F3-11): opções e verificação de números. Padrão: o mesmo provider
+   * de `live` e a flag `instances.operations`.
+   */
+  readonly operations?: OperationsOptions;
 }
 
 export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiKeyEnv> {
@@ -164,6 +184,43 @@ export function instancesRoutes(options: InstancesRoutesOptions = {}): Hono<ApiK
       live(c),
     );
     return send(c, instanceBody(instance));
+  });
+
+  // ---- Opções e verificação de números (F3-11, D-120) ----
+
+  const operations: OperationsOptions = {
+    provider: liveFactory,
+    onProviderAlert: onAlert,
+    ...options.operations,
+  };
+  const liveOp = (c: Context<ApiKeyEnv>, providerRef: string | null) =>
+    liveOperation(operations, c.env as LiveEnv | undefined, c.get('apiKey'), providerRef);
+
+  app.get('/:id/settings', async (c) => {
+    const auth = c.get('apiKey');
+    const instance = await settingsTarget(c.get('db'), auth, instanceIdParam(c));
+    return send(c, await readSettings(c.get('db'), auth, instance));
+  });
+
+  app.patch('/:id/settings', async (c) => {
+    const auth = c.get('apiKey');
+    const instance = await settingsTarget(c.get('db'), auth, instanceIdParam(c));
+    const changes = parseSettingsBody(await readJson(c.req.raw, false));
+    const live = instance.mode === 'live' ? liveOp(c, instance.providerRef) : null;
+    return send(c, await updateSettings(c.get('db'), auth, instance, changes, live));
+  });
+
+  app.post('/:id/numbers/check', async (c) => {
+    const auth = c.get('apiKey');
+    const instance = await settingsTarget(c.get('db'), auth, instanceIdParam(c));
+    const items = parseCheckBody(await readJson(c.req.raw, false));
+    const live = instance.mode === 'live' ? liveOp(c, instance.providerRef) : null;
+    if (live) {
+      // Consulta ao WhatsApp: gasta ficha do limite de envio da instância (D-49).
+      const limited = await limitSend(c, instance.id);
+      if (limited) return limited;
+    }
+    return send(c, { data: await checkNumbers(items, live) });
   });
 
   app.delete('/:id', async (c) => {

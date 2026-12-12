@@ -9,15 +9,31 @@ import type {
   ConnectOptions,
   ConnectResult,
   CreatedInstance,
+  InstanceOptions,
   InstanceState,
   InstanceStatus,
+  MessageKey,
+  NumberCheck,
   OutgoingMessage,
+  Presence,
   Provider,
   ProviderOperation,
   QrCode,
+  Recipient,
   SendResult,
 } from './types.js';
-import { assertOutgoingMessage, isE164 } from './validation.js';
+import {
+  assertDeletable,
+  assertEditText,
+  assertMessageKey,
+  assertOptions,
+  assertOutgoingMessage,
+  assertPhones,
+  assertPresence,
+  assertReadable,
+  assertRecipient,
+  isE164,
+} from './validation.js';
 
 /** PNG 1x1 válido: o fake não precisa de um QR legível. */
 const FAKE_QR: QrCode = {
@@ -42,10 +58,28 @@ export interface FakeSentMessage {
   readonly message: OutgoingMessage;
 }
 
+/** Operação além do envio aceita pelo fake (F3-11), para inspeção nos testes. */
+export type FakeOperation =
+  | { readonly kind: 'edit'; readonly message: MessageKey; readonly text: string }
+  | { readonly kind: 'delete'; readonly message: MessageKey }
+  | { readonly kind: 'read'; readonly messages: readonly MessageKey[] }
+  | { readonly kind: 'presence'; readonly to: Recipient; readonly presence: Presence };
+
+/** Opções de uma instância nova no fornecedor: tudo desligado. */
+export const DEFAULT_INSTANCE_OPTIONS: InstanceOptions = {
+  rejectCalls: false,
+  rejectCallMessage: null,
+  ignoreGroups: false,
+  alwaysOnline: false,
+  autoRead: false,
+};
+
 interface FakeInstance {
   state: InstanceState;
   phone: string | null;
   outbox: FakeSentMessage[];
+  operations: FakeOperation[];
+  options: InstanceOptions;
 }
 
 export class FakeProvider implements Provider {
@@ -55,6 +89,12 @@ export class FakeProvider implements Provider {
   readonly #failures = new Map<ProviderOperation, ProviderError[]>();
   readonly #autoConnect: { readonly phone: string } | undefined;
   readonly #now: () => Date;
+  /** Números sem WhatsApp (`checkNumbers`). */
+  readonly #unregistered = new Set<string>();
+  /** Número pedido → como o WhatsApp registrou (9º dígito, D-19). */
+  readonly #registeredAs = new Map<string, string>();
+  /** Foto de perfil por telefone ou endereço. */
+  readonly #pictures = new Map<string, string>();
   #seq = 0;
 
   constructor(options: FakeProviderOptions = {}) {
@@ -68,7 +108,13 @@ export class FakeProvider implements Provider {
   async create(): Promise<CreatedInstance> {
     this.#maybeFail('create');
     const ref = `fake_${this.#nextId()}`;
-    this.#instances.set(ref, { state: 'disconnected', phone: null, outbox: [] });
+    this.#instances.set(ref, {
+      state: 'disconnected',
+      phone: null,
+      outbox: [],
+      operations: [],
+      options: { ...DEFAULT_INSTANCE_OPTIONS },
+    });
     return { ref, state: 'disconnected' };
   }
 
@@ -131,7 +177,93 @@ export class FakeProvider implements Provider {
     this.#instances.delete(ref);
   }
 
+  async editText(ref: string, message: MessageKey, text: string): Promise<void> {
+    this.#maybeFail('edit');
+    const instance = this.#connected(ref);
+    assertMessageKey(message);
+    assertEditText(text);
+    if (!message.fromMe) {
+      throw new ProviderError('validation_failed', 'Só a mensagem da própria instância é editada.');
+    }
+    instance.operations.push({ kind: 'edit', message, text });
+  }
+
+  async deleteForEveryone(ref: string, message: MessageKey): Promise<void> {
+    this.#maybeFail('revoke');
+    const instance = this.#connected(ref);
+    assertDeletable(message);
+    instance.operations.push({ kind: 'delete', message });
+  }
+
+  async markRead(ref: string, messages: readonly MessageKey[]): Promise<void> {
+    this.#maybeFail('read');
+    const instance = this.#connected(ref);
+    assertReadable(messages);
+    instance.operations.push({ kind: 'read', messages: [...messages] });
+  }
+
+  async sendPresence(ref: string, to: Recipient, presence: Presence): Promise<void> {
+    this.#maybeFail('presence');
+    const instance = this.#connected(ref);
+    assertRecipient(to);
+    assertPresence(presence);
+    instance.operations.push({ kind: 'presence', to, presence });
+  }
+
+  async checkNumbers(ref: string, phones: readonly string[]): Promise<NumberCheck[]> {
+    this.#maybeFail('check');
+    this.#connected(ref);
+    assertPhones(phones);
+    return phones.map((phone) => {
+      const exists = !this.#unregistered.has(phone);
+      return {
+        phone,
+        exists,
+        whatsappPhone: exists ? (this.#registeredAs.get(phone) ?? phone) : null,
+      };
+    });
+  }
+
+  async profilePicture(ref: string, to: Recipient): Promise<string | null> {
+    this.#maybeFail('picture');
+    this.#connected(ref);
+    assertRecipient(to);
+    return this.#pictures.get('phone' in to ? to.phone : to.address) ?? null;
+  }
+
+  async updateOptions(ref: string, options: Partial<InstanceOptions>): Promise<void> {
+    this.#maybeFail('settings');
+    const instance = this.#get(ref);
+    assertOptions(options);
+    instance.options = { ...instance.options, ...options };
+  }
+
   // ---- Ganchos de teste (fora da interface `Provider`) ----
+
+  /** O número não tem WhatsApp (`checkNumbers`). */
+  simulateUnregistered(phone: string): void {
+    this.#unregistered.add(phone);
+  }
+
+  /** O WhatsApp registrou o número de outro jeito (ex.: sem o 9º dígito, D-19). */
+  simulateRegisteredAs(phone: string, whatsappPhone: string): void {
+    this.#registeredAs.set(phone, whatsappPhone);
+  }
+
+  /** Foto de perfil de um telefone (E.164) ou endereço. */
+  simulateProfilePicture(key: string, url: string): void {
+    this.#pictures.set(key, url);
+  }
+
+  /** Operações além do envio aceitas pela instância, na ordem. */
+  operations(ref: string): readonly FakeOperation[] {
+    return [...this.#get(ref).operations];
+  }
+
+  /** Opções atuais da instância no "fornecedor". */
+  optionsOf(ref: string): InstanceOptions {
+    return { ...this.#get(ref).options };
+  }
 
   /** O celular leu o QR (ou digitou o código): a instância conecta com este número. */
   simulateScan(ref: string, phone: string): void {
@@ -176,6 +308,14 @@ export class FakeProvider implements Provider {
     return instance;
   }
 
+  #connected(ref: string): FakeInstance {
+    const instance = this.#get(ref);
+    if (instance.state !== 'connected') {
+      throw new ProviderError('instance_disconnected', `Instância ${ref} não está conectada.`);
+    }
+    return instance;
+  }
+
   #maybeFail(operation: ProviderOperation): void {
     const error = this.#failures.get(operation)?.shift();
     if (error !== undefined) throw error;
@@ -190,4 +330,35 @@ export class FakeProvider implements Provider {
     const digits = this.#nextId().toUpperCase().padStart(8, '0');
     return `${digits.slice(0, 4)}-${digits.slice(4, 8)}`;
   }
+}
+
+/** Operações da F3-11 na interface `Provider` (tudo além de criar, conectar e enviar). */
+export type ProviderMessagingOperations = Pick<
+  Provider,
+  | 'editText'
+  | 'deleteForEveryone'
+  | 'markRead'
+  | 'sendPresence'
+  | 'checkNumbers'
+  | 'profilePicture'
+  | 'updateOptions'
+>;
+
+/**
+ * Para provider de teste montado à mão sobre outro (ex.: o `FakeProvider` com refs `zp_...`):
+ * repassa as operações da F3-11 traduzindo a ref, sem cada teste repetir os sete métodos.
+ */
+export function delegateOperations(
+  target: Provider,
+  mapRef: (ref: string) => string = (ref) => ref,
+): ProviderMessagingOperations {
+  return {
+    editText: (ref, message, text) => target.editText(mapRef(ref), message, text),
+    deleteForEveryone: (ref, message) => target.deleteForEveryone(mapRef(ref), message),
+    markRead: (ref, messages) => target.markRead(mapRef(ref), messages),
+    sendPresence: (ref, to, presence) => target.sendPresence(mapRef(ref), to, presence),
+    checkNumbers: (ref, phones) => target.checkNumbers(mapRef(ref), phones),
+    profilePicture: (ref, to) => target.profilePicture(mapRef(ref), to),
+    updateOptions: (ref, options) => target.updateOptions(mapRef(ref), options),
+  };
 }

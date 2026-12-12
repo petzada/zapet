@@ -130,7 +130,71 @@ export type ProviderOperation =
   | 'status'
   | 'send'
   | 'disconnect'
-  | 'delete';
+  | 'delete'
+  | 'edit'
+  | 'revoke'
+  | 'read'
+  | 'presence'
+  | 'check'
+  | 'picture'
+  | 'settings';
+
+/**
+ * Uma mensagem já existente no WhatsApp, para editar, apagar para todos ou marcar como lida
+ * (F3-11, D-120). Tudo opaco: a API monta a partir do que o próprio provider entregou (o
+ * `providerMessageId` do envio ou do evento, o `address` do chat).
+ */
+export interface MessageKey {
+  /** Conversa da mensagem. */
+  readonly chat: Recipient;
+  /** Id da mensagem no fornecedor (`SendResult.providerMessageId` ou o do evento). */
+  readonly providerMessageId: string;
+  /** A mensagem foi enviada pela própria instância. */
+  readonly fromMe: boolean;
+  /** Em grupo, quem mandou (mensagem recebida). Obrigatório para apagar ou ler a de outro membro. */
+  readonly sender?: Recipient;
+}
+
+/** "Digitando…" ou "gravando áudio…" num chat (D-120). */
+export interface Presence {
+  readonly kind: 'typing' | 'recording';
+  /** Quanto tempo o aviso fica no chat, em ms. */
+  readonly durationMs: number;
+}
+
+/** Resultado de `checkNumbers`, na mesma ordem dos números pedidos. */
+export interface NumberCheck {
+  /** O número pedido, em E.164. */
+  readonly phone: string;
+  /** O número tem WhatsApp. */
+  readonly exists: boolean;
+  /**
+   * O número como o WhatsApp o registrou (E.164), que pode diferir do pedido no 9º dígito
+   * (D-19). `null` se não existe ou se o fornecedor não informou.
+   */
+  readonly whatsappPhone: string | null;
+}
+
+/** Opções da instância (D-120). O fornecedor só aceita mudar, não ler: quem lê é o Zapet. */
+export interface InstanceOptions {
+  /** Recusa ligações recebidas. */
+  readonly rejectCalls: boolean;
+  /** Mensagem automática ao recusar uma ligação; `null` remove. */
+  readonly rejectCallMessage: string | null;
+  /** Não entrega eventos de grupos. */
+  readonly ignoreGroups: boolean;
+  /** Mantém a conta "online". */
+  readonly alwaysOnline: boolean;
+  /** Marca as mensagens recebidas como lidas sozinho. */
+  readonly autoRead: boolean;
+}
+
+/** Limites das operações (constantes no código, D-110). */
+export const MAX_NUMBERS_PER_CHECK = 50;
+export const MAX_MESSAGES_PER_READ = 50;
+export const MAX_PRESENCE_MS = 60_000;
+export const MIN_PRESENCE_MS = 500;
+export const MAX_REJECT_CALL_MESSAGE = 500;
 
 /**
  * Sinal operacional que a implementação levanta sem interromper a chamada, para a API disparar o
@@ -183,4 +247,27 @@ export interface Provider {
 
   /** Apaga a instância de vez. Idempotente: ref inexistente conta como feito (D-122.6). */
   delete(ref: string): Promise<void>;
+
+  // ---- Operações além do envio (F3-11, D-120). Todas exigem `connected`, menos `updateOptions`.
+
+  /** Troca o texto de uma mensagem de texto enviada pela instância. */
+  editText(ref: string, message: MessageKey, text: string): Promise<void>;
+
+  /** Apaga para todos. Recebida só em grupo, com `sender`. */
+  deleteForEveryone(ref: string, message: MessageKey): Promise<void>;
+
+  /** Marca mensagens recebidas como lidas (o tique azul para quem mandou). */
+  markRead(ref: string, messages: readonly MessageKey[]): Promise<void>;
+
+  /** Mostra "digitando…" ou "gravando áudio…" no chat. */
+  sendPresence(ref: string, to: Recipient, presence: Presence): Promise<void>;
+
+  /** Quais números têm WhatsApp, na ordem pedida. Até `MAX_NUMBERS_PER_CHECK`. */
+  checkNumbers(ref: string, phones: readonly string[]): Promise<NumberCheck[]>;
+
+  /** URL https da foto de perfil do contato ou grupo; `null` sem foto ou escondida. */
+  profilePicture(ref: string, to: Recipient): Promise<string | null>;
+
+  /** Muda as opções da instância (só os campos dados). Não exige `connected`. */
+  updateOptions(ref: string, options: Partial<InstanceOptions>): Promise<void>;
 }
