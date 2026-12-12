@@ -53,6 +53,8 @@ export interface PlanInfo {
 /** Plano e uso da franquia de produção, para o cabeçalho e para "Nova instância". */
 export interface PlanSummary {
   readonly tenantStatus: 'active' | 'suspended';
+  /** Por que a conta está suspensa (pagamento ou pausa de segurança); `null` se ativa. */
+  readonly suspensionReason: 'payment' | 'abuse' | null;
   readonly plan: PlanInfo | null;
   readonly liveInstances: number;
   readonly next: DashboardNextInstance;

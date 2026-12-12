@@ -25,6 +25,7 @@ import {
   type DashboardInstanceQrBody,
   type DashboardInstancesSummaryBody,
   type DashboardNextInstance,
+  type DashboardSuspensionReason,
   type InstanceSettingsBody,
 } from '@zapet/contracts';
 import { type Db, isUuid, loadPlan } from '@zapet/db';
@@ -320,18 +321,24 @@ async function reload(db: Db, tenantId: string, instance: Instance): Promise<Das
 /** Plano, franquia e situação da conta, pelas regras de `@zapet/billing` (D-133, D-134, D-86). */
 export async function summary(db: Db, tenantId: string): Promise<DashboardInstancesSummaryBody> {
   const [tenant] = await db.withTenant(tenantId, (tx) =>
-    tx.query<{ status: 'active' | 'suspended'; live: number }>(
+    tx.query<{ status: 'active' | 'suspended'; live: number; abuse: boolean }>(
       `SELECT t.status,
-              (SELECT count(*)::int FROM instances WHERE tenant_id = $1 AND mode = 'live') AS live
+              (SELECT count(*)::int FROM instances WHERE tenant_id = $1 AND mode = 'live') AS live,
+              EXISTS (SELECT 1 FROM abuse_pauses p
+                       WHERE p.tenant_id = $1 AND p.resumed_at IS NULL) AS abuse
          FROM tenants t WHERE t.id = $1`,
       [tenantId],
     ),
   );
   const snapshot = await loadPlan(db, tenantId);
   const tenantStatus = tenant?.status ?? 'active';
+  // Pausa aberta do kill-switch (F6-05) é segurança; sem ela, a suspensão é por pagamento.
+  const suspensionReason: DashboardSuspensionReason | null =
+    tenantStatus === 'suspended' ? (tenant?.abuse ? 'abuse' : 'payment') : null;
   if (!snapshot) {
     return {
       tenant_status: tenantStatus,
+      suspension_reason: suspensionReason,
       plan: null,
       live_instances: Number(tenant?.live ?? 0),
       next: 'no_plan',
@@ -341,6 +348,7 @@ export async function summary(db: Db, tenantId: string): Promise<DashboardInstan
   const next: DashboardNextInstance = decideNewInstance(state, usage).kind;
   return {
     tenant_status: tenantStatus,
+    suspension_reason: suspensionReason,
     plan: {
       id: state.plan,
       name: planName(state.plan),

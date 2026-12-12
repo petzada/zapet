@@ -307,7 +307,7 @@ describe('Instâncias pelo painel (F3-20)', () => {
     );
     try {
       const summary = await (await call(ana, 'GET', `${PATH}/summary`)).json();
-      expect(summary).toMatchObject({ tenant_status: 'suspended' });
+      expect(summary).toMatchObject({ tenant_status: 'suspended', suspension_reason: 'payment' });
       await expectProblem(
         await call(ana, 'POST', `${PATH}/${id}/connect`),
         403,
@@ -317,6 +317,33 @@ describe('Instâncias pelo painel (F3-20)', () => {
       await db.withTenant(ana.tenantId, (tx) =>
         tx.query(`UPDATE tenants SET status = 'active' WHERE id = $1`, [ana.tenantId]),
       );
+    }
+    const active = await (await call(ana, 'GET', `${PATH}/summary`)).json();
+    expect(active).toMatchObject({ tenant_status: 'active', suspension_reason: null });
+  });
+
+  it('suspensa pelo kill-switch: o motivo é segurança, só para a conta pausada', async () => {
+    await db.withTenant(ana.tenantId, async (tx) => {
+      await tx.query(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, [ana.tenantId]);
+      await tx.query(
+        `INSERT INTO abuse_pauses (tenant_id, signal, observed, threshold, window_seconds)
+         VALUES ($1, 'new_number', 151, 150, 86400)`,
+        [ana.tenantId],
+      );
+    });
+    try {
+      const summary = await (await call(ana, 'GET', `${PATH}/summary`)).json();
+      expect(summary).toMatchObject({ tenant_status: 'suspended', suspension_reason: 'abuse' });
+      const other = await (await call(bia, 'GET', `${PATH}/summary`)).json();
+      expect(other).toMatchObject({ tenant_status: 'active', suspension_reason: null });
+    } finally {
+      await db.withTenant(ana.tenantId, async (tx) => {
+        await tx.query(
+          `UPDATE abuse_pauses SET resumed_at = now(), resumed_by = 'teste' WHERE tenant_id = $1`,
+          [ana.tenantId],
+        );
+        await tx.query(`UPDATE tenants SET status = 'active' WHERE id = $1`, [ana.tenantId]);
+      });
     }
   });
 

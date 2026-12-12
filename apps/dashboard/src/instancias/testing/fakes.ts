@@ -165,6 +165,7 @@ export function fakeLiveInstances(now: Date = new Date()): readonly PanelInstanc
 /** Quadro 01: Agentes 10 + 2 extras, todas as vagas em uso. */
 export const fakeLiveSummary: PlanSummary = {
   tenantStatus: 'active',
+  suspensionReason: null,
   plan: {
     id: 'agents_10',
     name: 'Agentes 10',
@@ -276,6 +277,7 @@ export function createFakeInstancias(options: FakeInstanciasOptions = {}): FakeI
   let state = [...(options.instances ?? fakeInstances)];
   let summary: PlanSummary = options.summary ?? {
     tenantStatus: 'active',
+    suspensionReason: null,
     plan: null,
     liveInstances: 0,
     next: 'no_plan',

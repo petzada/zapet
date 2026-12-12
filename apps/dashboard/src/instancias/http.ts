@@ -114,6 +114,7 @@ export function toSettings(body: InstanceSettingsBody): InstanceSettings {
 export function toSummary(body: DashboardInstancesSummaryBody): PlanSummary {
   return {
     tenantStatus: body.tenant_status,
+    suspensionReason: body.suspension_reason ?? null,
     plan: body.plan && {
       id: body.plan.id,
       name: body.plan.name,

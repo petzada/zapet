@@ -53,6 +53,7 @@ const toast = () => document.querySelector<HTMLElement>('.instancias .toast');
 /** Plano com vagas livres (API, 3 números) e uma instância já conectada. */
 const roomy: PlanSummary = {
   tenantStatus: 'active',
+  suspensionReason: null,
   plan: { id: 'api', name: 'API', included: 3, extras: 0, extrasLimit: 5, retentionDays: 7 },
   liveInstances: 1,
   next: 'included',
@@ -191,7 +192,9 @@ describe('quadro 02: primeira vez em produção', () => {
 
 describe('quadro 04: conta suspensa', () => {
   it('faixa no topo, criar travado e as instâncias desligadas', async () => {
-    open({ summary: { ...fakeLiveSummary, tenantStatus: 'suspended' } });
+    open({
+      summary: { ...fakeLiveSummary, tenantStatus: 'suspended', suspensionReason: 'payment' },
+    });
     const card = await list();
 
     const banner = screen.getAllByRole('alert')[0] as HTMLElement;
@@ -204,6 +207,25 @@ describe('quadro 04: conta suspensa', () => {
     const panel = await detail('Atendimento Loja Centro');
     expect(within(panel).getByText(/Desligada por falta de pagamento\./)).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: 'Renomear' })).toBeNull();
+  });
+
+  it('pausa do kill-switch: fala em segurança e manda ao suporte, sem citar pagamento', async () => {
+    open({
+      summary: { ...fakeLiveSummary, tenantStatus: 'suspended', suspensionReason: 'abuse' },
+    });
+    const card = await list();
+
+    const banner = screen.getAllByRole('alert')[0] as HTMLElement;
+    expect(banner.textContent).toContain('Pausamos o envio por segurança. Fale com o suporte.');
+    expect(banner.textContent).not.toContain('pagamento');
+    expect(
+      within(banner).getByRole('link', { name: 'Falar com o suporte' }).getAttribute('href'),
+    ).toBe('/ajuda');
+    expect(screen.getByRole('button', { name: 'Nova instância' })).toHaveProperty('disabled', true);
+    expect(within(card).queryByText(/falta de pagamento/)).toBeNull();
+    const panel = await detail('Atendimento Loja Centro');
+    expect(within(panel).getByText(/Pausamos o envio por segurança\./)).toBeTruthy();
+    expect(within(panel).queryByText(/pagamento/)).toBeNull();
   });
 });
 

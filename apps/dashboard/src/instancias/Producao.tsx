@@ -176,6 +176,8 @@ export function Producao({ api, toastMs, now: clock, qrRefreshSeconds }: Produca
 
   const summary = data?.summary ?? null;
   const suspended = summary?.tenantStatus === 'suspended';
+  // Pausa do kill-switch (F6-05): o texto é de segurança, nunca de pagamento.
+  const abuse = suspended && summary?.suspensionReason === 'abuse';
   const plan = summary?.plan ?? null;
 
   const projectName = (id: string): string =>
@@ -232,22 +234,39 @@ export function Producao({ api, toastMs, now: clock, qrRefreshSeconds }: Produca
     </div>
   );
 
-  const banner = suspended && (
-    <div className="banner err" role="alert">
-      <span className="bi">
-        <Icon name="alert" />
-      </span>
-      <span className="bt">
-        <b>Seus números foram desligados por falta de pagamento.</b> Mensagens, configurações e
-        chaves estão guardadas. Pague e escaneie o QR de novo para voltar.
-      </span>
-      <span className="ba">
-        <Link className="btn dan sm" to={paths.conta}>
-          Pagar a fatura
-        </Link>
-      </span>
-    </div>
-  );
+  const banner =
+    suspended &&
+    (abuse ? (
+      <div className="banner err" role="alert">
+        <span className="bi">
+          <Icon name="alert" />
+        </span>
+        <span className="bt">
+          <b>Pausamos o envio por segurança.</b> Fale com o suporte. Mensagens, configurações e
+          chaves estão guardadas.
+        </span>
+        <span className="ba">
+          <Link className="btn dan sm" to={paths.ajuda}>
+            Falar com o suporte
+          </Link>
+        </span>
+      </div>
+    ) : (
+      <div className="banner err" role="alert">
+        <span className="bi">
+          <Icon name="alert" />
+        </span>
+        <span className="bt">
+          <b>Seus números foram desligados por falta de pagamento.</b> Mensagens, configurações e
+          chaves estão guardadas. Pague e escaneie o QR de novo para voltar.
+        </span>
+        <span className="ba">
+          <Link className="btn dan sm" to={paths.conta}>
+            Pagar a fatura
+          </Link>
+        </span>
+      </div>
+    ));
 
   if (failed !== null) {
     return (
@@ -412,6 +431,7 @@ export function Producao({ api, toastMs, now: clock, qrRefreshSeconds }: Produca
       instance={instance}
       projectName={projectName(instance.projectId)}
       suspended={suspended}
+      abuse={abuse}
       tab={tab}
       onTab={setTab}
       now={now}
@@ -555,7 +575,12 @@ export function Producao({ api, toastMs, now: clock, qrRefreshSeconds }: Produca
                       </span>
                       <span className="sub">
                         <span className="ptag">{projectName(instance.projectId)}</span>
-                        <RowSub instance={instance} suspended={suspended} now={now()} />
+                        <RowSub
+                          instance={instance}
+                          suspended={suspended}
+                          abuse={abuse}
+                          now={now()}
+                        />
                       </span>
                     </span>
                     <Status instance={instance} suspended={suspended} />
@@ -695,13 +720,16 @@ function Status({ instance, suspended }: StatusProps) {
 function RowSub({
   instance,
   suspended,
+  abuse,
   now,
 }: {
   readonly instance: PanelInstance;
   readonly suspended: boolean;
+  readonly abuse: boolean;
   readonly now: Date;
 }) {
-  if (suspended) return <>Desligada por falta de pagamento</>;
+  if (suspended)
+    return <>{abuse ? 'Envio pausado por segurança' : 'Desligada por falta de pagamento'}</>;
   if (instance.status === 'connected' && instance.phone) {
     return <span className="mono">{instance.phone}</span>;
   }
@@ -718,6 +746,8 @@ interface DetailProps {
   readonly instance: PanelInstance;
   readonly projectName: string;
   readonly suspended: boolean;
+  /** Suspensa pelo kill-switch (pausa de segurança), não por pagamento. */
+  readonly abuse: boolean;
   readonly tab: Tab;
   readonly onTab: (tab: Tab) => void;
   readonly now: () => Date;
@@ -795,10 +825,17 @@ function Detail(props: DetailProps) {
           <>
             {suspended ? (
               <div className="notice">
-                <span>
-                  <b>Desligada por falta de pagamento.</b> Depois de pagar, esta instância volta a
-                  mostrar o QR. As conversas e os contatos continuam aqui.
-                </span>
+                {props.abuse ? (
+                  <span>
+                    <b>Pausamos o envio por segurança.</b> Fale com o suporte. As conversas e os
+                    contatos continuam aqui.
+                  </span>
+                ) : (
+                  <span>
+                    <b>Desligada por falta de pagamento.</b> Depois de pagar, esta instância volta a
+                    mostrar o QR. As conversas e os contatos continuam aqui.
+                  </span>
+                )}
               </div>
             ) : connecting ? (
               <Connect
@@ -1240,7 +1277,9 @@ function DeletedDetail({ api, item, summary, projectName, onRestored }: DeletedD
   }
 
   const note = suspended
-    ? 'Restaurar volta depois que o pagamento cair.'
+    ? summary.suspensionReason === 'abuse'
+      ? 'Restaurar volta quando o suporte liberar a conta.'
+      : 'Restaurar volta depois que o pagamento cair.'
     : canRestore
       ? `Usa 1 das suas ${freeSlots(free)}.`
       : 'Sem vaga livre: vira extra, pago antes de restaurar. Veja o plano em Conta e faturas.';

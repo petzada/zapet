@@ -27,6 +27,7 @@ describe('Instâncias do painel (F2-24, F3-20)', () => {
     expect(
       isDashboardInstancesSummaryBody({
         tenant_status: 'active',
+        suspension_reason: null,
         plan: null,
         live_instances: 0,
         next: 'no_plan',
@@ -35,6 +36,7 @@ describe('Instâncias do painel (F2-24, F3-20)', () => {
     expect(
       isDashboardInstancesSummaryBody({
         tenant_status: 'suspended',
+        suspension_reason: 'abuse',
         plan: {
           id: 'agents_10',
           name: 'Agentes 10',
@@ -50,9 +52,19 @@ describe('Instâncias do painel (F2-24, F3-20)', () => {
     expect(
       isDashboardInstancesSummaryBody({
         tenant_status: 'active',
+        suspension_reason: null,
         plan: null,
         live_instances: 0,
         next: 'talvez',
+      }),
+    ).toBe(false);
+    expect(
+      isDashboardInstancesSummaryBody({
+        tenant_status: 'suspended',
+        suspension_reason: 'fraude',
+        plan: null,
+        live_instances: 0,
+        next: 'no_plan',
       }),
     ).toBe(false);
   });

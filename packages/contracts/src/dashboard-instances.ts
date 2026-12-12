@@ -92,10 +92,18 @@ export interface DashboardInstancesPlanBody {
   readonly retention_days: number;
 }
 
+/**
+ * Por que a conta está suspensa: `payment` (falta de pagamento, quadro 04) ou `abuse` (pausa do
+ * kill-switch da F6-05, com uma linha aberta em `abuse_pauses`). `null` com a conta ativa.
+ */
+export type DashboardSuspensionReason = 'payment' | 'abuse';
+
 /** Plano e uso da franquia de instâncias de produção, para o cabeçalho da tela. */
 export interface DashboardInstancesSummaryBody {
-  /** `suspended`: os números foram desligados por falta de pagamento (quadro 04). */
+  /** `suspended`: os números foram desligados (o motivo vem em `suspension_reason`). */
   readonly tenant_status: 'active' | 'suspended';
+  /** Motivo da suspensão; `null` com a conta ativa. */
+  readonly suspension_reason: DashboardSuspensionReason | null;
   /** `null`: a conta ainda não tem plano. */
   readonly plan: DashboardInstancesPlanBody | null;
   /** Instâncias de produção em uso (as de teste não contam na franquia). */
@@ -179,6 +187,13 @@ export function isDashboardInstancesSummaryBody(
 ): value is DashboardInstancesSummaryBody {
   if (!isObject(value)) return false;
   if (value.tenant_status !== 'active' && value.tenant_status !== 'suspended') return false;
+  if (
+    value.suspension_reason !== null &&
+    value.suspension_reason !== 'payment' &&
+    value.suspension_reason !== 'abuse'
+  ) {
+    return false;
+  }
   if (typeof value.live_instances !== 'number') return false;
   if (
     !['included', 'extra_required', 'extras_limit_reached', 'contact_sales', 'no_plan'].includes(
