@@ -2,7 +2,7 @@
 
 > Fonte das decisões: [SPEC.md](SPEC.md) (`D-xx`), [REVISAO.md](REVISAO.md) e [DESIGN.md](DESIGN.md).
 > Telas aprovadas: `design/telas/*.html`. Tokens e componentes: `design/tokens.css` e `design/components.css`.
-> Criado em 10/12/2026, com as decisões até a D-131 aplicadas. **O andamento vive nas issues do GitHub** (`petzada/zapet`, uma issue por fatia, milestone por fase); este arquivo é a definição das fatias.
+> Criado em 10/12/2026, com as decisões até a D-131 aplicadas; a F8 (linha Agentes) entrou em 12/12/2026 com as D-132 a D-144. **O andamento vive nas issues do GitHub** (`petzada/zapet`, uma issue por fatia, milestone por fase); este arquivo é a definição das fatias.
 
 ---
 
@@ -199,6 +199,27 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 | F7-06 | Abrir o cadastro (flag da F2-14) e trocar o botão do site para "Começar teste grátis" | D-66, D-97 |
 
 ---
+
+### F8 · Linha Agentes (Rodada 23, D-132 a D-144)
+
+Entra no beta fechado junto com a F4. As fatias abaixo **refazem** partes já entregues (F1-01, F1-02, F3-04, F3-06, F4-02) para a escada nova; o resto é novo. Fatias com tela pedem o quadro em `design/telas` antes (F8-00).
+
+| ID | Faz | Depende de | Área | Pronto quando | Refs |
+|---|---|---|---|---|---|
+| F8-00 | Design das telas novas: Agentes (lista, criar por modelo, instruções, base de conhecimento, ferramentas, testar no sandbox, ligar/desligar, uso da franquia), planos e preços na escada nova, add-ons de retenção, busca na Inbox | — | `design/telas` | Quadros aprovados pelo fundador no PR, nos dois temas e em 390 px | D-133, D-135, D-136, D-140, DESIGN.md |
+| F8-01 | Escada nova em `packages/pricing` e `packages/billing`: API por número (R$ 37, quantidade livre), Agentes 1/3/10 (R$ 97/197/497), extra pelo unitário, add-ons de retenção do plano (R$ 9,90 e R$ 19,90), recursos por degrau como dados; migração dos planos antigos | — | `packages/pricing`, `packages/billing`, `packages/db` | Testes do recomendador e da franquia com a escada nova; nenhum preço solto fora do pacote | D-133, D-134, D-135, D-140 |
+| F8-02 | Retenção por instância (7/30/90) gravada na instância, leitura filtrada pelo corte da instância, limpeza diária em lotes (partições mensais como teto de 90 dias) e busca de texto em `GET /v1/instances/{id}/messages?q=` | F8-01 | `apps/api/inbox`, `packages/db`, `packages/contracts` | Testes: instância de 7 dias não lê o 8º dia; limpeza apaga só o vencido; busca acha por trecho; tenant B não vê tenant A | D-140, D-93.14 |
+| F8-03 | Contrato e cadastro do agente: `/v1/agents` (CRUD) ligado a instâncias, modelo de agente, instruções, horário, ferramentas ligadas, roteamento entre agentes (Agentes 3+); limites do degrau validados no servidor | F8-01 | `packages/contracts`, `apps/api/agents`, `packages/db` | Contrato na OpenAPI; testes de limite por degrau (1 agente por número no Agentes 1) | D-132, D-135, D-138 |
+| F8-04 | Execução do agente: consome `message.received`, junta mensagens em sequência, chama o Haiku com as tools, responde; pausa na conversa quando o dono responde pelo celular (`source: phone`); início por gatilho (`POST …/agents/{id}/start`); conta clientes atendidos no mês, tolerância de 20% e parada; grava tokens por tenant e mês (como `uso_por_mes` do Garimpo); conteúdo nunca em log | F8-03 | `apps/api/agent-runtime`, `packages/db` | Testes com modelo fake: resposta, transbordo, gatilho, parada em 120%; prova real no tenant interno | D-136, D-138, D-37, D-40 |
+| F8-05 | Ferramentas do agente: base de conhecimento (texto e arquivos), transbordo, chamar o sistema do cliente (URL do cliente, resposta validada), Google Agenda (OAuth Google), salvar lead e etiquetas; liberadas por degrau | F8-04 | `apps/api/agent-tools`, `packages/db` | Testes de cada ferramenta com fakes e do bloqueio por degrau; Agenda provada no tenant interno | D-135, D-138 |
+| F8-06 | Grupos e comunidades na API (no formato do Zapet, sobre `/group/*` e `/community/*`) e menção em grupo para o agente (`contextInfo.mentionedJid`, incluindo `@lid` do próprio número) | F3-01 | `packages/provider`, `apps/api/groups`, `packages/contracts` | Contrato na OpenAPI; prova real de criar grupo, adicionar, avisar e da menção chegando | D-138, D-139 |
+| F8-07 | MCP do agente: tools para criar, ajustar, testar no sandbox e ligar o agente, e ver o uso da franquia | F8-03, F5-03 | `apps/api/mcp` | Agente criado e testado de ponta a ponta pelo Claude Code no sandbox | D-132, D-94 |
+| F8-08 | Painel: tela Agentes, uso da franquia, add-ons de retenção e busca na Inbox | F8-00, F8-03, F8-02 | `apps/dashboard/agentes`, `apps/dashboard/inbox` | Quadros da F8-00 batem | F8-00 |
+| F8-09 | Site na escada nova: preços, recomendador, comparativo, FAQ de cobrança, "modelo de ponta" sem nome de modelo, páginas por público | F8-00, F8-01 | `apps/web` | Quadros de preços da F8-00 batem; nenhum texto cita o modelo da Agência | D-133, D-144 |
+| F8-10 | Bancada de custo do agente: conversas curtas, médias, longas e com base de conhecimento grande, rodadas no Haiku real; relatório de custo por cliente atendido para fechar a D-136 | F8-04 | `apps/api/agent-runtime/bancada` | Relatório anexado ao PR e decisão do fundador sobre franquia e preço | D-136 |
+| F8-11 | Textos legais com o agente: termos, privacidade e DPA cobrindo o agente que lê conversas, dados sensíveis (art. 11) e a Anthropic como suboperadora | F4-09 | `apps/web/legal`, `packages/contracts` | Fundador aprovou no PR; versão nova do clickwrap gravada | D-143, D-61 |
+
+> O id do modelo da Agência vem de variável de ambiente (secret), nunca de constante no código: o repositório é público (D-110) e o modelo não é divulgado (D-133).
 
 ## 4. Paralelismo sugerido
 
