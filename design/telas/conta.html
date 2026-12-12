@@ -85,7 +85,7 @@ B.push(board('01','assinatura','plano, próxima cobrança, pagamento, uso de ins
   <div class="kv"><div class="r"><span>Próxima cobrança</span><b>05/01 · R$ 606,30</b><span></span></div>${kvPay()}
     <div class="r"><span>Uso</span><span class="use"><i><b style="width:100%"></b></i><b>12 de 10 instâncias · 2 extras</b></span><span></span></div>
     <div class="r"><span>Clientes atendidos</span><span class="use"><i><b style="width:65.5%"></b></i><b>5.240 de 8.000 · ciclo de 05/12 a 04/01</b></span><span></span></div></div>
-  <div class="note-info">${ic('spark')}<span>Com 12 instâncias, vale conversar sobre o plano Agência. <a>Falar com vendas</a></span></div></div>
+  <div class="note-info">${ic('spark')}<span>A partir de 16 números, vale conversar sobre o plano Agência. <a>Falar com vendas</a></span></div></div>
   <div class="blk"><div class="acts2"><button class="btn sec">Mudar de plano</button><span class="grow"></span><button class="btn gho">Cancelar assinatura</button></div></div>
   <div class="blk"><div><b style="font-size:16px">Histórico das conversas</b><p class="hint2" style="margin:4px 0 12px">Quanto tempo a Inbox, a busca e a API guardam. Vale para os 12 números, texto e mídia.</p></div><div class="opts"><div class="opt"><div><b>7 dias</b><span>Incluído no plano</span></div></div><div class="opt s"><div><b>30 dias</b><span>Seu histórico atual</span></div><div class="price">R$ 9,90<small>por mês</small></div></div><div class="opt"><div><b>90 dias</b><span>Hoje: R$ 9,00 pró-rata</span></div><div class="price">R$ 19,90<small>por mês</small></div></div></div></div>`)));
 
@@ -94,8 +94,8 @@ const stx = { paid:'<span class="status s-ok"><span class="dot"></span>Paga</spa
 const nf = { dl:'', ask:'', wait:'', pay:'<button class="btn sec sm">Pagar</button>', none:'<span class="muted2">—</span>', refund:'<button class="btn sec sm">Pedir reembolso</button>' };
 const invRow = ([d,desc,v,s,a]) => `<div class="r"><span class="d">${d}</span><span class="desc">${desc}</span><span class="v">${v}</span><span>${stx[s]}</span><span class="a">${nf[a]}</span></div>`;
 const INV = [
-  ['05/12/26','Agentes 10 + 2 extras','R$ 606,30','paid','ask'],
-  ['05/11/26','Agentes 10 + 2 extras','R$ 606,30','paid','wait'],
+  ['05/12/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','paid','ask'],
+  ['05/11/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','paid','wait'],
   ['05/10/26','Agentes 10 + 1 extra + histórico 30 dias','R$ 556,60','paid','dl'],
   ['05/09/26','Upgrade de Agentes 3 para Agentes 10','R$ 497,00','paid','dl'],
   ['05/08/26','Agentes 3','R$ 197,00','paid','dl'],
@@ -139,7 +139,7 @@ B.push(`<div><div class="blabel">S1 · Conta · variações <span>— o que muda
   ${S('Sem plano (modo teste)','Vazio padrão com o caminho para o checkout.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><img class="sm" src="../mascote/curioso.png" alt=""><h3>Você ainda está no sandbox</h3><p>Teste à vontade. Quando quiser um número de verdade, são 7 dias grátis.</p><div class="acts"><button class="btn pri">Conectar meu WhatsApp de verdade</button></div></div>`))}
   ${S('Mudança agendada','Vinda de Mudar de plano.', card(`<div class="note-warn">${ic('clock')}<span><b>Muda para API (R$ 370/mês) em 05/01.</b> Até lá, nada muda. Nesse dia os agentes desligam e ficam guardados.</span><button class="btn sec sm">Cancelar mudança</button></div>`))}
   ${S('Cancelada','Funciona até o fim do período pago (D-46).', card(`${subTop('Agentes 10','R$ 606,30','<span class="status s-idle"><span class="dot"></span>Cancelada</span>','Funciona até 05/01 · nada mais será cobrado')}<div class="note-info">${ic('clock')}<span>Depois de 05/01 a API pausa, e os números são desligados 3 dias depois. <a>Exportar Inbox</a></span><button class="btn pri sm">Reativar assinatura</button></div>`))}
-  ${S('Conta suspensa','Faixa da suspensão + atalho para a página de pagar.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Fatura de 05/12 em aberto.</span><span class="ba"><button class="btn dan sm">Pagar R$ 606,30</button></span></div>${invList([['05/12/26','Agentes 10 + 2 extras','R$ 606,30','open','pay'],INV[1]])}`))}
+  ${S('Conta suspensa','Faixa da suspensão + atalho para a página de pagar.', card(`<div class="banner err"><span class="bi">${ic('alert')}</span><span class="bt"><b>API pausada por falta de pagamento.</b> Fatura de 05/12 em aberto.</span><span class="ba"><button class="btn dan sm">Pagar R$ 606,30</button></span></div>${invList([['05/12/26','Agentes 10 + 2 extras + histórico 30 dias','R$ 606,30','open','pay'],INV[1]])}`))}
   ${S('Reembolso possível','Só a 1ª cobrança, até 7 dias, uma vez (D-38). O botão some depois do prazo.', card(`${invList([['09/12/26','API · 1ª cobrança','R$ 37,00','paid','refund']])}<p class="hint2" style="font-size:13px;margin:0">Pode pedir reembolso até 16/12.</p>`))}
   ${S('Reembolsada','Linha fica no histórico.', card(invList([['09/12/26','API · 1ª cobrança · estornado em 10/12','R$ 37,00','ref','none']])))}
   ${S('Faturas vazias (trial)','Diz quando sai a primeira.', card(`<div class="empty" style="box-shadow:none;padding:16px 0"><h3>Nenhuma fatura ainda</h3><p>A primeira sai em 16/12, quando o trial acaba: R$ 37,00 no Pix Automático.</p></div>`))}
