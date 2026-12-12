@@ -338,6 +338,23 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
       hint: 'Peça um link novo para quem te enviou este.',
     },
   },
+  plan_upgrade_required: {
+    summary: 'O que você pediu é de um plano acima do da sua conta.',
+    causes: [
+      'Você tentou criar ou ligar um agente de IA no plano API, que não tem agente.',
+      'No Agentes 1, você tentou pôr um segundo agente no mesmo número, dividir o número por horário ou assunto, ou ligar uma ferramenta de integração.',
+    ],
+    fixes: [
+      'Mude de plano no painel, em Plano. O `hint` da resposta diz qual plano libera o recurso.',
+      'Sem mudar de plano, ajuste o pedido ao que o seu plano tem (ex.: um agente por número no Agentes 1).',
+    ],
+    retry: 'Depois de mudar de plano, a mesma chamada funciona.',
+    example: {
+      detail: 'O plano API não tem agente de IA.',
+      instance: '/v1/agents',
+      hint: 'Mude para um plano Agentes no painel, em Plano: a partir de R$ 97/mês com 1 número. Os agentes guardados voltam desligados.',
+    },
+  },
 };
 
 /** O problem+json de exemplo de um `code`, igual ao que a API devolve. */

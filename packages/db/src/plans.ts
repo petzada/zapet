@@ -12,6 +12,7 @@ import {
   type NewInstanceDecision,
   type PlanState,
   type PlanUsage,
+  requiredExtras,
 } from '@zapet/billing';
 import {
   BASE_RETENTION_DAYS,
@@ -19,6 +20,7 @@ import {
   type PlanId,
   type RetentionDays,
 } from '@zapet/pricing';
+import { type AgentPlanSync, syncAgentsWithPlan } from './agents.js';
 import { type Db, isUuid, type TenantTx } from './client.js';
 
 export type ExtraPurchaseStatus = 'pending' | 'paid' | 'canceled';
@@ -289,6 +291,58 @@ export async function setRetentionDays(
     ),
   );
   return row ? toState(row) : null;
+}
+
+export interface ChangePlanInput {
+  plan: PlanId;
+  /** Obrigatório no Agência (D-85). */
+  agency?: AgencyContract | null;
+  /** Obrigatório no API: números contratados, em quantidade livre (D-133). */
+  quantity?: number | null;
+}
+
+export interface ChangePlanResult {
+  state: PlanState;
+  /** O que aconteceu com os agentes (D-137): no API, todos ficam guardados e desligados. */
+  agents: AgentPlanSync;
+}
+
+/**
+ * Troca o plano da conta (upgrade ou downgrade, D-44, D-45, D-137) numa transação só, com a
+ * assinatura travada. Os extras passam a ser os necessários para as instâncias reais caberem no
+ * plano novo (no downgrade, o excedente vira extra, D-45). Os agentes acompanham o plano: ao
+ * voltar para o API, são desligados e a configuração fica guardada. `null` sem assinatura.
+ */
+export async function changePlan(
+  db: Db,
+  tenantId: string,
+  input: ChangePlanInput,
+): Promise<ChangePlanResult | null> {
+  const agency = input.plan === 'agency' ? (input.agency ?? null) : null;
+  const quantity = input.plan === 'api' ? (input.quantity ?? null) : null;
+  return db.withTenant(tenantId, async (tx) => {
+    const snap = await lockPlan(tx, tenantId);
+    if (!snap) return null;
+    const extras = requiredExtras({ plan: input.plan, agency, quantity }, snap.usage.liveInstances);
+    const [row] = await tx.query<SubscriptionRow>(
+      `UPDATE subscriptions
+          SET plan = $2, agency_included = $3, agency_monthly_cents = $4, quantity = $5,
+              extras = $6, updated_at = now()
+        WHERE tenant_id = $1
+        RETURNING ${SUBSCRIPTION_COLUMNS}`,
+      [
+        tenantId,
+        input.plan,
+        agency?.included ?? null,
+        agency?.monthlyCents ?? null,
+        quantity,
+        extras,
+      ],
+    );
+    if (!row) throw new Error('db: troca de plano sem linha');
+    const agents = await syncAgentsWithPlan(tx, tenantId, input.plan);
+    return { state: toState(row), agents };
+  });
 }
 
 async function findPurchase(
