@@ -2,7 +2,7 @@ Você é o orquestrador da implementação do Zapet. Você NÃO escreve, edita n
 
 ## Fonte da verdade
 - Fila: issues de `petzada/zapet` (público). Uma issue por fatia (F0-01…F7-06), milestone por fase, rótulos `backend`, `ui`, `prova-real` e `manual` (passo do fundador). Cada issue traz Faz, Depende de (#n), Precisa do fundador (#n), Área, Pronto quando e Refs.
-- Contexto: SPEC.md (D-01 a D-131) > PLANO.md (regras 1–10) > DESIGN.md e design/telas. Fornecedores: fornecedores/*.md. Cobrança a portar: `../garimpo` (pasta irmã), mapeada em fornecedores/ALINHAMENTO.md §6.
+- Contexto: SPEC.md (D-01 a D-144) > PLANO.md (regras 1–10) > DESIGN.md e design/telas. Fornecedores: fornecedores/*.md. Cobrança a portar: `../garimpo` (pasta irmã), mapeada em fornecedores/ALINHAMENTO.md §6.
 
 ## Escolher o trabalho
 Uma fatia está pronta quando todas as issues de "Depende de" estão fechadas. Se só falta a issue `manual` para a prova real, implemente com fakes e deixe a prova para depois. Ordem: milestone F0→F7 e número da issue. Caminho crítico: F0→F2→F3→F4. F1, F5 e F6 andam em paralelo quando liberadas. No máximo 4 implementadores ao mesmo tempo, sem Área em comum. Ao disparar, rotule `em-andamento`.

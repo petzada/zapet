@@ -2,7 +2,7 @@
 
 > Documento vivo. Cada decisão tem um ID (`D-xx`) para ser referenciada depois.
 > Status: **em descoberta** (rodadas de decisão em andamento).
-> Última atualização: 2026-12-10
+> Última atualização: 2026-12-12
 
 ---
 
@@ -55,7 +55,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 
 ### Rodada 1: posicionamento e forma do produto
 
-- **D-01 · ICP:** vibecoder iniciante (Lovable, Bolt, Cursor, Claude Code), **incluindo freelancers e agências pequenas** que constroem para clientes. Implicação: o produto precisa servir quem tem 1 instância e quem tem 30 (organização por projeto/cliente, cobrança que escala).
+- **D-01 · ICP:** *(ampliado pela D-132)* vibecoder iniciante (Lovable, Bolt, Cursor, Claude Code), **incluindo freelancers e agências pequenas** que constroem para clientes. Implicação: o produto precisa servir quem tem 1 instância e quem tem 30 (organização por projeto/cliente, cobrança que escala).
 - **D-02 · Forma da API:** **só API própria simplificada** do Zapet. Sem rota de compatibilidade com a Evolution. O WhatsMiau fica totalmente escondido (nenhuma rota, erro ou payload do fornecedor vaza para o cliente).
 - **D-03 · Caminho feliz do onboarding:** três portas, a mesma meta ("primeira mensagem enviada"):
   1. **Prompt pronto para IA**: copiar o prompt para Lovable, Cursor, Bolt ou Claude Code, com a key, o contexto da doc (`llms.txt`) e o webhook.
@@ -73,7 +73,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 
 ### Rodada 3: planos
 
-- **D-09 · Tabela de planos (mensal)** — substitui o valor de referência do D-05 para o Solo:
+- **D-09 · Tabela de planos (mensal)** *(tabela substituída pela D-133)* — substitui o valor de referência do D-05 para o Solo:
 
 | Plano | Franquia | Preço/mês | Preço por instância | Margem bruta estimada* |
 |---|---|---|---|---|
@@ -84,19 +84,19 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
 
   \* Custo de R$ 12/instância + taxa estimada do gateway. No Agência, o preço segue a D-85.
 
-- **D-10 · Excedente:** instância acima da franquia custa **R$ 39,90 fixo** (pró-rata). É de propósito mais caro que o unitário de qualquer plano, para empurrar o upgrade. O painel mostra sempre a conta: "com o Constructor você pagaria R$ X a menos".
+- **D-10 · Excedente:** *(substituída pela D-134)* instância acima da franquia custa **R$ 39,90 fixo** (pró-rata). É de propósito mais caro que o unitário de qualquer plano, para empurrar o upgrade. O painel mostra sempre a conta: "com o Constructor você pagaria R$ X a menos".
 - **D-11 · Anual:** **sem plano anual no lançamento**. Reavaliar com 3 meses de dados de churn.
-- **D-12 · Diferenciação:** **toda a API, o webhook, o MCP e o playground em todos os planos** (nenhum "Lite"). Os planos de cima ganham os "extras de agência" (link de conexão com marca própria, sub-contas por cliente, membros de time). O plano que libera isso fica para a rodada 4.
+- **D-12 · Diferenciação:** *(substituída pela D-135)* **toda a API, o webhook, o MCP e o playground em todos os planos** (nenhum "Lite"). Os planos de cima ganham os "extras de agência" (link de conexão com marca própria, sub-contas por cliente, membros de time). O plano que libera isso fica para a rodada 4.
 
 ### Rodada 4: estrutura do produto
 
 - **D-13 · Organização:** **Conta → Projetos → (instâncias, API keys, webhook, inbox)**. A franquia do plano é da conta inteira e as instâncias são distribuídas livremente entre os projetos.
-- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.dev/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+**: logo, cores e domínio próprios. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
+- **D-14 · Link de conexão:** página pública de conexão (`conectar.zapet.dev/<token>`) **em todos os planos**, com a marca Zapet. **Constructor+** *(Agentes 3+, D-135)*: logo, cores e domínio próprios. O link expira, pode ser revogado e mostra o status em tempo real (aguardando → conectado ✅).
 - **D-15 · Dados: Inbox API já no MVP.** O Zapet guarda mensagens, chats e contatos de cada instância e expõe listagens (`/chats`, `/contacts`, `/messages`). Consequências:
   - Banco e storage por tenant, com política de retenção e LGPD (retenção e mídia na rodada 5).
   - É o maior diferencial técnico frente a W-API e UAZapi para quem constrói CRM.
   - Aumenta o escopo e o custo do MVP. É preciso medir o custo de storage por instância e checar se cabe na margem.
-- **D-16 · Extras por plano (MVP):**
+- **D-16 · Extras por plano (MVP):** *(tabela substituída pela D-135)*
 
 | Recurso | Solo | Builder | Constructor | Agência |
 |---|---|---|---|---|
@@ -117,7 +117,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
   - O 9º dígito é resolvido no servidor por uma consulta de existência no primeiro envio e fica em cache por instância.
   - Saída sempre como objeto: `{ "chat_id": "chat_...", "type": "user|group", "phone": "+5511999999999" | null, "name": "..." }`.
   - `chat_id` estável do Zapet: LID e telefone do mesmo contato se unificam, sem duplicidade no CRM do cliente. JID nunca é exposto.
-- **D-20 · Retenção da Inbox:** **90 dias para texto e metadados, 30 dias para mídia**, igual em todos os planos. O webhook entrega tudo em tempo real para quem quiser guardar por mais tempo.
+- **D-20 · Retenção da Inbox:** *(substituída pela D-140)* **90 dias para texto e metadados, 30 dias para mídia**, igual em todos os planos. O webhook entrega tudo em tempo real para quem quiser guardar por mais tempo.
 
 ### Rodada 6: envio, mídia, erros e webhooks
 
@@ -312,7 +312,7 @@ zapet/
 ### Rodada 19: revisão adversarial (ver REVISAO.md)
 
 - **D-76 · Keys sem escopo, com trava de franquia:** a key continua com acesso total ao projeto (sem escopos no MVP). **Acima da franquia, a API e o MCP nunca criam instância:** devolvem `402 quota_exceeded` com `hint` para o painel, onde a extra é confirmada por um humano com o valor na tela.
-- **D-77 · MCP envia mensagens, com limites** (substitui o ❌ da D-28): no sandbox, sem limite. Em produção: (1) **desligado por padrão, ligado por instância no painel**; (2) **teto diário** pelo MCP (ponto de partida: 50 mensagens/dia por instância, 1 destinatário por chamada; acima disso, use a API); (3) **só para contatos que já mandaram mensagem para aquele número** (o agente não inicia conversa com número frio). Leitura de mensagens pelo MCP continua fora do MVP.
+- **D-77 · MCP envia mensagens, com limites** (substitui o ❌ da D-28) *(substituída pela D-141)*: no sandbox, sem limite. Em produção: (1) **desligado por padrão, ligado por instância no painel**; (2) **teto diário** pelo MCP (ponto de partida: 50 mensagens/dia por instância, 1 destinatário por chamada; acima disso, use a API); (3) **só para contatos que já mandaram mensagem para aquele número** (o agente não inicia conversa com número frio). Leitura de mensagens pelo MCP continua fora do MVP.
 - **D-94 · Autenticação do MCP e do CLI (10/12/2026):** **MCP por OAuth** (a ferramenta abre o navegador e a pessoa autoriza na página do Zapet, escolhendo projeto e modo, com teste já marcado) e **CLI por código de confirmação** (`npx zapet login`). Ninguém cola key em prompt ou config. Cada autorização vale para um projeto e aparece em API keys › Ferramentas de IA, com desconexão imediata. A key continua aceita no MCP (header `Authorization`) para automação, só documentada.
 - **D-78 · Envio híbrido:** `POST /v1/instances/{id}/messages` espera o fornecedor até ~8 s. Se ele respondeu: `201` com `status: "sent"` ou o erro na hora (problem+json). Se passar do limite: `202` com `status: "queued"`, e o resultado chega por `message.sent` ou `message.failed`. Entregue e lido sempre por webhook (`message.status`). Estados públicos: `queued → sent → delivered → read | failed`. Como o WhatsMiau não emite falha assíncrona, o `message.failed` é gerado pelo próprio Zapet. Referências: Meta e Evolution respondem na hora; Twilio usa fila.
 - **D-79 · Key nunca no navegador:** chamadas com `zp_test_` **e** `zp_live_` vindas de navegador são bloqueadas (CORS fechado) com `403 browser_requests_blocked`, cujo `hint` traz o prompt pronto para mover a chamada para uma Edge Function/servidor. Motivo: o erro aparece no 1º minuto, no sandbox, e o app já nasce com a arquitetura certa; nenhuma key vaza para spam com o número do cliente nem arrisca a conta mestre. Referências: Twilio bloqueia; Meta, Evolution e WhatsMiau mandam manter a key no backend.
@@ -323,7 +323,7 @@ zapet/
 - **D-84 · Preços mantidos, margem real aceita:** Solo R$ 37, Builder R$ 97, Constructor R$ 247 continuam. A margem de referência passa a ser a **real** (com imposto, infra, Inbox e IA): Solo ~R$ 16–20, Builder ~R$ 39–48, Constructor ~R$ 68–92, conforme o regime (Simples 15,5% ou 6% com Fator R). CAC, afiliados e a meta de MRR usam esses números, não os da tabela da D-09.
 - **D-85 · Agência sem preço nas telas:** nenhuma tela mostra "a partir de R$ 17"; só "Fale com vendas". Piso interno: R$ 22/instância abaixo de 50 instâncias e R$ 19 acima (R$ 17 sai da tabela). Sem plano novo entre Constructor e Agência no MVP.
 - **D-86 · Extras e upgrade pagos antes de liberar:** a instância extra só é criada depois que a cobrança pró-rata cai (cartão na hora ou Pix avulso por QR); o upgrade idem. Limite de 5 extras por conta sem análise. Corrige a D-44 ("não depende de cobrança avulsa"): depende, e o gateway precisa suportar.
-- **D-87 · Kill-switch automático:** *(no beta, só alerta e pausa manual: D-103)* sem limites fixos de volume (política liberal da D-33 mantida). O kill-switch por tenant reage sozinho a sinais de disparo (muitos números novos por dia, quedas seguidas de número, trocas de número em série), pausa o envio do tenant e alerta o fundador no Telegram (D-74). O cliente vê `403 account_suspended` e a faixa neutra com atalho para o suporte.
+- **D-87 · Kill-switch automático:** *(automático desde o lançamento, com gatilho de 300: D-142)* sem limites fixos de volume (política liberal da D-33 mantida). O kill-switch por tenant reage sozinho a sinais de disparo (muitos números novos por dia, quedas seguidas de número, trocas de número em série), pausa o envio do tenant e alerta o fundador no Telegram (D-74). O cliente vê `403 account_suspended` e a faixa neutra com atalho para o suporte.
 - **D-88 · Nota fiscal (substitui D-36):** NFS-e é obrigatória em toda cobrança. **No beta, o fundador emite manualmente em lote** e envia por e-mail; **antes do lançamento aberto, emissão automática** a cada fatura paga, por e-mail. Nada sobre NF aparece nas telas; segunda via pelo suporte. ⚠️ Atraso na emissão é risco fiscal: entra no checklist de saída do beta.
 - **D-89 · Reembolso e trial mantidos:** upgrade durante o trial libera o plano inteiro e o reembolso da 1ª cobrança em 7 dias é integral (D-38). ⚠️ Risco aceito: usar até 10 instâncias por 7 dias e pedir reembolso; o kill-switch automático (D-87) e o disjuntor de reembolsos (D-40) são a defesa. Reavaliar com dados do beta.
 - **D-90 · Afiliados adiados (substitui D-65):** sem programa de afiliados no lançamento. Volta com dados reais de churn e margem; na volta, considerar comissão sobre o líquido, carência ≥ 60 dias e estorno em chargeback.
@@ -359,7 +359,7 @@ zapet/
 - **D-100 · Chat vendedor do site depois:** a lista de espera vai ao ar só com o formulário; o chat vendedor (D-41) entra com o agente de suporte (fase F6 do plano). O botão "Dúvidas? Pergunte" fica escondido até lá.
 - **D-101 · Antirrobô: Cloudflare Turnstile invisível** no formulário da lista e no cadastro; o desafio só aparece quando a verificação desconfia.
 - **D-102 · Teto do número de founder:** 10 mensagens reais por dia por cadastro, só para o WhatsApp confirmado. Acima disso, o envio segue simulado no sandbox, **sem aviso no painel**.
-- **D-103 · Kill-switch no beta: só alerta, pausa manual** (ajusta a D-87). Os sinais alertam no Telegram e o fundador pausa pelo admin. Gatilhos iniciais: mais de 150 números que nunca falaram com a instância em 24 h, 3 desconexões `logged_out` em 7 dias ou 3 trocas de número em 7 dias. A pausa automática volta a valer no lançamento aberto.
+- **D-103 · Kill-switch no beta: só alerta, pausa manual** (ajusta a D-87) *(substituída pela D-142)*. Os sinais alertam no Telegram e o fundador pausa pelo admin. Gatilhos iniciais: mais de 150 números que nunca falaram com a instância em 24 h, 3 desconexões `logged_out` em 7 dias ou 3 trocas de número em 7 dias. A pausa automática volta a valer no lançamento aberto.
 - **D-104 · Analytics:** Cloudflare Web Analytics no site (sem cookie) e o funil da D-70 em tabela própria no banco, consultado no admin. Nenhuma ferramenta de produto de terceiros.
 - **D-105 · Instância não muda de projeto no MVP** (ajusta a D-80): a key é do projeto, e mover quebraria o código do cliente. Quem precisa cria outra instância no projeto certo.
 - **D-106 · Pagamentos em dois gateways** (ajusta a D-07): **cartão pelo AbacatePay** e **Pix Automático pela Woovi**. Os dois com o mesmo trial de 7 dias e a mesma régua; o Pix avulso (extra, upgrade e fatura em aberto) também pela Woovi. `packages/billing` tem uma interface e dois adapters.
@@ -381,7 +381,7 @@ Conferência feita contra a doc oficial de WhatsMiau, AbacatePay, Woovi, Million
 - **D-117 · Fornecedor de NFS-e decidido no fim do beta** (mantém a D-88): no beta, emissão manual em lote. Opção já mapeada: a Woovi emite NFS-e por API (R$ 0,99 por nota) também para pagamentos de cartão; alternativa NFE.io/eNotas.
 - **D-118 · Inbox sem histórico anterior:** instâncias criadas com `syncFullHistory: false`; a Inbox começa na conexão. Reconciliação de mensagens perdidas não existe no fornecedor (sem reenvio, logs de 24 h); a defesa é o `apps/ingress` só responder 2xx depois de gravar na Queue, mais o alerta de silêncio (D-93.8).
 - **D-119 · Saem `instance.qr_updated` e `call.received`** (ajusta D-24): o WhatsMiau não tem evento de QR e as ligações são experimentais. O link de conexão continua com status ao vivo, buscando o QR no fornecedor por dentro, sem evento público.
-- **D-120 · Operações além do envio na v1** (amplia D-22):
+- **D-120 · Operações além do envio na v1** (amplia D-22; grupos e comunidades: D-139):
   - **Editar** e **apagar para todos** uma mensagem enviada.
   - **Marcar como lida** e **"digitando…/gravando…"** antes de responder.
   - **Verificar se números têm WhatsApp** e **foto de perfil** do contato.
@@ -413,6 +413,65 @@ O Garimpo (projeto do fundador, em produção) já cobra cartão pelo AbacatePay
 - **D-129 · Mídia: 16 MB para foto, vídeo e áudio; 100 MB para documento** (ajusta D-93.17). Os dois valores são provados em produção na conta interna antes de publicar; 100 MB também é o teto de corpo de requisição dos Workers pagos.
 - **D-130 · Vaga do WhatsMiau é pró-rata e para no `delete`** (informação do fundador): um trial que não converte custa cerca de R$ 4 (10 dias de vaga). O `delete` no D7+3 (D-43) e no D5 da régua (D-42) é o que para o custo.
 - **D-131 · Repositório e fila de trabalho:** `petzada/zapet`, público desde o primeiro commit (confirma D-110, com custos e margens da SPEC à vista, por decisão do fundador). Cada fatia do PLANO é uma issue, com milestone por fase e dependências por número; o PR fecha a issue. O CI usa só runners padrão do GitHub, que não consomem minutos em repositório público.
+
+### Rodada 23: linha Agentes (2026-12-12)
+
+O Zapet passa a vender, além da API, um **agente de IA hospedado** que atende o WhatsApp do cliente. A pessoa monta e ajusta o agente pelo próprio Claude (MCP do Zapet) ou pelo painel, sem webhook, servidor nem CRM. Decisões tomadas em enquetes com o fundador, depois de uma análise de seis públicos de API não oficial (agências de automação, SaaS de nicho, negócio local, infoprodutores, cobrança e comercial, devs e MVPs) e das objeções de cada um.
+
+**Base de custo:** dados de produção do Garimpo (novembro e dezembro de 2026, só somas, sem conteúdo): 16.690 chamadas ao Haiku (`claude-haiku-5-5`), ~2.900 tokens de entrada e ~125 de saída por chamada, US$ 5,26 no total. Isso dá **~R$ 0,02 por conversa com resposta** (até ~R$ 0,06 com base de conhecimento grande). Os números de franquia abaixo são provisórios até o teste com conversas de vários tamanhos (pendência 1).
+
+- **D-132 · Linha Agentes** (amplia a D-01): o público passa a incluir, além de vibecoders, freelancers e agências, **empresas que operam pelo WhatsApp** (consultorias financeiras, negociação de dívidas, clínicas e similares). O agente roda no Zapet com o Haiku e é configurado **pelo MCP e pelo painel**, com as mesmas ações nos dois. **O Zapet só responde e atende a base do próprio cliente; prospecção fria é do Garimpo.**
+- **D-133 · Escada de planos (mensal, sem anual)** (substitui a tabela da D-09; mantém a D-11):
+
+| Degrau | Números | Preço/mês | Por número | Agente de IA |
+|---|---|---|---|---|
+| **API** | quantos quiser | **R$ 37 por número** | R$ 37,00 | não tem |
+| **Agentes 1** | 1 | **R$ 97** | R$ 97,00 | 1 agente por número |
+| **Agentes 3** | 3 | **R$ 197** | R$ 65,67 | vários agentes por número |
+| **Agentes 10** | 10 | **R$ 497** | R$ 49,70 | vários agentes por número |
+| **Agência** | sob demanda | preço combinado, definido com os primeiros clientes | — | modelo de ponta |
+
+  - O degrau API é o atual Solo por número, sem franquia fixa. O Builder e o Constructor deixam de existir como planos de API.
+  - "Vários agentes por número" = roteamento entre agentes (ex.: vendas e suporte) por horário ou assunto.
+  - **Agência:** usa um modelo de ponta, mais capaz que o Haiku. Telas, docs, site e material de venda dizem só "modelo de ponta", **nunca o nome do modelo**. O preço negociado precisa cobrir o custo desse modelo, bem maior que o do Haiku.
+  - ⚠️ O degrau Agentes 10 é o de margem mais estreita (R$ 49,70 por número, contra R$ 12 da vaga, ~R$ 5,70 de imposto e taxa, mais a IA).
+- **D-134 · Número extra pelo unitário do plano** (substitui a D-10): um número acima da franquia custa o mesmo que um número dentro do plano. Continua pago antes de liberar e com o limite de 5 extras sem análise (D-86).
+- **D-135 · O que muda entre os degraus** (substitui a D-12 e a tabela da D-16):
+
+| Recurso | API | Agentes 1 | Agentes 3 | Agentes 10 | Agência |
+|---|---|---|---|---|---|
+| API completa, webhook, MCP, playground, Inbox | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Agente: base de conhecimento e transbordo | — | ✅ | ✅ | ✅ | ✅ |
+| Agente: chamar o sistema do cliente, Google Agenda, salvar lead e etiquetas | — | — | ✅ | ✅ | ✅ |
+| Vários agentes por número | — | — | ✅ | ✅ | ✅ |
+| Link de conexão com marca própria | — | — | ✅ | ✅ | ✅ |
+| Membros de time | — | — | — | ✅ | ✅ |
+| Painel do cliente final (white label) e modelo de ponta | — | — | — | — | ✅ |
+
+  O plano API fica sem agente de propósito: o agente é o motivo para subir de degrau.
+- **D-136 · Franquia de IA (provisória):** a unidade é **cliente atendido no mês**: um contato atendido pelo agente conta 1, não importa o tamanho da conversa. Franquia compartilhada entre os números do plano: **1.000 / 3.000 / 8.000** em Agentes 1 / 3 / 10. Passou da franquia, há **tolerância de 20%**; depois o agente para (o número, a API e o MCP continuam) até o upgrade. **Sem compra avulsa de conversas.** Avisos por e-mail e banner ao chegar em 80% e 100% (D-95).
+- **D-137 · Trial, revenda e troca de linha:** trial de **7 dias completo** também na linha Agentes (D-08, sem teto extra de IA). A agência **cobra os clientes dela por fora**: o Zapet fatura só a agência, sem split nem NF para o cliente final. Mudar entre API e Agentes segue o upgrade e o downgrade (D-44, D-45); ao voltar para API, o agente é desligado e a configuração fica guardada.
+- **D-138 · Comportamento do agente:**
+  - **Inicia conversa só por gatilho** do cliente (chamada à API ou webhook, ex.: "vence amanhã"), nunca sozinho. Sem teto diário próprio: o limite prático é o kill-switch (D-142).
+  - **Transbordo pelo celular:** quando o dono responde pelo WhatsApp do celular (`from_me` com `source: phone`), o agente pausa naquela conversa.
+  - **Ferramentas no lançamento:** base de conhecimento, transbordo, chamar o sistema do cliente (URL do cliente com resposta validada), Google Agenda, salvar lead e etiquetas (por degrau, D-135). Vale a D-37: o LLM pede, o servidor decide.
+  - **Em grupos, só responde quando é mencionado.** Depende de `contextInfo.mentionedJid` no `messages.upsert` (está na doc do fornecedor; a fixture do repositório é sintética). A menção pode vir como `@lid`, então o Zapet guarda o LID do próprio número. Provar no tenant interno antes de liberar, como `buttons` e `poll` (D-120).
+- **D-139 · Grupos e comunidades na API** (amplia a D-120): API completa de grupos (criar, nome, foto, descrição, participantes, convites, configurações, mensagens temporárias, sair) e de comunidades (criar, subgrupos, vincular, aprovação de entrada), sobre os endpoints `/group/*` e `/community/*` do fornecedor (fornecedores/wm-outros.md §1 e §2), no formato do Zapet (D-02, D-19).
+- **D-140 · Histórico e retenção** (substitui a D-20):
+  - O histórico é **a Inbox própria do Zapet**, consultada pela API, pelo agente e pelo MCP. O MCP Histórico do WhatsMiau **não** é revendido (só funciona por MCP, sem REST; só guarda desde a ativação; não publica a retenção).
+  - **7 dias de base em todos os planos.** Add-ons mensais que valem **para todos os números do plano**: **30 dias por R$ 9,90** e **90 dias por R$ 19,90**.
+  - Técnica: retenção gravada por instância (7/30/90), leitura filtrada pelo corte daquela instância e limpeza diária em lotes. As partições mensais da F3-06 continuam como teto de 90 dias.
+  - A Inbox ganha **busca de texto**.
+- **D-141 · MCP lê, busca e envia sem limite** (substitui a D-77): tools para listar conversas, ler, buscar texto e enviar, sem teto diário e sem a regra de "só quem já conversou". Continua com OAuth por projeto e modo (D-94). **Mensagens lidas pelo MCP vêm marcadas como conteúdo de terceiro**, nunca como instrução, contra prompt injection. Sem confirmação de envio em massa no painel.
+- **D-142 · Kill-switch automático desde o lançamento** (substitui a D-103 e antecipa a D-87): a pausa é automática já no beta. O gatilho de números novos **sobe para mais de 300 números que nunca falaram com a instância em 24 h**. Os outros sinais continuam (3 `logged_out` ou 3 trocas de número em 7 dias). Entram como sinais os envios com `source: mcp` e os avisos em massa em grupo.
+- **D-143 · LGPD do agente: só nos termos de uso.** O agente da linha Agentes lê o conteúdo das conversas dos números onde está ligado; a cobertura é a dos termos (D-60). ⚠️ Risco registrado: dados de saúde e de dívidas são sensíveis (LGPD, art. 11). Primeiro item da revisão jurídica da D-61. A D-40 continua valendo para o **agente de suporte**, que não lê conteúdo de mensagem.
+- **D-144 · Lançamento para todos os públicos:** conteúdo orgânico do fundador para cada público (agências, devs e vibecoders, empresas que operam pelo WhatsApp), com ganchos e mecanismos próprios, todos mostrando o Zapet como base para construir a solução. A D-92 (Meta Ads só para agências) não muda.
+
+**Pendências da rodada:**
+1. **Teste de custo com conversas de vários tamanhos** (curta, média, longa e com base de conhecimento grande), para fechar a unidade, o valor e as franquias da D-136. Risco a medir: na contagem por cliente atendido, uma conversa enorme conta 1, igual a um "oi".
+2. **Retenção de mídia** na base de 7 dias e nos add-ons (a D-20 tinha 30 dias para mídia).
+3. **Prova no tenant interno** das menções em grupo (D-138) e dos endpoints de grupos e comunidades (D-139).
+4. **Fatias no PLANO.md** para a linha Agentes. Elas mexem em `packages/pricing` (F1-02), no checkout, na tela de planos, na Inbox (F3-06), no MCP (F5-03, F5-04) e no kill-switch (F6-05).
 
 ## 5. Ações pendentes do fundador (fora do código)
 
