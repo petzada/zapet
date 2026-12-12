@@ -1,10 +1,10 @@
 import { AGENCY_FROM, MIN_NUMBERS, type PlanId, recommendPlan } from '@zapet/pricing';
 import { useState } from 'react';
 import {
+  API_PRICE,
   type Cell,
   COMPARE_HEAD,
   COMPARE_ROWS,
-  EXTRA_PRICE,
   type Feature,
   PLANS,
   type Plan,
@@ -12,10 +12,10 @@ import {
 import { Icon } from './Icon.tsx';
 import { WaitlistLink } from './WaitlistLink.tsx';
 
-/** Quadro 01 abre com 3 números: Builder em destaque. */
+/** Quadro 01 abre com 3 números: Agentes 3 em destaque. */
 const START_NUMBERS = 3;
 
-/** O contador fica entre 1 e "50+"; a conta em si é do @zapet/pricing (F1-02). */
+/** O contador fica entre 1 e "16+" (`AGENCY_FROM`); a conta em si é do @zapet/pricing (F1-02). */
 export function clampNumbers(n: number): number {
   if (!Number.isFinite(n)) return MIN_NUMBERS;
   return Math.min(AGENCY_FROM, Math.max(MIN_NUMBERS, Math.trunc(n)));
@@ -34,7 +34,8 @@ export function recommendedBadge(extras: number): string {
  */
 export function Pricing() {
   const [numbers, setNumbers] = useState(START_NUMBERS);
-  const pick = recommendPlan(numbers);
+  // Os cards são da linha Agentes (escada da D-133); o API aparece na faixa abaixo.
+  const pick = recommendPlan(numbers, 'agents');
   const extras = pick.kind === 'self_serve' ? pick.extras : 0;
   const atMin = numbers <= MIN_NUMBERS;
   const atMax = numbers >= AGENCY_FROM;
@@ -95,8 +96,9 @@ export function Pricing() {
       <div className="allin">
         <Icon name="plus" />
         <span>
-          <b>Passou do plano?</b> Cada número extra custa {EXTRA_PRICE}/mês, proporcional aos dias.
-          Sem fidelidade e sem plano anual por enquanto.
+          <b>Passou do plano?</b> Cada número extra custa o mesmo que um número do plano,
+          proporcional aos dias. <b>Só a API, sem agente?</b> {API_PRICE} por número, quantos
+          quiser. Sem fidelidade e sem plano anual por enquanto.
         </span>
       </div>
 
@@ -128,7 +130,7 @@ export function Pricing() {
 
       <div className="plist">
         {PLANS.map((plan) => (
-          <details className="pl" key={plan.id} open={plan.id === 'builder'}>
+          <details className="pl" key={plan.id} open={plan.id === 'agents_3'}>
             <summary>
               <span className="qh">
                 {plan.name} · {plan.id === 'agency' ? plan.price.toLowerCase() : plan.price}

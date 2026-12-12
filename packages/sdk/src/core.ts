@@ -204,8 +204,14 @@ export class HttpClient {
     };
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     const hasBody = input.body !== undefined;
-    if (hasBody) headers['Content-Type'] = 'application/json';
-    const body = hasBody ? JSON.stringify(input.body) : undefined;
+    // `FormData` (upload de mídia) vai como multipart: o `fetch` põe o Content-Type com o boundary.
+    const multipart = typeof FormData !== 'undefined' && input.body instanceof FormData;
+    if (hasBody && !multipart) headers['Content-Type'] = 'application/json';
+    const body: string | FormData | undefined = multipart
+      ? (input.body as FormData)
+      : hasBody
+        ? JSON.stringify(input.body)
+        : undefined;
 
     const maxRetries = options.maxRetries ?? this.maxRetries;
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;

@@ -240,7 +240,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
   - **Durable Objects:** rate limit por instância (D-49), dedupe de 10s (D-47), WebSockets do inspetor ao vivo e do túnel `zapet listen` (D-27), status ao vivo do link de conexão (D-14), sandbox simulado (D-26).
   - **R2:** uploads de 24h (D-23) e mídia da Inbox por 30 dias, com egress zero.
   - **Cron Triggers:** régua de cobrança, expurgo da Inbox, health check das instâncias no fornecedor.
-- **D-56 · Banco: PlanetScale Postgres (São Paulo, `aws-sa-east-1`) via Hyperdrive.**
+- **D-56 · Banco: PlanetScale Postgres (São Paulo, `aws-sa-east-1`) via Hyperdrive.** *(12/12/2026: em produção o banco é o **Neon Postgres** via Hyperdrive; o PlanetScale não é usado. O resto da D-56 vale igual.)*
   - Tabelas de alto volume (`messages`, `webhook_deliveries`, `events`) **particionadas por mês**. A retenção vira `DROP PARTITION`.
   - **RLS por `tenant_id`** como segunda barreira, além do filtro na aplicação. *(D-121: via `SET LOCAL` dentro de transação, com role que não é dona das tabelas.)*
   - ~~Branching do PlanetScale para migrations seguras.~~ *(10/12/2026: a branch nasce vazia e não faz merge de schema; migrations rodam por script no CI, D-109.)*
@@ -462,16 +462,17 @@ O Zapet passa a vender, além da API, um **agente de IA hospedado** que atende o
   - **7 dias de base em todos os planos.** Add-ons mensais que valem **para todos os números do plano**: **30 dias por R$ 9,90** e **90 dias por R$ 19,90**.
   - Técnica: retenção gravada por instância (7/30/90), leitura filtrada pelo corte daquela instância e limpeza diária em lotes. As partições mensais da F3-06 continuam como teto de 90 dias.
   - A Inbox ganha **busca de texto**.
+  - **Mídia segue a mesma retenção do texto** (7/30/90 por instância), decisão do fundador em 12/12/2026 que fecha a pendência 2.
 - **D-141 · MCP lê, busca e envia sem limite** (substitui a D-77): tools para listar conversas, ler, buscar texto e enviar, sem teto diário e sem a regra de "só quem já conversou". Continua com OAuth por projeto e modo (D-94). **Mensagens lidas pelo MCP vêm marcadas como conteúdo de terceiro**, nunca como instrução, contra prompt injection. Sem confirmação de envio em massa no painel.
-- **D-142 · Kill-switch automático desde o lançamento** (substitui a D-103 e antecipa a D-87): a pausa é automática já no beta. O gatilho de números novos **sobe para mais de 300 números que nunca falaram com a instância em 24 h**. Os outros sinais continuam (3 `logged_out` ou 3 trocas de número em 7 dias). Entram como sinais os envios com `source: mcp` e os avisos em massa em grupo.
+- **D-142 · Kill-switch automático desde o lançamento** (substitui a D-103 e antecipa a D-87): a pausa é automática já no beta. O gatilho de números novos **sobe para mais de 300 números que nunca falaram com a instância em 24 h**. Os outros sinais continuam (3 `logged_out` ou 3 trocas de número em 7 dias). Entram como sinais os envios com `source: mcp` e os avisos em massa em grupo (ponto de partida: o mesmo texto enviado a 20 ou mais grupos em 1 h; limiar em config).
 - **D-143 · LGPD do agente: só nos termos de uso.** O agente da linha Agentes lê o conteúdo das conversas dos números onde está ligado; a cobertura é a dos termos (D-60). ⚠️ Risco registrado: dados de saúde e de dívidas são sensíveis (LGPD, art. 11). Primeiro item da revisão jurídica da D-61. A D-40 continua valendo para o **agente de suporte**, que não lê conteúdo de mensagem.
 - **D-144 · Lançamento para todos os públicos:** conteúdo orgânico do fundador para cada público (agências, devs e vibecoders, empresas que operam pelo WhatsApp), com ganchos e mecanismos próprios, todos mostrando o Zapet como base para construir a solução. A D-92 (Meta Ads só para agências) não muda.
 
 **Pendências da rodada:**
 1. **Teste de custo com conversas de vários tamanhos** (curta, média, longa e com base de conhecimento grande), para fechar a unidade, o valor e as franquias da D-136. Risco a medir: na contagem por cliente atendido, uma conversa enorme conta 1, igual a um "oi".
-2. **Retenção de mídia** na base de 7 dias e nos add-ons (a D-20 tinha 30 dias para mídia).
-3. **Prova no tenant interno** das menções em grupo (D-138) e dos endpoints de grupos e comunidades (D-139).
-4. **Fatias no PLANO.md** para a linha Agentes. Elas mexem em `packages/pricing` (F1-02), no checkout, na tela de planos, na Inbox (F3-06), no MCP (F5-03, F5-04) e no kill-switch (F6-05).
+2. ~~**Retenção de mídia** na base de 7 dias e nos add-ons (a D-20 tinha 30 dias para mídia).~~ *(Fechada em 12/12/2026: mídia segue o texto, D-140.)*
+3. **Prova no tenant interno** das menções em grupo (D-138) e dos endpoints de grupos e comunidades (D-139): fatia F8-14.
+4. ~~**Fatias no PLANO.md** para a linha Agentes.~~ *(Feito: F8-00 a F8-14.)* Elas mexem em `packages/pricing` (F1-02), no checkout, na tela de planos, na Inbox (F3-06), no MCP (F5-03, F5-04) e no kill-switch (F6-05).
 
 ## 5. Ações pendentes do fundador (fora do código)
 

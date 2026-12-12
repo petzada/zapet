@@ -37,7 +37,7 @@ export const fakeSandboxWorkspace: Workspace = {
 /** Quadro 09 de conta.html: produção, vários projetos, instâncias com problema e fatura em aberto. */
 export const fakeLiveWorkspace: Workspace = {
   orgName: 'Clínica Sorriso Odontologia Integrada',
-  planLabel: 'Constructor · 12 instâncias',
+  planLabel: 'Agentes 10 · 12 números',
   projects: [
     { id: 'proj_fake_padrao', name: 'Meu projeto' },
     { id: 'proj_fake_agenda', name: 'Agendamentos' },
