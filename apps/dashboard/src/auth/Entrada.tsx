@@ -119,15 +119,18 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
   const [offline, setOffline] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [signup, setSignup] = useState<SignupStatus | null>(null);
-  /** Chegou pelo link do convite do beta, com o cadastro fechado. */
-  const betaInvite = Boolean(inviteToken) && signup !== null && !signup.open;
+  /**
+   * Chegou pelo link do convite do beta, com o cadastro fechado. O `?convite=` é o mesmo do
+   * convite para uma organização (quadro 07): quando o token é de organização, ele ganha.
+   */
+  const betaInvite = Boolean(inviteToken) && signup !== null && !signup.open && !invite;
   const last = useMemo(getLastLogin, []);
   const destination = next ?? paths.inicio;
 
   /** Primeira tela sem sessão, pelo erro da volta e pelo estado do cadastro. */
   const entryView = useCallback(
-    (status: SignupStatus): View => {
-      const linkStatus = !status.open && inviteToken ? status.invite : null;
+    (status: SignupStatus, orgInvite: Invite | null): View => {
+      const linkStatus = !status.open && inviteToken && !orgInvite ? status.invite : null;
       if (linkStatus && linkStatus !== 'valid') return { kind: 'closed', reason: 'invite_invalid' };
       // Com o convite valendo, `signup_closed` é a conta de outro e-mail: o card do convite avisa.
       if (signupClosed && linkStatus !== 'valid')
@@ -142,26 +145,37 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
     async (isCurrent: () => boolean): Promise<void> => {
       let me: Me | null;
       let status: SignupStatus;
+      // Convite para uma organização (quadro 07): sem os dados dele, a tela segue como a comum.
+      const orgLookup: Promise<Invite | null> =
+        inviteToken && services.invites
+          ? services.invites(inviteToken).catch(() => null)
+          : Promise.resolve(null);
       try {
         [me, status] = await Promise.all([
           services.session.me(),
           services.auth.signupStatus(inviteToken).catch(() => UNKNOWN_STATUS),
         ]);
       } catch {
+        const orgInvite = await orgLookup;
         if (!isCurrent()) return;
         setOffline(true);
-        setView((current) => (current.kind === 'loading' ? entryView(UNKNOWN_STATUS) : current));
+        setInvite(orgInvite);
+        setView((current) =>
+          current.kind === 'loading' ? entryView(UNKNOWN_STATUS, orgInvite) : current,
+        );
         return;
       }
+      const orgInvite = await orgLookup;
       if (!isCurrent()) return;
       setOffline(false);
+      setInvite(orgInvite);
       setSignup(status);
       if (!me) {
-        setView((current) => (current.kind === 'loading' ? entryView(status) : current));
+        setView((current) => (current.kind === 'loading' ? entryView(status, orgInvite) : current));
       } else if (me.account && !me.terms.needs_acceptance) {
         // Cadastro pelo convite do beta: os termos foram aceitos antes do link, então as
         // perguntas do 1º acesso vêm sem a caixa de aceite.
-        if (inviteToken && me.account.role === 'owner' && !getAnswers()) {
+        if (inviteToken && !orgInvite && me.account.role === 'owner' && !getAnswers()) {
           setView({ kind: 'questions', me, withQuestions: true, termsAccepted: true });
         } else {
           navigate(destination, { replace: true });
@@ -188,22 +202,6 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);
   }, [offline, load]);
-
-  useEffect(() => {
-    if (!inviteToken || !services.invites) return;
-    let current = true;
-    services
-      .invites(inviteToken)
-      .then((found) => {
-        if (current) setInvite(found);
-      })
-      .catch(() => {
-        // Sem os dados do convite, a tela segue como a entrada comum.
-      });
-    return () => {
-      current = false;
-    };
-  }, [inviteToken, services]);
 
   function callbackUrls(via: 'link' | 'google'): CallbackUrls {
     const back = new URL(paths.entrar, services.origin ?? window.location.origin);
@@ -382,7 +380,7 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
             <LoginCard
               last={last}
               invite={invite}
-              variant={betaInvite ? 'beta_invite' : closedBeta ? 'closed' : 'default'}
+              variant={betaInvite ? 'beta_invite' : closedBeta && !invite ? 'closed' : 'default'}
               onAskInvite={() =>
                 setView({ kind: 'closed', reason: 'invite_required', ...emailOf(view) })
               }

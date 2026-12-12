@@ -1,7 +1,7 @@
 // Beta fechado por convite (F2-16, D-97): os cards de quando o cadastro não pode seguir e o
 // "Pedir convite", que grava na mesma lista de espera do site. O desenho (entrada.html) não tem
 // estes quadros: seguem o card de link expirado (quadro 08) e as peças da folha S1.
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../shell';
 import type { RequestInviteResult } from './api';
 import { emailProblem } from './onboarding';
@@ -50,6 +50,12 @@ export function ClosedCard({ reason, initialEmail, onRequest, onSignIn }: Closed
   const inputRef = useRef<HTMLInputElement | null>(null);
   const id = useId();
   const text = closedText[reason];
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  // O card troca o de entrar no meio do envio: o foco vai para o título, que diz o que houve.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -84,7 +90,9 @@ export function ClosedCard({ reason, initialEmail, onRequest, onSignIn }: Closed
       <form className="acard" noValidate onSubmit={(event) => void submit(event)}>
         {problem && problem !== 'consent' && <CardBanner>{formProblemText[problem]}</CardBanner>}
         <div>
-          <h1>{text.title}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {text.title}
+          </h1>
           <p className="lead">{text.lead}</p>
         </div>
         <div className="field">

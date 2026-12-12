@@ -9,23 +9,16 @@
 // - `POST /auth/signup/request-invite`: "Pedir convite", grava na lista de espera.
 // O `fetch` é injetável: nos testes entra um falso, e nada chama produção.
 import type { Me } from '../shell';
+import { INVITE_CONSENT_VERSION, SIGNUP_TERMS_VERSION } from './legal';
+
+/** Versões dos aceites: ficam em `legal.ts`, o ponto único a trocar quando o #145 entrar. */
+export { INVITE_CONSENT_VERSION, SIGNUP_TERMS_VERSION };
 
 export const TURNSTILE_HEADER = 'X-Turnstile-Token';
 /** Motivo da recusa do cadastro no beta fechado (F2-14). */
 export const SIGNUP_ERROR_HEADER = 'Zapet-Signup-Error';
 /** Motivo da recusa do "Pedir convite" (o mesmo da lista de espera, F1-03). */
 export const WAITLIST_ERROR_HEADER = 'Zapet-Waitlist-Error';
-
-/**
- * Versão dos termos aceitos no cadastro pelo convite. Tem de ser a `CURRENT_TERMS_VERSION` de
- * `apps/api/src/auth/terms.ts` (um teste confere): muda junto, no mesmo PR.
- */
-export const SIGNUP_TERMS_VERSION = '2026-12-10';
-/**
- * Versão do texto de aceite do "Pedir convite". Tem de ser a `WAITLIST_CONSENT_VERSION` de
- * `apps/api/src/waitlist/routes.ts` (um teste confere): muda junto com o texto.
- */
-export const INVITE_CONSENT_VERSION = '2026-12-10';
 
 /** Por que o cadastro foi recusado (header `Zapet-Signup-Error`). */
 export type SignupRefusal = 'invite_required' | 'invite_email_mismatch' | 'invite_invalid';

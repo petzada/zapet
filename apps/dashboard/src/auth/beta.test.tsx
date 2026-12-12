@@ -14,6 +14,7 @@ import {
   SIGNUP_TERMS_VERSION,
   sinceLabel,
 } from './api';
+import type { Invite } from './cards';
 import { Entrada, type EntradaServices } from './Entrada';
 import { getAnswers } from './onboarding';
 import {
@@ -31,8 +32,15 @@ const INVITED = 'convidada@exemplo.test';
 const OTHER = 'outra.pessoa@exemplo.test';
 const MEMBER = 'ja.tenho.conta@exemplo.test';
 const TOKEN = 'tok_beta_valido';
+const ORG_TOKEN = 'tok_org_clinica';
+const ORG_INVITE: Invite = {
+  inviterName: 'Rafael Mendes',
+  organizationName: 'Clínica Sorriso',
+  roleLabel: 'desenvolvedor',
+  expiresLabel: '17/12',
+};
 
-function open(options: { at?: string; server?: FakeAuthServer } = {}) {
+function open(options: { at?: string; server?: FakeAuthServer; orgInvite?: Invite } = {}) {
   const server = options.server ?? createFakeAuthServer();
   const api = { baseUrl: FAKE_API_URL, fetch: server.fetch };
   const session = createSessionApi(api);
@@ -43,6 +51,9 @@ function open(options: { at?: string; server?: FakeAuthServer } = {}) {
     turnstile: createFakeTurnstile(),
     origin: ORIGIN,
     redirect: (url) => redirects.push(url),
+    ...(options.orgInvite && {
+      invites: async (token: string) => (token === ORG_TOKEN ? (options.orgInvite ?? null) : null),
+    }),
   };
   const router = createMemoryRouter(
     shellRoutes({
@@ -330,6 +341,27 @@ describe('convite inválido ou usado', () => {
   });
 });
 
+describe('convite para uma organização (quadro 07)', () => {
+  it('o mesmo `?convite=` de organização não vira "convite do beta inválido"', async () => {
+    const server = closedServer();
+    const { user } = open({ server, at: `/entrar?convite=${ORG_TOKEN}`, orgInvite: ORG_INVITE });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Entre para aceitar o convite' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Este convite não vale mais' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Li e aceito/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pedir convite' })).toBeNull();
+
+    // Quem já tem conta entra pelo login de sempre, não pelas rotas de cadastro do beta.
+    await user.type(await emailInput(), MEMBER);
+    await user.click(screen.getByRole('button', { name: 'Enviar link de acesso' }));
+    await screen.findByRole('heading', { name: 'Confira seu e-mail' });
+    expect(lastRequest(server, '/auth/sign-in/magic-link')).toBeTruthy();
+    expect(lastRequest(server, '/auth/signup/magic-link')).toBeUndefined();
+  });
+});
+
 describe('pedir convite', () => {
   it('grava na lista de espera e mostra o pedido enviado', async () => {
     const server = closedServer();
@@ -387,6 +419,8 @@ describe('pedir convite', () => {
 describe('contrato com a API', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
+  // Quando o #145 (F4-09) entrar, a versão passa a vir de `@zapet/contracts` (ver `legal.ts`) e
+  // este teste deixa de ser preciso.
   it('a versão dos termos do cadastro é a vigente na API', () => {
     expect(read('../../../api/src/auth/terms.ts')).toContain(
       `CURRENT_TERMS_VERSION = '${SIGNUP_TERMS_VERSION}'`,
