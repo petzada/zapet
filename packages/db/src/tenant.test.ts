@@ -25,6 +25,7 @@ const TABLES = [
   'inbox_messages',
   'connect_links',
   'media',
+  'agents',
   'abuse_signals',
   'abuse_pauses',
 ] as const;
@@ -131,6 +132,12 @@ async function seedTenant(db: Db, name: string): Promise<Seed> {
       `INSERT INTO media (id, tenant_id, project_id, mode, direction, kind, r2_key, expires_at)
        VALUES ($1, $2, $3, 'test', 'upload', 'image', $4, now() + interval '24 hours')`,
       [randomUUID(), tenantId, projectId, `uploads/${tenantId}/${name}`],
+    );
+    // Agente de IA (F8-03, migration 0019).
+    await tx.query(
+      `INSERT INTO agents (tenant_id, project_id, mode, instance_id, name, template)
+       VALUES ($1, $2, 'test', $3, 'Atendimento', 'support')`,
+      [tenantId, projectId, instance?.id],
     );
     // Kill-switch (F6-05, migration 0017): sinal e pausa automática.
     await tx.query(

@@ -220,6 +220,9 @@ importers:
       '@zapet/flags':
         specifier: workspace:*
         version: link:../../packages/flags
+      '@zapet/pricing':
+        specifier: workspace:*
+        version: link:../../packages/pricing
       '@zapet/provider':
         specifier: workspace:*
         version: link:../../packages/provider
