@@ -32,6 +32,16 @@ const PRODUCTION_ENV = {
   VITE_TURNSTILE_SITE_KEY: '0x4AAAAAAGpsgKlIWyZomx6H',
 } as const;
 
+/**
+ * Os mesmos cabeçalhos de `public/_headers` (produção) no `pnpm dev` e no `vite preview`: o painel
+ * não pode ser emoldurado em lugar nenhum, para o botão "Autorizar" de `/autorizar` (F5-08) não
+ * cair em clickjacking.
+ */
+export const FRAME_HEADERS = {
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+} as const;
+
 /** O que falta no ambiente do build de produção, como `define` de `import.meta.env.*`. */
 function productionDefaults(mode: string, env: Record<string, string>): Record<string, string> {
   if (mode !== 'production') return {};
@@ -45,6 +55,8 @@ function productionDefaults(mode: string, env: Record<string, string>): Record<s
 export default defineConfig(({ mode }) => ({
   plugins: [react(), themeBeforePaint()],
   define: productionDefaults(mode, loadEnv(mode, process.cwd(), 'VITE_')),
+  server: { headers: { ...FRAME_HEADERS } },
+  preview: { headers: { ...FRAME_HEADERS } },
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
