@@ -15,6 +15,7 @@ import {
   errorsIndexMarkdown,
 } from './errors.ts';
 import { errorPagePath, errorsIndexPath, REFERENCE_PATH } from './paths.ts';
+import { PRICING_PLACEHOLDERS } from './pricing.ts';
 
 export interface DocPage {
   /** Caminho virtual do arquivo, ex.: `errors/not_found.md`. */
@@ -25,7 +26,10 @@ export interface DocPage {
   readonly markdown: string;
 }
 
-/** Troca os `{{marcadores}}` de um guia pelos endereços da configuração. */
+/**
+ * Troca os `{{marcadores}}` de um guia pelos endereços da configuração e pelos números de plano
+ * de `@zapet/pricing` (franquia, tolerância, retenção), para nenhum guia ter preço ou limite solto.
+ */
 export function fillPlaceholders(text: string, site: SiteUrls = SITE): string {
   const values: Record<string, string> = {
     site: site.site,
@@ -34,6 +38,7 @@ export function fillPlaceholders(text: string, site: SiteUrls = SITE): string {
     app: site.app,
     errors: errorsIndexPath(),
     reference: REFERENCE_PATH,
+    ...PRICING_PLACEHOLDERS,
   };
   return text.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
     const value = values[name];

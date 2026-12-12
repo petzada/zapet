@@ -56,7 +56,8 @@ describe('guias em Markdown', () => {
     for (const guide of guides) {
       expect(guide.title.length).toBeGreaterThan(0);
       expect(guide.description.length).toBeGreaterThan(0);
-      expect(guide.markdown).not.toMatch(/\{\{|\}\}/);
+      // `}}` sozinho é JSON aninhado nos exemplos; marcador é `{{nome}}`.
+      expect(guide.markdown).not.toMatch(/\{\{\s*\w+\s*\}\}/);
     }
   });
 

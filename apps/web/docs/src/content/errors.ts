@@ -3,6 +3,7 @@
 // compila se um `code` do catálogo ficar sem guia, e o exemplo de resposta é montado
 // pelo mesmo `buildProblem` que a API usa.
 import { buildProblem, ERROR_CATALOG, ERROR_CODES, type ErrorCode } from '@zapet/contracts';
+import { formatBRL, getPlan } from '@zapet/pricing';
 import { errorPagePath } from './paths.ts';
 
 export interface ErrorGuide {
@@ -49,6 +50,8 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
       'Um campo obrigatório não veio, ou veio com o tipo errado.',
       'Um valor passou do limite (tamanho do nome, `limit` da lista, quantidade de keys).',
       'Dois parâmetros que não andam juntos vieram na mesma chamada, como `starting_after` e `ending_before`.',
+      'A busca de mensagens (`q`) veio com menos de 3 ou mais de 100 caracteres.',
+      'Você tentou ligar um agente sem número ou sem instruções, ou iniciar conversa com um agente desligado, guardado ou de teste.',
     ],
     fixes: [
       'Leia o `detail`: ele cita o campo e a regra que falhou.',
@@ -200,6 +203,7 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
       'O caminho ou o método HTTP está errado.',
       'O id (`inst_...`, por exemplo) foi digitado errado ou o recurso foi excluído.',
       'O recurso é de outro projeto: cada key alcança só o projeto dela.',
+      'Rotas de grupo e comunidade numa instância de teste, ou numa conta em que os grupos ainda não foram liberados.',
     ],
     fixes: [
       'Confira o método e o caminho na referência da API.',
@@ -255,6 +259,7 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     causes: [
       'O app disparou muitas chamadas de uma vez, como um laço de envio sem pausa.',
       'Várias cópias do mesmo código estão rodando ao mesmo tempo.',
+      'A conta usou todos os testes de agente no sandbox do mês (`test_agent` do MCP): o teto volta no dia 1.',
     ],
     fixes: [
       'Espere os segundos do `retry_after` (o header `Retry-After` traz o mesmo valor) e tente de novo.',
@@ -290,6 +295,7 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     causes: [
       'O serviço que liga o Zapet ao WhatsApp não respondeu.',
       'A instância ainda está sendo criada no WhatsApp de produção.',
+      'A execução do agente de IA (gatilho ou `test_agent` do MCP) ainda não foi liberada para a sua conta: ela chega conta a conta.',
     ],
     fixes: [
       'Espere os segundos do `retry_after` e tente de novo.',
@@ -344,16 +350,18 @@ export const ERROR_GUIDES: Record<ErrorCode, ErrorGuide> = {
     causes: [
       'Você tentou criar ou ligar um agente de IA no plano API, que não tem agente.',
       'No Agentes 1, você tentou pôr um segundo agente no mesmo número, dividir o número por horário ou assunto, ou ligar uma ferramenta de integração.',
+      'O gatilho (`POST /v1/agents/{agent_id}/start`) pediu um contato novo depois que a franquia de clientes atendidos do mês e a tolerância acabaram.',
     ],
     fixes: [
       'Mude de plano no painel, em Plano. O `hint` da resposta diz qual plano libera o recurso.',
       'Sem mudar de plano, ajuste o pedido ao que o seu plano tem (ex.: um agente por número no Agentes 1).',
+      'Franquia esgotada: o agente volta a atender contatos novos no mês seguinte ou depois do upgrade. O número, a API e o MCP seguem funcionando.',
     ],
-    retry: 'Depois de mudar de plano, a mesma chamada funciona.',
+    retry: 'Depois de mudar de plano (ou, na franquia, no mês seguinte), a mesma chamada funciona.',
     example: {
       detail: 'O plano API não tem agente de IA.',
       instance: '/v1/agents',
-      hint: 'Mude para um plano Agentes no painel, em Plano: a partir de R$ 97/mês com 1 número. Os agentes guardados voltam desligados.',
+      hint: `Mude para um plano Agentes no painel, em Plano: a partir de ${formatBRL(getPlan('agents_1').monthlyCents)}/mês com 1 número. Os agentes guardados voltam desligados.`,
     },
   },
 };
