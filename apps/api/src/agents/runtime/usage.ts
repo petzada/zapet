@@ -174,6 +174,54 @@ export async function recordModelUsage(
   );
 }
 
+/**
+ * Desfaz a contagem do contato no mês quando a execução terminou sem enviar nada (falha definitiva
+ * do modelo, recusa, resposta vazia, tentativas esgotadas). Só desfaz se nenhuma outra execução
+ * da mesma conversa respondeu no mês nem está enviando agora: quem foi atendido segue contado.
+ */
+export async function releaseClient(
+  tx: TenantTx,
+  input: {
+    readonly tenantId: string;
+    readonly instanceId: string;
+    readonly chatId: string;
+    readonly runId: string;
+    readonly at: Date;
+  },
+): Promise<boolean> {
+  const month = usageMonth(input.at);
+  const [served] = await tx.query(
+    `SELECT 1 FROM agent_runs
+      WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3 AND id <> $4
+        AND created_at >= $5::timestamptz
+        AND (status IN ('replied', 'sending')
+             OR (status = 'queued' AND lease_until IS NOT NULL AND lease_until > now()))
+      LIMIT 1`,
+    [input.tenantId, input.instanceId, input.chatId, input.runId, monthStart(month)],
+  );
+  if (served) return false;
+  await lockUsage(tx, input.tenantId, month);
+  const removed = await tx.query(
+    `DELETE FROM agent_clients_served
+      WHERE tenant_id = $1 AND month = $2 AND instance_id = $3 AND chat_id = $4
+      RETURNING 1`,
+    [input.tenantId, month, input.instanceId, input.chatId],
+  );
+  if (removed.length === 0) return false;
+  await tx.query(
+    `UPDATE agent_usage_monthly
+        SET clients_served = GREATEST(clients_served - 1, 0), updated_at = now()
+      WHERE tenant_id = $1 AND month = $2`,
+    [input.tenantId, month],
+  );
+  return true;
+}
+
+/** Início do mês de São Paulo (`YYYY-MM-01`) como `Date`. */
+function monthStart(month: string): Date {
+  return new Date(`${month}T00:00:00-03:00`);
+}
+
 /** Desfaz a reserva de um aviso que não saiu, para a próxima contagem tentar de novo. */
 export async function releaseWarning(
   tx: TenantTx,

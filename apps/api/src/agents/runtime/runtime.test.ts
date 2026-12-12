@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import type { IngressEvent } from '@zapet/contracts';
 import { changePlan, createDb, createSubscription, type Db } from '@zapet/db';
 import { FakeEmailSender, Mailer } from '@zapet/emails';
@@ -72,15 +72,30 @@ class SendOnlyProvider {
 /** Modelo falso: devolve as respostas programadas, em ordem, e guarda os pedidos. */
 class FakeModel implements AgentModel {
   readonly requests: ModelRequest[] = [];
-  readonly #script: Anthropic.Message[] = [];
-  reply(...messages: Anthropic.Message[]): this {
+  readonly #script: (Anthropic.Message | Error)[] = [];
+  reply(...messages: (Anthropic.Message | Error)[]): this {
     this.#script.push(...messages);
     return this;
   }
   async complete(request: ModelRequest): Promise<Anthropic.Message> {
     this.requests.push(structuredClone(request));
-    return this.#script.shift() ?? text('Oi! Como posso ajudar?');
+    const next = this.#script.shift() ?? text('Oi! Como posso ajudar?');
+    if (next instanceof Error) throw next;
+    return next;
   }
+}
+
+/** Erros da API como o SDK lança (sem rede). */
+function apiError(status: 400 | 529): Error {
+  return Anthropic.APIError.generate(
+    status,
+    {
+      type: 'error',
+      error: { type: status === 400 ? 'invalid_request_error' : 'overloaded_error' },
+    },
+    'erro falso',
+    new Headers(),
+  );
 }
 
 function message(
@@ -217,6 +232,48 @@ describe('agente: execução (F8-04)', { timeout: 120_000 }, () => {
   }
 
   /** Entrega do fornecedor: mensagem recebida (ou do celular) com texto, pelo consumidor real. */
+  /** Entrega de uma fixture do fornecedor como está (grupos, conexão), com a flag de grupos. */
+  async function ingestFixture(
+    num: Number,
+    queue: MemoryQueue,
+    name: string,
+    messageId?: string,
+  ): Promise<void> {
+    ingressCounter += 1;
+    providerIdCounter += 1;
+    const payload = JSON.parse(
+      readFileSync(join(FIXTURES, `${name}.json`), 'utf8'),
+      (key, value) => {
+        if (key === 'messageTimestamp')
+          return Math.floor(Date.now() / 1000) - 3600 + providerIdCounter;
+        if (key === 'id' && messageId && typeof value === 'string' && value.startsWith('3EB0')) {
+          return messageId;
+        }
+        return value;
+      },
+    ) as Record<string, unknown>;
+    await processIngressEvent(
+      {
+        db,
+        bucket: null,
+        sink: { deliver: async () => {} },
+        logger: () => {},
+        agents: queue,
+        groupMentions: () => true,
+      },
+      {
+        v: 1,
+        id: `ing_AGENT${String(ingressCounter).padStart(21, '0')}`,
+        received_at: new Date().toISOString(),
+        source: 'whatsmiau',
+        instance_ref: num.ref,
+        provider_event: String(payload.event),
+        payload,
+        media: [],
+      },
+    );
+  }
+
   async function deliver(
     num: Number,
     queue: MemoryQueue,
@@ -592,6 +649,88 @@ describe('agente: execução (F8-04)', { timeout: 120_000 }, () => {
     const api = await start(body);
     expect(api.status).toBe(402);
     expect(((await api.json()) as { code: string }).code).toBe('plan_upgrade_required');
+  });
+
+  it('grupo: responde só quando o número é mencionado (mentions_me), no endereço do grupo', async () => {
+    const owner = await account('Pet Grupo', 'agents_1');
+    const num = await number(owner);
+    await agent(owner, num);
+    const queue = new MemoryQueue();
+    const d = deps();
+    await ingestFixture(num, queue, 'connection.update.open');
+
+    // Sem menção: nada na fila.
+    await ingestFixture(num, queue, 'messages.upsert.group', '3EB0GRUPOSEMMENCAO001');
+    await ingestFixture(num, queue, 'messages.upsert.group-mention-other', '3EB0GRUPOOUTRO000001');
+    expect(queue.sent).toHaveLength(0);
+
+    // Com menção: uma execução; outra mensagem do grupo depois não cancela a resposta.
+    await ingestFixture(num, queue, 'messages.upsert.group-mention', '3EB0GRUPOMENCAO00001');
+    expect(queue.sent).toHaveLength(1);
+    await ingestFixture(num, queue, 'messages.upsert.group', '3EB0GRUPOSEMMENCAO002');
+    expect(queue.sent).toHaveLength(1);
+    d.model.reply(text('Hoje abrimos das 9h às 18h.'));
+    const [result] = await runAll(d, queue);
+    expect(result).toMatchObject({ status: 'replied' });
+    expect(d.provider.outbox).toHaveLength(1);
+    const to = d.provider.outbox[0]?.message.to as { address?: string };
+    expect(to.address).toMatch(/@g\.us$/);
+  });
+
+  it('kill-switch: conta suspensa não chama o modelo nem envia', async () => {
+    const owner = await account('Pet Suspensa', 'agents_1');
+    const num = await number(owner);
+    await agent(owner, num);
+    const queue = new MemoryQueue();
+    const d = deps();
+    await deliver(num, queue, 'oi');
+    await db.withTenant(owner.tenantId, (tx) =>
+      tx.query("UPDATE tenants SET status = 'suspended' WHERE id = $1", [owner.tenantId]),
+    );
+    const [result] = await runAll(d, queue);
+    expect(result).toMatchObject({ status: 'skipped', outcome: 'account_suspended' });
+    expect(d.model.requests).toHaveLength(0);
+    expect(d.provider.outbox).toHaveLength(0);
+  });
+
+  it('modelo fora (overloaded): volta para a fila e responde uma vez só; erro definitivo devolve a franquia', async () => {
+    const owner = await account('Pet Modelo Fora', 'agents_1');
+    const num = await number(owner);
+    await agent(owner, num);
+    const queue = new MemoryQueue();
+    const d = deps();
+    const month = usageMonth(new Date());
+    const served = async () =>
+      Number(
+        (
+          await db.withTenant(owner.tenantId, (tx) =>
+            tx.query<{ clients_served: number }>(
+              'SELECT clients_served FROM agent_usage_monthly WHERE month = $1',
+              [month],
+            ),
+          )
+        )[0]?.clients_served ?? 0,
+      );
+
+    // 529: a execução lança para a fila tentar de novo, sem enviar; a posse é devolvida.
+    d.model.reply(apiError(529), text('Agora sim.'));
+    await deliver(num, queue, 'oi');
+    const [job] = queue.take();
+    if (!job) throw new Error('sem job');
+    await expect(processAgentMessage(d, job)).rejects.toThrow();
+    expect(d.provider.outbox).toHaveLength(0);
+    expect(await processAgentMessage(d, job)).toMatchObject({ status: 'replied' });
+    expect(await processAgentMessage(d, job)).toEqual({ status: 'duplicate' });
+    expect(d.provider.outbox).toHaveLength(1);
+    expect(await served()).toBe(1);
+
+    // 400 (definitivo) num contato novo: falha sem enviar e não consome a franquia.
+    d.model.reply(apiError(400));
+    await deliver(num, queue, 'oi', { jid: '5511900007777@s.whatsapp.net' });
+    const [failed] = await runAll(d, queue);
+    expect(failed).toMatchObject({ status: 'failed', outcome: 'model_error' });
+    expect(d.provider.outbox).toHaveLength(1);
+    expect(await served()).toBe(1);
   });
 
   it('tenant B não executa nada do tenant A', async () => {

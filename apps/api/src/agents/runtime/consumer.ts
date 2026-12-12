@@ -39,12 +39,22 @@ export function agentRuntimeEnabled(
   }).isEnabled(AGENT_RUNTIME_FLAG, tenantId);
 }
 
-/** Espera antes de uma nova tentativa (modelo fora, execução em andamento). */
+/** Espera da primeira nova tentativa (modelo fora, execução em andamento); dobra a cada uma. */
 export const AGENT_RETRY_DELAY_SECONDS = 30;
+/** Teto da espera entre tentativas. */
+export const AGENT_RETRY_MAX_DELAY_SECONDS = 600;
+
+/** Backoff exponencial pela contagem de entregas da fila (`attempts` começa em 1). */
+export function agentRetryDelay(attempts: number | undefined): number {
+  const n = Math.max(1, Math.floor(attempts ?? 1));
+  return Math.min(AGENT_RETRY_DELAY_SECONDS * 2 ** (n - 1), AGENT_RETRY_MAX_DELAY_SECONDS);
+}
 
 export interface AgentBatch {
   readonly messages: readonly {
     readonly body: unknown;
+    /** Entregas desta mensagem pela fila, contando a atual. */
+    readonly attempts?: number;
     ack(): void;
     retry(options?: { delaySeconds?: number }): void;
   }[];
@@ -62,7 +72,7 @@ export async function handleAgentBatch(batch: AgentBatch, deps: AgentRuntimeDeps
         event: 'agents_run_retry',
         error_name: error instanceof Error ? error.name : typeof error,
       });
-      message.retry({ delaySeconds: AGENT_RETRY_DELAY_SECONDS });
+      message.retry({ delaySeconds: agentRetryDelay(message.attempts) });
     }
   }
 }

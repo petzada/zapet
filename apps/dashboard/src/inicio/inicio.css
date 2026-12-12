@@ -60,6 +60,14 @@
 .inicio .row-act .btn {
   flex: none;
 }
+/* Só botões (passo 5): em coluna estreita, o 2º desce em vez de vazar do card. */
+.inicio .row-act.wrap {
+  flex-wrap: wrap;
+}
+/* O grid do passo aberto cabe na coluna: o bloco de código rola de lado por dentro. */
+.inicio .step.open .body {
+  min-width: 0;
+}
 
 /* Esperando o evento (folha S2): a caixa clara, com o spinner dizendo que estamos ouvindo. */
 .inicio .mini-empty.live {
@@ -390,4 +398,26 @@
 .inicio .reveal-foot {
   display: flex;
   justify-content: flex-end;
+}
+
+/* ── Checklist completo (folha S2, 5 de 5): no lugar do checklist, uma vez ── */
+.inicio .card.complete {
+  display: flex;
+  gap: var(--space-5);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.inicio .card.complete img {
+  width: var(--space-24);
+  flex: none;
+}
+.inicio .card.complete h3 {
+  margin: 0 0 var(--space-1);
+}
+.inicio .card.complete .muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.inicio .card.complete .btn {
+  flex: none;
 }

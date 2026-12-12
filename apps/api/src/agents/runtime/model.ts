@@ -57,12 +57,23 @@ export function modelFor(
   return { model: choice.standard, premiumMissing: false };
 }
 
+/** Tempo máximo de uma chamada ao modelo. */
+export const AGENT_MODEL_TIMEOUT_MS = 30_000;
+/** Novas tentativas do próprio SDK numa chamada (além delas, a fila tenta de novo). */
+export const AGENT_MODEL_SDK_RETRIES = 1;
+
 /** Cliente real, pelo SDK oficial. `null` sem a chave. */
 export function anthropicModelFromEnv(env: AgentModelEnv): AgentModel | null {
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) return null;
-  // O SDK já repete sozinho o que vale repetir (429, 5xx, rede); duas vezes basta numa fila.
-  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
+  // O SDK repete uma vez o que vale repetir (429, 5xx, 529 overloaded, rede); depois disso a
+  // execução volta para a fila com espera crescente (consumer.ts). Timeout curto: resposta de
+  // WhatsApp é pequena, e a posse da execução (`AGENT_LEASE_SECONDS`) cobre o pior caso.
+  const client = new Anthropic({
+    apiKey,
+    maxRetries: AGENT_MODEL_SDK_RETRIES,
+    timeout: AGENT_MODEL_TIMEOUT_MS,
+  });
   return {
     complete: (request) => client.messages.create(request),
   };

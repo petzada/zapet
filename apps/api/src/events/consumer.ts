@@ -31,6 +31,7 @@ import {
 import { agentWorkFromEvents } from '../agents/runtime/signals.js';
 import { notifyConnectLinks } from '../connect/events.js';
 import type { Env } from '../env.js';
+import { groupsEnabled } from '../groups/flag.js';
 import { recordInbox } from '../inbox/record.js';
 import type { LiveNamespace } from '../live/protocol.js';
 import { publishLiveEvents } from '../live/publish.js';
@@ -59,6 +60,11 @@ export interface ConsumerDeps {
    * commit: o painel nunca mostra o que a transação desfez.
    */
   readonly live?: LiveNamespace | undefined;
+  /**
+   * A conta tem grupos liberados (flag `groups.live`, F8-06)? Liga o `mentions_me` no
+   * `message.received` de grupo. Sem a função, desligado.
+   */
+  readonly groupMentions?: (tenantId: string) => boolean;
   /** Kill-switch (F6-05). Sem ele, os sinais de conexão não são gravados nem avaliados. */
   readonly killSwitch?: KillSwitch | undefined;
   /** Fila do agente de IA (F8-04). Sem ela, o agente não responde nem pausa. */
@@ -126,6 +132,8 @@ export async function processIngressEvent(
       events: inbound,
       // Mídia recebida (F3-07): vira `media_id` com o prazo de retenção (D-140, 7 dias de base).
       media: ingressMedia(message),
+      // Menção em grupo (F8-06): só para quem tem grupos liberados (D-109).
+      groupMentions: deps.groupMentions?.(ctx.tenantId) ?? false,
     });
     // Inbox (F3-06): mensagens e última mensagem da conversa, na mesma transação.
     await recordInbox(tx, ctx.tenantId, translated.events);
@@ -222,6 +230,7 @@ export async function handleIngressQueue(
       sink: queue ? webhookSink(queue) : countingSink(logger),
       logger,
       live: env.LIVE_INSPECTOR,
+      groupMentions: (tenantId) => groupsEnabled(env, tenantId),
       killSwitch: createKillSwitch(),
       agents: agentQueueFromEnv(env),
     });

@@ -56,14 +56,18 @@ import {
   type ModelTokens,
   nextMonthStart,
   recordModelUsage,
+  releaseClient,
   releaseWarning,
   reserveClient,
   usageMonth,
   type WarningLevel,
 } from './usage.js';
 
-/** Posse de uma execução: depois disso, outra entrega da fila pode retomá-la. */
-export const AGENT_LEASE_SECONDS = 120;
+/**
+ * Posse de uma execução: depois disso, outra entrega da fila pode retomá-la. Cobre o pior caso
+ * das chamadas ao modelo (`AGENT_MAX_MODEL_CALLS` × (1 + novas tentativas do SDK) × timeout).
+ */
+export const AGENT_LEASE_SECONDS = 300;
 /** Tentativas de uma execução antes de desistir (`failed`). */
 export const AGENT_MAX_ATTEMPTS = 5;
 
@@ -192,15 +196,27 @@ async function claimRun(
       message.instance_id,
     ]);
     if (!own) return { status: 'invalid' };
-    // Só a última mensagem recebida da conversa responde (a sequência junta numa resposta).
-    const [latest] = await tx.query<{ id: string }>(
-      `SELECT id FROM inbox_messages
-        WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3 AND NOT from_me
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1`,
-      [message.tenant_id, message.instance_id, message.chat_id],
-    );
-    if (latest && latest.id !== message.message_id) return { status: 'superseded' };
+    let latest: { id: string } | undefined;
+    if (await isGroupChat(tx, message.tenant_id, message.instance_id, message.chat_id)) {
+      // Grupo: responde à menção que agendou a execução. As outras mensagens do grupo (de outras
+      // pessoas, sem menção) não juntam nem cancelam a resposta.
+      [latest] = await tx.query<{ id: string }>(
+        `SELECT id FROM inbox_messages
+          WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3 AND id = $4 AND NOT from_me
+          LIMIT 1`,
+        [message.tenant_id, message.instance_id, message.chat_id, message.message_id],
+      );
+    } else {
+      // Só a última mensagem recebida da conversa responde (a sequência junta numa resposta).
+      [latest] = await tx.query<{ id: string }>(
+        `SELECT id FROM inbox_messages
+          WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3 AND NOT from_me
+          ORDER BY created_at DESC, id DESC
+          LIMIT 1`,
+        [message.tenant_id, message.instance_id, message.chat_id],
+      );
+      if (latest && latest.id !== message.message_id) return { status: 'superseded' };
+    }
     await tx.query(
       `INSERT INTO agent_runs (tenant_id, instance_id, chat_id, kind, trigger_key)
        VALUES ($1, $2, $3, 'reply', $4)
@@ -231,6 +247,14 @@ async function claimRun(
   }
   if (run.attempts >= AGENT_MAX_ATTEMPTS) {
     await finish(tx, message.tenant_id, run.id, 'failed', 'too_many_attempts');
+    // Nada saiu: o contato não conta na franquia (se nenhuma outra execução respondeu a ele).
+    await releaseClient(tx, {
+      tenantId: message.tenant_id,
+      instanceId: run.instance_id,
+      chatId: run.chat_id,
+      runId: run.id,
+      at: now,
+    });
     return { status: 'failed', runId: run.id, outcome: 'too_many_attempts' };
   }
   await tx.query(
@@ -338,6 +362,7 @@ async function execute(
   let text = '';
   let handoff = false;
   let refused = false;
+  let truncated = false;
   let messages = request.messages;
   const model = deps.model as AgentModel;
   try {
@@ -346,6 +371,12 @@ async function execute(
       addUsage(tokens, response.usage);
       if (response.stop_reason === 'refusal') {
         refused = true;
+        text = '';
+        break;
+      }
+      if (response.stop_reason === 'max_tokens') {
+        // Resposta cortada no meio: melhor não mandar meia frase ao contato.
+        truncated = true;
         text = '';
         break;
       }
@@ -386,9 +417,17 @@ async function execute(
       error_name: errorName(error),
     });
     if (isPermanentModelError(error)) {
-      await deps.db.withTenant(tenantId, (tx) =>
-        finish(tx, tenantId, run.id, 'failed', 'model_error'),
-      );
+      await deps.db.withTenant(tenantId, async (tx) => {
+        await finish(tx, tenantId, run.id, 'failed', 'model_error');
+        // Nada saiu: a falha definitiva não consome a franquia.
+        await releaseClient(tx, {
+          tenantId,
+          instanceId: run.instance_id,
+          chatId: run.chat_id,
+          runId: run.id,
+          at: now,
+        });
+      });
       return { status: 'failed', runId: run.id, outcome: 'model_error' };
     }
     throw new AgentRetryLater('agents: modelo indisponível');
@@ -402,7 +441,7 @@ async function execute(
 
   // 4. Envio.
   const prepared = await deps.db.withTenant(tenantId, (tx) =>
-    prepareSend(tx, { ctx, run, text, handoff, refused, now }),
+    prepareSend(tx, { ctx, run, text, handoff, refused, truncated, now }),
   );
   if ('outcome' in prepared) {
     deps.logger({
@@ -454,7 +493,7 @@ async function execute(
     await deps.killSwitch.afterSend(deps.db, {
       tenantId,
       instanceId: instance.id,
-      chat: { chat_id: run.chat_id, type: 'user' },
+      chat: { chat_id: run.chat_id, type: prepared.chatType },
       content: outgoing.content,
       source: 'api',
     });
@@ -585,7 +624,11 @@ async function decide(
 
 type Prepared =
   | { readonly outcome: string }
-  | { readonly to: OutgoingMessage['to']; readonly messageId: string };
+  | {
+      readonly to: OutgoingMessage['to'];
+      readonly messageId: string;
+      readonly chatType: 'user' | 'group';
+    };
 
 async function prepareSend(
   tx: TenantTx,
@@ -595,12 +638,23 @@ async function prepareSend(
     readonly text: string;
     readonly handoff: boolean;
     readonly refused: boolean;
+    readonly truncated: boolean;
     readonly now: Date;
   },
 ): Promise<Prepared> {
   const { ctx, run } = input;
-  const done = async (outcome: string): Promise<Prepared> => {
+  const done = async (outcome: string, unserved = false): Promise<Prepared> => {
     await finish(tx, ctx.tenantId, run.id, 'skipped', outcome);
+    if (unserved) {
+      // Nada saiu para o contato: não conta na franquia.
+      await releaseClient(tx, {
+        tenantId: ctx.tenantId,
+        instanceId: ctx.instanceId,
+        chatId: run.chat_id,
+        runId: run.id,
+        at: input.now,
+      });
+    }
     return { outcome };
   };
   const [current] = await tx.query<{ status: string }>(
@@ -608,6 +662,11 @@ async function prepareSend(
     [ctx.tenantId, run.id],
   );
   if (current?.status !== 'queued') return { outcome: 'duplicate' };
+  // Kill-switch (D-142): a conta pode ter sido suspensa enquanto o modelo pensava.
+  const [tenant] = await tx.query<{ status: string }>('SELECT status FROM tenants WHERE id = $1', [
+    ctx.tenantId,
+  ]);
+  if (tenant?.status === 'suspended') return done('account_suspended', true);
   const [conversation] = await tx.query<{ paused_until: Date | string | null }>(
     `SELECT paused_until FROM agent_conversations
       WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3
@@ -616,7 +675,8 @@ async function prepareSend(
   );
   // O dono respondeu pelo celular enquanto o modelo pensava: o agente fica quieto.
   if (isPaused(conversation?.paused_until ?? null, input.now)) return done('paused');
-  if (run.kind === 'reply') {
+  const group = await isGroupChat(tx, ctx.tenantId, ctx.instanceId, run.chat_id);
+  if (run.kind === 'reply' && !group) {
     const [latest] = await tx.query<{ id: string }>(
       `SELECT id FROM inbox_messages
         WHERE tenant_id = $1 AND instance_id = $2 AND chat_id = $3 AND NOT from_me
@@ -638,18 +698,26 @@ async function prepareSend(
       [ctx.tenantId, ctx.instanceId, run.chat_id, AGENT_HANDOFF_PAUSE_HOURS],
     );
   }
-  if (input.refused) return done('refusal');
-  if (input.text === '') return done(input.handoff ? 'handoff' : 'empty_reply');
+  if (input.refused) return done('refusal', !input.handoff);
+  if (input.truncated) return done('max_tokens', !input.handoff);
+  if (input.text === '') return done(input.handoff ? 'handoff' : 'empty_reply', !input.handoff);
 
   const chat = await findChat(tx, ctx, run.chat_id);
   let to: OutgoingMessage['to'];
+  let chatType: 'user' | 'group' = 'user';
   if (chat) {
-    if (chat.chat.type !== 'user') return done('group_chat');
+    // Grupo só chega aqui por menção (D-138); outro tipo de chat nunca recebe do agente.
+    if (chat.chat.type === 'group') {
+      if (run.kind !== 'reply') return done('group_chat', true);
+      chatType = 'group';
+    } else if (chat.chat.type !== 'user') {
+      return done('group_chat', true);
+    }
     to = { address: chat.address };
   } else if (run.recipient_phone) {
     to = { phone: run.recipient_phone };
   } else {
-    return done('chat_not_found');
+    return done('chat_not_found', true);
   }
   const messageId = randomId('msg');
   await tx.query(
@@ -657,7 +725,7 @@ async function prepareSend(
       WHERE tenant_id = $1 AND id = $2`,
     [ctx.tenantId, run.id, messageId],
   );
-  return { to, messageId };
+  return { to, messageId, chatType };
 }
 
 async function recordReply(
@@ -745,6 +813,20 @@ async function finish(
       WHERE tenant_id = $1 AND id = $2 AND status IN ('queued', 'sending')`,
     [tenantId, runId, status, outcome],
   );
+}
+
+/** A conversa é um grupo? (A menção de grupo responde à mensagem dela, sem juntar sequência.) */
+async function isGroupChat(
+  tx: TenantTx,
+  tenantId: string,
+  instanceId: string,
+  chatId: string,
+): Promise<boolean> {
+  const [row] = await tx.query<{ type: string }>(
+    'SELECT type FROM chats WHERE tenant_id = $1 AND instance_id = $2 AND id = $3',
+    [tenantId, instanceId, chatId],
+  );
+  return row?.type === 'group';
 }
 
 function isPaused(until: Date | string | null, now: Date): boolean {

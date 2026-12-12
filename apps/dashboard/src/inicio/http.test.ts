@@ -23,6 +23,7 @@ const body = (over: Partial<InicioSnapshotBody> = {}): InicioSnapshotBody => ({
   instance_limit: 5,
   webhook_url: null,
   first_message_delivery: null,
+  production: { instance_id: null, key_prefix: null, webhook_url: null },
   ...over,
 });
 
@@ -89,16 +90,21 @@ describe('createInicioApi (F2-15)', () => {
       ],
       instanceLimit: 5,
       webhookUrl: null,
+      production: { instanceId: null, keyPrefix: null, webhookUrl: null },
     });
     await api.createInstance(PROJECT, 'Loja');
     await api.saveWebhook(PROJECT, 'https://app.exemplo.com/hook');
     await api.simulateInbound(PROJECT);
+    await api.createLiveKey(PROJECT);
+    await api.copyWebhookToLive(PROJECT);
 
     expect(calls.map((c) => `${c.init?.method} ${c.url}`)).toEqual([
       `GET ${BASE}/dashboard/inicio/${PROJECT}`,
       `POST ${BASE}/dashboard/inicio/${PROJECT}/instances`,
       `PUT ${BASE}/dashboard/inicio/${PROJECT}/webhook`,
       `POST ${BASE}/dashboard/inicio/${PROJECT}/simulate-inbound`,
+      `POST ${BASE}/dashboard/inicio/${PROJECT}/live-key`,
+      `POST ${BASE}/dashboard/inicio/${PROJECT}/live-webhook`,
     ]);
     expect(calls.every((c) => c.init?.credentials === 'include')).toBe(true);
     expect(calls[1]?.init?.body).toBe(JSON.stringify({ name: 'Loja' }));
@@ -234,6 +240,30 @@ describe('createInicioApi (F2-15)', () => {
   it('o segredo do webhook só entra no retrato quando a API manda', () => {
     expect(toSnapshot(body()).webhookSecret).toBeUndefined();
     expect(toSnapshot(body({ webhook_secret: 'whsec_teste' })).webhookSecret).toBe('whsec_teste');
+  });
+
+  it('passo 5: produção do projeto; key e segredo de produção só quando a API manda', () => {
+    const plain = toSnapshot(body());
+    expect(plain.liveKey).toBeUndefined();
+    expect(plain.liveWebhookSecret).toBeUndefined();
+    const created = toSnapshot(
+      body({
+        production: {
+          instance_id: 'inst_live',
+          key_prefix: 'zp_live_7Kx2',
+          webhook_url: 'https://app.exemplo.com/hook',
+        },
+        live_key: 'zp_live_7Kx2_resto',
+        live_webhook_secret: 'whsec_live',
+      }),
+    );
+    expect(created.production).toEqual({
+      instanceId: 'inst_live',
+      keyPrefix: 'zp_live_7Kx2',
+      webhookUrl: 'https://app.exemplo.com/hook',
+    });
+    expect(created.liveKey).toBe('zp_live_7Kx2_resto');
+    expect(created.liveWebhookSecret).toBe('whsec_live');
   });
 
   it('formata o número brasileiro', () => {

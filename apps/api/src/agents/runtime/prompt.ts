@@ -11,8 +11,11 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentTool } from '@zapet/contracts';
 import type { ModelRequest } from './model.js';
 
-/** Teto de saída por chamada: resposta de WhatsApp é curta (corta custo, D-136). */
-export const AGENT_MAX_TOKENS = 1024;
+/**
+ * Teto de saída por chamada: resposta de WhatsApp é curta (corta custo, D-136). Inclui o
+ * raciocínio do modelo; resposta cortada no teto não é enviada (run.ts).
+ */
+export const AGENT_MAX_TOKENS = 2048;
 /** Mensagens da conversa que entram no pedido, das mais novas. */
 export const AGENT_HISTORY_LIMIT = 30;
 /** Chamadas ao modelo numa execução (ida e volta das ferramentas). */

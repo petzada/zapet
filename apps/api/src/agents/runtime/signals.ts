@@ -3,7 +3,7 @@
 //
 // - `message.received` numa conversa individual de um número com agente ligado → execução
 //   `reply` na fila, com atraso para juntar a sequência. Em grupo, o agente só responde quando é
-//   mencionado (D-138), o que depende da F8-06: até lá, grupo fica de fora.
+//   mencionado (D-138): `mentions_me: true` no evento (F8-06).
 // - `message.sent` com `source: phone` (o dono respondeu pelo celular) → transbordo: o agente
 //   pausa naquela conversa por `AGENT_HANDOFF_PAUSE_HOURS`, renovado a cada resposta do celular.
 //
@@ -52,7 +52,11 @@ export async function agentWorkFromEvents(
     if (!chatId || !CHAT_ID_RE.test(chatId)) continue;
 
     if (event.type === 'message.received') {
-      if (chat?.type !== 'user') continue;
+      // Em grupo, só quando o número é mencionado (`mentions_me` da F8-06, que só vem com a flag
+      // de grupos ligada para a conta). Sem o campo ou `false`, o agente fica quieto.
+      const group = chat?.type === 'group';
+      if (!group && chat?.type !== 'user') continue;
+      if (group && data.mentions_me !== true) continue;
       const messageId = objectOrNull(data.message)?.id;
       if (typeof messageId !== 'string' || !MESSAGE_ID_RE.test(messageId)) continue;
       // Uma execução por conversa e entrega: a da última mensagem (a fila junta o resto).

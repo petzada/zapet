@@ -105,5 +105,6 @@ CREATE POLICY tenant_isolation ON public.agent_usage_monthly
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_conversations TO zapet_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_runs TO zapet_app;
-GRANT SELECT, INSERT ON public.agent_clients_served TO zapet_app;
+-- DELETE: execução que termina sem enviar nada devolve o contato à franquia (falha definitiva).
+GRANT SELECT, INSERT, DELETE ON public.agent_clients_served TO zapet_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_usage_monthly TO zapet_app;

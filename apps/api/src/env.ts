@@ -100,6 +100,13 @@ export interface Env extends EmailEnv {
   readonly GOOGLE_CLIENT_ID?: string;
   readonly GOOGLE_CLIENT_SECRET?: string;
 
+  // MCP remoto (F5-03, D-94). Configuração, não segredo.
+  /**
+   * Página de autorização das ferramentas de IA (painel). Sem ela, `/autorizar` na primeira
+   * origem de `AUTH_TRUSTED_ORIGINS` que não é a da API.
+   */
+  readonly MCP_AUTHORIZE_URL?: string;
+
   // Link de conexão (F3-05, D-14). Configuração, não segredo (mas por `wrangler secret put`, como
   // as origens do painel, para o deploy não sobrescrever).
   /** Origens da página de conexão que chamam `/connect/*` do navegador, separadas por vírgula. */

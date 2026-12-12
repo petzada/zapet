@@ -57,6 +57,10 @@
 //   wrangler secret put CONNECT_BASE_URL  (opcional: base da URL do link; padrão conectar.zapet.dev)
 // O status ao vivo da página usa o DO LiveInspector abaixo, num objeto por link.
 //
+// MCP remoto (F5-03), em /mcp, com OAuth pelo mesmo Better Auth do login (/auth/oauth2/*) e a
+// descoberta em /.well-known/*. Usa os secrets do login; só a página de autorização é opcional:
+//   wrangler secret put MCP_AUTHORIZE_URL  (opcional: padrão <primeira origem do painel>/autorizar)
+//
 // Mídia (F3-07), em /v1/media e no download por URL assinada (/media/<token>). Usa o R2 abaixo.
 // Sem o segredo, /v1/media responde 404 e o envio por base64/media_id fica indisponível:
 //   wrangler secret put MEDIA_URL_SECRET  (obrigatório: 32+ caracteres aleatórios; trocar invalida
@@ -164,12 +168,14 @@
         "dead_letter_queue": "zapet-ingress-events-dlq"
       },
       {
-        // Execuções do agente (F8-04): uma por vez; modelo fora ou execução em andamento voltam
-        // com atraso. A mesma mensagem nunca é respondida duas vezes (agent_runs no banco).
+        // Execuções do agente (F8-04): uma por vez; modelo fora (429, 5xx, overloaded) ou execução
+        // em andamento voltam com espera crescente (30 s, dobrando, até 10 min). A mesma mensagem
+        // nunca é respondida duas vezes (agent_runs no banco). `max_retries` acima das 5 tentativas
+        // da execução: a última entrega fecha a execução como `failed` e devolve a franquia.
         "queue": "zapet-agent-runs",
         "max_batch_size": 5,
         "max_batch_timeout": 1,
-        "max_retries": 5
+        "max_retries": 10
       }
     ]
   },
