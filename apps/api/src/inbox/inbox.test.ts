@@ -570,8 +570,15 @@ describe('Inbox da API pública (F3-06)', () => {
     expect((await contacts(liveKeyA, instance)).data.map((c) => c.id)).toEqual([winner]);
   });
 
-  it('retenção de 90 dias: o que passou do corte não é gravado nem listado', async () => {
+  it('teto de 90 dias: o que passou do corte não é gravado nem listado', async () => {
     const instance = await newInstance(ownerA);
+    // O maior add-on (D-140); a retenção por número tem teste próprio em `retention.test.ts`.
+    await db.withTenant(instance.tenantId, (tx) =>
+      tx.query('UPDATE instances SET retention_days = 90 WHERE tenant_id = $1 AND id = $2', [
+        instance.tenantId,
+        instance.instanceId,
+      ]),
+    );
     const chatId = await newChat(instance, '+5511944440001');
     const old = new Date(Date.now() - INBOX_RETENTION_MS - HOUR);
     expect(await record(instance, [received(instance, chatId, old, 'antiga')])).toEqual({
