@@ -9,6 +9,7 @@ import type { Env } from '../env.js';
 import { runInboxMaintenance } from '../inbox/maintenance.js';
 import { liveInstancesEnabled } from '../instances/live.js';
 import { consoleLogger } from '../log.js';
+import { purgeExpiredMedia } from '../media/purge.js';
 import { runWebhookMaintenance, WEBHOOK_MAINTENANCE_CRON } from '../webhooks/maintenance.js';
 import { type CronLogger, consoleCronLogger, runInstanceHealth } from './health.js';
 
@@ -40,7 +41,12 @@ export async function runScheduled(
   const log = overrides.log ?? consoleCronLogger;
   switch (cron) {
     case INSTANCE_HEALTH_CRON:
-      await instanceHealthJob(env, overrides, log);
+      // A cada 5 minutos: health check (F3-10) e expurgo da mídia vencida (F3-07), para o upload
+      // de 24 h e a mídia recebida saírem do R2 no prazo (o lifecycle do R2 pode levar ~48 h).
+      await runAll([
+        () => instanceHealthJob(env, overrides, log),
+        () => mediaPurgeJob(env, overrides, log),
+      ]);
       return;
     case WEBHOOK_MAINTENANCE_CRON:
       // Manutenção diária: log de entregas (F2-11) e Inbox (F3-06), independentes. A falha de
@@ -121,6 +127,45 @@ async function inboxMaintenanceJob(
     purged_messages: result.purgedMessages,
     purged_provider_messages: result.purgedProviderMessages,
   });
+}
+
+/**
+ * Expurgo da mídia vencida (F3-07): apaga do R2 e do banco o upload depois de 24 h e a mídia
+ * recebida depois do prazo da instância (D-140). Sem o R2 ou o banco, não faz nada.
+ */
+async function mediaPurgeJob(env: CronEnv, overrides: CronOverrides, log: CronLogger) {
+  const bucket = env.MEDIA_BUCKET;
+  if (!bucket) return;
+  let db = overrides.db;
+  if (!db) {
+    let connectionString: string;
+    try {
+      connectionString = connectionStringFromEnv(env);
+    } catch {
+      return;
+    }
+    db = createDb({ connectionString, max: 1 });
+  }
+  try {
+    const result = await purgeExpiredMedia(db, bucket);
+    if (result.purged > 0 || result.more) {
+      log({
+        level: 'info',
+        event: 'cron.media_purge.done',
+        purged: result.purged,
+        more: result.more,
+      });
+    }
+  } catch (error) {
+    log({
+      level: 'error',
+      event: 'cron.media_purge.failed',
+      error_name: error instanceof Error ? error.name : typeof error,
+    });
+    throw error;
+  } finally {
+    if (!overrides.db) await db.end();
+  }
 }
 
 /** Roda todos os jobs, mesmo se um falhar; relança a primeira falha no fim. */

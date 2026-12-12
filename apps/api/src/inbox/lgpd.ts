@@ -2,12 +2,14 @@
 //
 // - Exportar: tudo o que a Inbox guarda de uma conversa (a conversa, as fundidas nela e, num
 //   contato, as mensagens que ele mandou em grupos), em JSON ou CSV.
-// - Apagar: as mensagens dessa família de conversas, as linhas de `chats` (nome e telefone) e o
-//   `data` das entregas de webhook já terminadas que falam dela. Se o contato voltar, o
+// - Apagar: as mensagens dessa família de conversas, as mídias recebidas dela (linha em `media`
+//   e objeto no R2, pelo mesmo caminho do expurgo da F3-07), as linhas de `chats` (nome e
+//   telefone) e o `data` das entregas de webhook já terminadas que falam dela. Se o contato voltar, o
 //   `chat_id` é o mesmo (derivado do telefone ou do LID, D-19).
 // - Inbox desligada (modo "só relay"): `instances.inbox_enabled = false`. A gravação para
 //   (`record.ts`) e o gatilho da migration 0016 mascara o payload das entregas que terminam.
-//   Ao desligar, a pessoa escolhe deixar expirar ou apagar agora o que já está guardado.
+//   Ao desligar, a pessoa escolhe deixar expirar ou apagar agora o que já está guardado
+//   (mensagens e mídias recebidas da instância).
 //
 // Tudo numa transação do tenant, com `tenant_id` em toda consulta e a RLS como segunda barreira
 // (PLANO §1.2 regra 3). Nada aqui escreve log: são os dados pessoais que a LGPD protege (D-40).
@@ -15,6 +17,9 @@ import type { InboxMessage } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
 import { ApiError } from '../errors.js';
 import { toPublicId } from '../ids.js';
+import type { MediaBucket } from '../media/config.js';
+import { removeExpiredMedia } from '../media/purge.js';
+import { type ExpiredMedia, expireReceivedMedia } from '../media/store.js';
 import { CHAT_ID_RE, chatFamily, type InboxScope, type MessageRow, messageBody } from './store.js';
 
 /** Teto de mensagens numa exportação (memória do Worker). Constante no código (D-110). */
@@ -44,8 +49,12 @@ export interface ChatDeletion {
   deleted: true;
   deleted_chat_ids: string[];
   deleted_messages: number;
+  deleted_media: number;
   masked_deliveries: number;
 }
+
+/** O R2 da mídia, para tirar os objetos na hora; `null` deixa para o Cron diário. */
+export type LgpdMediaBucket = Pick<MediaBucket, 'delete'> | null;
 
 export interface InboxSettings {
   instance_id: string;
@@ -164,11 +173,14 @@ export async function deleteChatData(
   db: Db,
   scope: InboxScope,
   chatId: string,
+  bucket: LgpdMediaBucket = null,
 ): Promise<ChatDeletion> {
   assertChatId(chatId);
-  return db.withTenant(scope.tenantId, async (tx) => {
+  const { result, media } = await db.withTenant(scope.tenantId, async (tx) => {
     const family = await requireFamily(tx, scope, chatId);
     const ids = family.join(',');
+    // Antes das mensagens: elas dizem quais `media_id` a conversa tinha.
+    const media = await expireReceivedMedia(tx, scope, family);
     const messages = await tx.query(
       `DELETE FROM inbox_messages
         WHERE tenant_id = $1 AND instance_id = $2
@@ -194,14 +206,19 @@ export async function deleteChatData(
         WHERE tenant_id = $1 AND instance_id = $2 AND id = ANY(string_to_array($3, ','))`,
       [scope.tenantId, scope.instanceId, ids],
     );
-    return {
+    const result: ChatDeletion = {
       chat_id: chatId,
       deleted: true,
       deleted_chat_ids: [...family].sort(),
       deleted_messages: messages.length,
+      deleted_media: media.length,
       masked_deliveries: masked.length,
     };
+    return { result, media };
   });
+  // Depois do commit: os objetos saem do R2 e as linhas vencidas, do banco (F3-07).
+  await removeExpiredMedia(db, bucket, scope.tenantId, media);
+  return result;
 }
 
 /** Se a instância guarda mensagens na Inbox. */
@@ -221,8 +238,9 @@ export async function updateInboxSettings(
   db: Db,
   scope: InboxScope,
   update: InboxSettingsUpdate,
+  bucket: LgpdMediaBucket = null,
 ): Promise<InboxSettings> {
-  return db.withTenant(scope.tenantId, async (tx) => {
+  const { settings, media } = await db.withTenant(scope.tenantId, async (tx) => {
     const [row] = await tx.query<{ inbox_enabled: boolean }>(
       `UPDATE instances SET inbox_enabled = $3, updated_at = now()
         WHERE tenant_id = $1 AND id = $2
@@ -230,9 +248,16 @@ export async function updateInboxSettings(
       [scope.tenantId, scope.instanceId, update.enabled],
     );
     if (!row) throw instanceNotFound();
-    if (!update.enabled && update.existingData === 'delete') await purgeInstance(tx, scope);
-    return { instance_id: toPublicId('inst', scope.instanceId), enabled: row.inbox_enabled };
+    const media =
+      !update.enabled && update.existingData === 'delete' ? await purgeInstance(tx, scope) : [];
+    const settings: InboxSettings = {
+      instance_id: toPublicId('inst', scope.instanceId),
+      enabled: row.inbox_enabled,
+    };
+    return { settings, media };
   });
+  await removeExpiredMedia(db, bucket, scope.tenantId, media);
+  return settings;
 }
 
 /** Lê o corpo de `PATCH .../inbox`. Erro de formato vira `422 validation_failed`. */
@@ -260,8 +285,12 @@ export function parseInboxSettingsUpdate(body: Record<string, unknown>): InboxSe
   return { enabled: body.enabled, existingData: existing };
 }
 
-/** O que a instância guardava: mensagens fora, conversas sem última mensagem, log mascarado. */
-async function purgeInstance(tx: TenantTx, scope: InboxScope): Promise<void> {
+/**
+ * O que a instância guardava: mídia recebida vencida (sai do R2 depois do commit), mensagens
+ * fora, conversas sem última mensagem, log mascarado.
+ */
+async function purgeInstance(tx: TenantTx, scope: InboxScope): Promise<ExpiredMedia[]> {
+  const media = await expireReceivedMedia(tx, scope, null);
   await tx.query('DELETE FROM inbox_messages WHERE tenant_id = $1 AND instance_id = $2', [
     scope.tenantId,
     scope.instanceId,
@@ -280,6 +309,7 @@ async function purgeInstance(tx: TenantTx, scope: InboxScope): Promise<void> {
         AND app.event_payload(payload)->>'instance_id' = $2`,
     [scope.tenantId, toPublicId('inst', scope.instanceId)],
   );
+  return media;
 }
 
 async function requireFamily(tx: TenantTx, scope: InboxScope, chatId: string): Promise<string[]> {

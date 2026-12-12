@@ -317,3 +317,43 @@ describe('enums abertos (D-93.15)', () => {
     expect([futuro, conhecido]).toHaveLength(2);
   });
 });
+
+describe('mídia (F3-07)', () => {
+  const media = {
+    id: 'med_1',
+    type: 'image',
+    source: 'upload',
+    mime_type: 'image/png',
+    size_bytes: 3,
+    filename: 'a.png',
+    url: 'https://api.zapet.dev/media/t.s',
+    url_expires_at: '2026-12-11T00:00:00Z',
+    expires_at: '2026-12-11T00:00:00Z',
+    created_at: '2026-12-10T00:00:00Z',
+  };
+
+  it('upload manda multipart (sem Content-Type JSON) com file e type', async () => {
+    const { fetch, sent } = fakeFetch(json(201, media));
+    const zapet = new Zapet({ apiKey: 'zp_test_x', fetch });
+    const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+    await expect(zapet.media.upload(file, { filename: 'a.png', type: 'image' })).resolves.toEqual(
+      media,
+    );
+    const [req] = sent;
+    expect(req?.method).toBe('POST');
+    expect(req?.url.pathname).toBe('/v1/media');
+    expect(req?.headers.get('Content-Type')).toBeNull();
+    expect(req?.headers.get('Idempotency-Key')).toMatch(/^sdk_/);
+    const form = req?.body as unknown as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('type')).toBe('image');
+    expect((form.get('file') as File).name).toBe('a.png');
+  });
+
+  it('get consulta pelo id', async () => {
+    const { fetch, sent } = fakeFetch(json(200, media));
+    const zapet = new Zapet({ apiKey: 'zp_test_x', fetch });
+    await zapet.media.get('med_1');
+    expect(sent[0]?.url.pathname).toBe('/v1/media/med_1');
+  });
+});

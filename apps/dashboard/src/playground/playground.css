@@ -1,0 +1,448 @@
+/* Playground (F2-23, design/telas/playground.html). Requer tokens.css, components.css e
+   shell.css do @zapet/ui, mais o shell.css da casca.
+   - o que o quadro traz no <style> e em linha vem para cá com os mesmos valores, por token;
+   - campos, botões e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: os estados (hover, foco, erro) vêm depois da base de cada peça, como no kit. */
+
+/* A página entra direto na coluna `.main` da casca. */
+.playground {
+  display: contents;
+}
+.playground img {
+  height: auto;
+}
+.playground .card-h h3 {
+  margin: 0;
+}
+.playground .head .ha a.btn {
+  text-decoration: none;
+}
+
+/* ── Duas colunas: formulário e código | conversa e resposta ── */
+.playground .pg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap-panels);
+  flex: 1;
+  min-height: 0;
+  align-items: start;
+}
+.playground .card .field {
+  width: 100%;
+}
+.playground .pg-form {
+  display: grid;
+  gap: var(--space-4);
+}
+.playground .pg-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.playground .pg-label {
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.playground .pg-opt {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.playground .pg-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Campos de verdade ── */
+.playground input.inp,
+.playground select.inp,
+.playground textarea.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text);
+  width: 100%;
+  min-width: 0;
+}
+.playground input.inp.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+}
+.playground textarea.inp {
+  resize: vertical;
+  line-height: var(--leading-body);
+}
+.playground input::placeholder,
+.playground textarea::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.playground .inp:hover:not(:focus-visible, .e, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.playground .inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.playground .inp.e,
+.playground .inp.e:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--color-danger);
+}
+
+/* Seletor nativo com o ponto de estado e a seta do kit. */
+.playground .pg-select {
+  position: relative;
+}
+.playground .pg-select select {
+  padding-right: var(--space-8);
+  cursor: pointer;
+}
+.playground .pg-select .dot {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.playground .pg-select .dot + select {
+  padding-left: calc(var(--space-3) + var(--space-4));
+}
+.playground .dot.on {
+  background: var(--color-success);
+}
+.playground .dot.off {
+  background: var(--color-danger);
+}
+.playground .pg-select .chev {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+/* "você" no fim do campo Para. */
+.playground .pg-with-end {
+  position: relative;
+}
+.playground .pg-with-end .end {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.playground .pg-with-end input {
+  padding-right: var(--space-12);
+}
+
+.playground .pg-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+}
+.playground .pg-check input {
+  accent-color: var(--color-primary);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+/* ── Chips de tipo e "Mais tipos" ── */
+.playground button.chip {
+  appearance: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  cursor: pointer;
+}
+.playground button.chip:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  color: var(--color-text);
+}
+.playground button.chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.playground .pg-more {
+  position: relative;
+  display: inline-flex;
+}
+.playground .pg-more .menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 10;
+}
+.playground button.mi {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.playground button.mi:hover {
+  background: var(--color-tint-hover);
+}
+
+/* ── Enviar e os avisos do formulário (folha S2) ── */
+.playground .acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.playground .acts .note {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.playground .btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.playground .btn.pri:hover:not(.d, .l) {
+  background: var(--color-primary-hover);
+}
+.playground .btn.sec:hover:not(.d, .l, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.playground .btn:disabled:not(.l) {
+  background: var(--color-fill-1);
+  color: var(--color-text-disabled);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.playground .inline-err {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-caption);
+  color: var(--color-danger-text);
+}
+.playground .inline-err .ic,
+.playground .inline-warn .ic {
+  width: 14px;
+  height: 14px;
+}
+.playground .inline-err a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.playground .inline-warn {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-caption);
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.playground .inline-warn .ic {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ── Conversa ── */
+.playground .convo-h {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.playground .convo-h .pic {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-fill-2);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+  flex: none;
+}
+.playground .pg-who {
+  min-width: 0;
+}
+.playground .convo-h b {
+  display: block;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playground .convo-h span {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.playground .convo-h .btn {
+  margin-left: auto;
+}
+.playground .pg-chat {
+  min-height: 300px;
+}
+.playground .pg-msg {
+  display: contents;
+}
+.playground .bub {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.playground .pg-retry {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.playground .pg-retry:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.playground .ce {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.playground .ce img {
+  width: 112px;
+}
+.playground .ce b {
+  color: var(--color-text);
+  font-size: var(--text-body);
+}
+
+/* ── Resposta da API ── */
+.playground .resp-empty {
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  padding: var(--space-4);
+  text-align: center;
+}
+.playground .resp-empty code {
+  font-family: var(--font-mono);
+}
+.playground .resp pre {
+  overflow-x: auto;
+}
+.playground .resp .copy {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.playground .resp .copy:focus-visible,
+.playground .resp pre:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* ── Erro de carga e vazio ── */
+.playground .pg-panel-err {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.playground .pg-panel-err h3,
+.playground .pg-panel-err p {
+  margin: 0;
+}
+.playground .pg-panel-err p {
+  color: var(--color-text-muted);
+}
+
+/* ── Esqueletos (quadro 05) ── */
+.playground .pg-sk-title {
+  width: 30%;
+  height: 14px;
+  margin-bottom: var(--space-5);
+}
+.playground .pg-sk-label {
+  width: 25%;
+  height: 10px;
+  margin-bottom: var(--space-2);
+}
+.playground .pg-sk-input {
+  width: 100%;
+  height: 38px;
+  margin-bottom: var(--space-4);
+}
+.playground .pg-sk-area {
+  width: 100%;
+  height: 96px;
+  margin-bottom: var(--space-4);
+}
+.playground .pg-sk-btn {
+  width: 110px;
+  height: 38px;
+}
+.playground .pg-sk-head {
+  width: 45%;
+  height: 14px;
+  margin-bottom: var(--space-6);
+}
+.playground .pg-sk-chat {
+  display: grid;
+  gap: var(--space-2);
+}
+.playground .pg-sk-bub {
+  width: 55%;
+  height: 36px;
+}
+.playground .pg-sk-bub.short {
+  width: 40%;
+}
+.playground .pg-sk-bub.out {
+  justify-self: end;
+  width: 60%;
+}
+.playground .pg-sk-bub.out.tall {
+  width: 70%;
+  height: 52px;
+}
+
+@media (max-width: 1100px) {
+  .playground .pg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "Tipo" é um grupo de verdade: o fieldset perde a moldura do navegador. */
+.playground .pg-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.playground .pg-fieldset legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}

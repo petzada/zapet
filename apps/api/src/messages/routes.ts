@@ -12,6 +12,8 @@ import { executionContext } from '../dashboard/session.js';
 import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { baseUrlFor, type MediaConfig, mediaConfigFromEnv } from '../media/config.js';
+import { resolveOutgoingMedia } from '../media/outgoing.js';
 import { trackFunnel } from '../metrics/track.js';
 import { limitSend } from '../ratelimit/http.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
@@ -40,6 +42,8 @@ export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   readonly idempotency?: IdempotencyClient;
   /** Falha que chegou depois do `202`. Só o `code`; nunca telefone ou conteúdo. */
   readonly onLateFailure?: (failure: LateFailure) => void;
+  /** Mídia por `base64`/`media_id` (F3-07). Padrão: `MEDIA_BUCKET` e `MEDIA_URL_SECRET` do env. */
+  readonly media?: MediaConfig | null;
 }
 
 export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKeyEnv> {
@@ -79,7 +83,8 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
         dedupeHeader: c.req.header('Zapet-Dedupe'),
         body,
         to,
-        content: { type: parsed.type, content: parsed.content },
+        // `media` (base64/media_id) entra na impressão: o dedupe compara o pedido, não a URL.
+        content: { type: parsed.type, content: parsed.content, media: parsed.media },
       },
     );
     c.header('Cache-Control', 'no-store');
@@ -101,6 +106,18 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
 
     let sent: Awaited<ReturnType<typeof sendMessage>>;
     try {
+      // Mídia por `base64`/`media_id` (F3-07): só agora vira URL assinada, depois da guarda.
+      const mediaConfig = options.media !== undefined ? options.media : mediaConfigFromEnv(c.env);
+      const content = await resolveOutgoingMedia(
+        {
+          config: mediaConfig,
+          db: c.get('db'),
+          auth: key,
+          baseUrl: mediaConfig ? baseUrlFor(mediaConfig, c.req.url) : '',
+        },
+        parsed.content,
+        parsed.media,
+      );
       sent = await sendMessage(
         {
           sandbox,
@@ -109,7 +126,7 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
           waitUntil: (promise) => ctx?.waitUntil(promise),
           onLateFailure: (failure) => options.onLateFailure?.({ ...failure, requestId }),
         },
-        { auth: key, instance, type: parsed.type, to, content: parsed.content },
+        { auth: key, instance, type: parsed.type, to, content },
       );
     } catch (error) {
       await guard.release();

@@ -79,6 +79,30 @@ export type MessageType =
  * O envio responde `sent` ou `queued`; os demais chegam por webhook.
  */
 export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | (string & {});
+/**
+ * Mídia de saída (D-23), por **exatamente uma** destas origens: `url` (https pública),
+ * `base64` (o arquivo no corpo) ou `media_id` (de `POST /v1/media`). Nenhuma ou mais
+ * de uma gera `422 validation_failed`. `base64` e `media_id` viram uma URL assinada
+ * do Zapet, que o WhatsApp baixa.
+ *
+ * **Tamanho (D-129):** até 16 MB para `image`, `video`, `audio` e `sticker`; até
+ * 100 MB para `document`.
+ */
+export type MediaInput = MediaInput1 & MediaInput2;
+export type MediaInput1 =
+  | {
+      url: unknown;
+    }
+  | {
+      base64: unknown;
+    }
+  | {
+      media_id: unknown;
+    };
+/**
+ * Tipo de mídia, o mesmo nome da chave no corpo do envio (D-22).
+ */
+export type MediaType = 'image' | 'video' | 'audio' | 'document' | 'sticker' | (string & {});
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -275,15 +299,24 @@ export interface InstanceUpdateRequest {
    */
   name: string;
 }
-/**
- * Mídia de saída por URL pública `https` (D-23). `base64` e `media_id` chegam
- * com o upload de mídia.
- */
-export interface MediaInput {
+export interface MediaInput2 {
   /**
    * URL `https` do arquivo.
    */
-  url: string;
+  url?: string;
+  /**
+   * O arquivo em Base64, puro ou como data URL (`data:image/png;base64,...`). Fica
+   * hospedado por 24 h, como um upload. Sem data URL, mande `mime_type`.
+   */
+  base64?: string;
+  /**
+   * Id de uma mídia ainda guardada (`POST /v1/media` ou recebida).
+   */
+  media_id?: string;
+  /**
+   * Tipo do arquivo em `base64` (ex.: `image/png`). Ignorado com `url`.
+   */
+  mime_type?: string;
   /**
    * Legenda (imagem, vídeo e documento).
    */
@@ -296,6 +329,62 @@ export interface MediaInput {
    * Em `audio`, `true` manda como mensagem de voz (gravada na hora).
    */
   voice?: boolean;
+}
+/**
+ * Corpo `multipart/form-data` de `POST /v1/media`.
+ */
+export interface MediaUploadRequest {
+  /**
+   * O arquivo. O `Content-Type` da parte vira o `mime_type`.
+   */
+  file: string;
+  type?: MediaType;
+}
+/**
+ * Mídia hospedada pelo Zapet (D-23). `url` é uma URL assinada para baixar o arquivo,
+ * válida até `url_expires_at` (no máximo 24 h). Depois de `expires_at` o arquivo é
+ * apagado e o `id` responde `404 not_found`.
+ */
+export interface Media {
+  /**
+   * Id da mídia (`med_...`), para `media_id` no envio.
+   */
+  id: string;
+  type: MediaType;
+  /**
+   * `upload` (subida pela API, 24 h) ou `received` (recebida numa instância).
+   */
+  source: 'upload' | 'received' | (string & {});
+  /**
+   * Instância que recebeu a mídia (só em `received`).
+   */
+  instance_id?: string;
+  /**
+   * Tipo do arquivo, quando conhecido.
+   */
+  mime_type: string | null;
+  /**
+   * Tamanho em bytes. Na mídia recebida, `null` enquanto a cópia do WhatsApp ainda
+   * não terminou (a URL responde `404` até lá).
+   */
+  size_bytes: number | null;
+  /**
+   * Nome do arquivo, quando veio.
+   */
+  filename: string | null;
+  /**
+   * URL assinada para baixar o arquivo, sem key.
+   */
+  url: string;
+  /**
+   * Até quando `url` vale (ISO 8601, UTC).
+   */
+  url_expires_at: string;
+  /**
+   * Até quando a mídia fica guardada (ISO 8601, UTC).
+   */
+  expires_at: string;
+  created_at: string;
 }
 /**
  * Corpo do envio (D-22): `to` e **exatamente uma** chave de tipo (`text`, `image`,
@@ -584,6 +673,11 @@ export interface InboxChatDeletion {
    */
   deleted_messages: number;
   /**
+   * Quantas mídias recebidas da conversa (e, em grupo, mandadas pelo contato) saíram.
+   * O `media_id` delas responde 404 na hora; o arquivo sai do armazenamento junto.
+   */
+  deleted_media: number;
+  /**
    * Quantas entregas de webhook já terminadas tiveram o `data` mascarado no log.
    */
   masked_deliveries: number;
@@ -605,8 +699,8 @@ export interface InboxSettingsUpdateRequest {
   enabled: boolean;
   /**
    * Ao desligar, o que fazer com o que já está guardado: `expire` (padrão) deixa sair
-   * na retenção normal; `delete` apaga agora as mensagens e mascara o log de entregas
-   * já terminadas. Ignorado com `enabled: true`.
+   * na retenção normal; `delete` apaga agora as mensagens e as mídias recebidas e
+   * mascara o log de entregas já terminadas. Ignorado com `enabled: true`.
    */
   existing_data?: 'expire' | 'delete' | (string & {});
 }
@@ -667,6 +761,8 @@ export const MessageTypeValues = [
 ] as const;
 /** Valores de `MessageStatus` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
 export const MessageStatusValues = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
+/** Valores de `MediaType` conhecidos nesta versão do SDK. Outros podem chegar (D-48). */
+export const MediaTypeValues = ['image', 'video', 'audio', 'document', 'sticker'] as const;
 
 /** Parâmetros de query de `listInstances`. */
 export interface ListInstancesQuery {
@@ -836,6 +932,14 @@ export const OPERATIONS = {
     query: [],
     headers: [],
   },
+  uploadMedia: { method: 'POST', path: '/v1/media', pathParams: [], query: [], headers: [] },
+  getMedia: {
+    method: 'GET',
+    path: '/v1/media/{media_id}',
+    pathParams: ['media_id'],
+    query: [],
+    headers: [],
+  },
 } as const;
 
 export type OperationId = keyof typeof OPERATIONS;
@@ -900,4 +1004,6 @@ export interface OperationTypes {
     bodyRequired: true;
     response: InboxSettings;
   };
+  uploadMedia: { query: never; body: never; bodyRequired: true; response: Media };
+  getMedia: { query: never; body: never; bodyRequired: false; response: Media };
 }

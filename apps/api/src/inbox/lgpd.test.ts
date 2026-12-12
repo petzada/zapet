@@ -15,8 +15,10 @@ import type { Env } from '../env.js';
 import { processIngressEvent } from '../events/consumer.js';
 import { chatIdForPhone } from '../events/ids.js';
 import { type EventSink, webhookSink } from '../events/sink.js';
-import { toPublicId } from '../ids.js';
+import { fromPublicId, toPublicId } from '../ids.js';
 import { createApiKey } from '../keys/store.js';
+import type { MediaBucket, MediaObject } from '../media/config.js';
+import { registerReceivedMedia } from '../media/store.js';
 import { schema } from '../test/openapi.js';
 import { deliverWebhook } from '../webhooks/deliver.js';
 import type { DeliverMessage, WebhookQueue, WebhookQueueMessage } from '../webhooks/queue.js';
@@ -73,6 +75,23 @@ class MemoryQueue implements WebhookQueue {
   }
 }
 
+/** R2 em memória: só o que a LGPD usa de verdade é `delete`. */
+class MemoryBucket implements MediaBucket {
+  readonly objects = new Set<string>();
+  async put(key: string): Promise<void> {
+    this.objects.add(key);
+  }
+  async get(): Promise<MediaObject | null> {
+    return null;
+  }
+  async head(key: string): Promise<{ size: number } | null> {
+    return this.objects.has(key) ? { size: 1 } : null;
+  }
+  async delete(keys: string | string[]): Promise<void> {
+    for (const key of Array.isArray(keys) ? keys : [keys]) this.objects.delete(key);
+  }
+}
+
 const noSink: EventSink = { deliver: async () => {} };
 let refCounter = 0;
 let ingressCounter = 0;
@@ -96,6 +115,7 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
   let ownerB: Owner;
   let liveKeyA: string;
   let liveKeyB: string;
+  const bucket = new MemoryBucket();
 
   const validateExport = schema('InboxChatExport');
   const validateDeletion = schema('InboxChatDeletion');
@@ -259,6 +279,67 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
     expect(outcome).toBe('processed');
   }
 
+  /** Foto recebida pelo consumidor da fila, com a cópia no R2 anunciada pelo ingress. */
+  async function ingestImage(instance: Instance, at: Date): Promise<string> {
+    ingressCounter += 1;
+    const id = `ing_LGPD${String(ingressCounter).padStart(22, '0')}`;
+    const key = `inbound-media/${instance.ref}/${id}/0`;
+    await bucket.put(key);
+    const payload = fixture('messages.upsert.image', at);
+    const outcome = await processIngressEvent(
+      { db, bucket: null, sink: noSink, logger: () => {} },
+      {
+        v: 1,
+        id,
+        received_at: at.toISOString(),
+        source: 'whatsmiau',
+        instance_ref: instance.ref,
+        provider_event: String(payload.event),
+        payload,
+        media: [{ index: 0, key, mime_type: 'image/jpeg' }],
+      },
+    );
+    expect(outcome).toBe('processed');
+    return key;
+  }
+
+  /** Mídia recebida gravada direto (com o objeto no R2): devolve o `med_...` e a chave. */
+  async function seedMedia(
+    instance: Instance,
+    at: Date,
+    chats: { chatId?: string | null; senderChatId?: string | null } = {},
+  ): Promise<{ id: string; key: string }> {
+    const key = `inbound-media/${instance.ref}/${crypto.randomUUID()}/0`;
+    await bucket.put(key);
+    const id = await db.withTenant(instance.tenantId, (tx) =>
+      registerReceivedMedia(
+        tx,
+        { ...instance, mode: 'live' },
+        {
+          key,
+          kind: 'image',
+          mimeType: 'image/jpeg',
+          filename: null,
+          receivedAt: at.toISOString(),
+          chatId: chats.chatId ?? null,
+          senderChatId: chats.senderChatId ?? null,
+        },
+      ),
+    );
+    return { id: String(id), key };
+  }
+
+  /** As `med_...` que ainda existem na instância. */
+  async function mediaLeft(instance: Instance): Promise<string[]> {
+    const rows = await db.withTenant(instance.tenantId, (tx) =>
+      tx.query<{ id: string }>('SELECT id FROM media WHERE tenant_id = $1 AND instance_id = $2', [
+        instance.tenantId,
+        instance.instanceId,
+      ]),
+    );
+    return rows.map((row) => toPublicId('med', row.id)).sort();
+  }
+
   /** Grava uma entrega de webhook direto no banco, no mesmo formato da fila (`webhooks/queue.ts`). */
   async function seedDelivery(
     owner: Owner,
@@ -329,7 +410,11 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
   beforeAll(async () => {
     local = await startLocalDatabase();
     db = createDb({ connectionString: local.url, max: 1 });
-    env = { DATABASE_URL: local.url } as Env;
+    env = {
+      DATABASE_URL: local.url,
+      MEDIA_BUCKET: bucket,
+      MEDIA_URL_SECRET: `${crypto.randomUUID()}${crypto.randomUUID()}`,
+    } as unknown as Env;
     ownerA = await seedOwner('Conta A');
     ownerB = await seedOwner('Conta B');
     liveKeyA = (await createApiKey(db, ownerA.tenantId, { mode: 'live' })).secret;
@@ -469,6 +554,7 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
         deleted: true,
         deleted_chat_ids: [winner, loser].sort(),
         deleted_messages: 3,
+        deleted_media: 0,
         masked_deliveries: 2,
       });
 
@@ -543,6 +629,111 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
       expect(((await res.json()) as { data: { id: string }[] }).data.map((c) => c.id)).toEqual([
         chatId,
       ]);
+    });
+  });
+
+  describe('apagar também as mídias do contato (linha em media e objeto no R2)', () => {
+    it('a da conversa, a que ele mandou em grupo e a citada pela mensagem; as dos outros ficam', async () => {
+      const instance = await newInstance(ownerA);
+      const at = new Date(Date.now() - 4 * HOUR);
+      // Foto pelo caminho de produção: o consumidor grava a mídia com a conversa.
+      const ingestedKey = await ingestImage(instance, at);
+      const contact = await chatIdForPhone(instance.instanceId, FIXTURE_PHONE);
+      const group = await newChat(instance, '+5511955550001', { type: 'group' });
+      const other = await newChat(instance, '+5511955550002', { name: 'Ivo' });
+      const inGroup = await seedMedia(instance, at, { chatId: group, senderChatId: contact });
+      // Mídia sem a conversa gravada, alcançada pelo `media_id` da mensagem guardada.
+      const cited = await seedMedia(instance, at);
+      await record(instance, [
+        event(instance, 'message.received', new Date(at.getTime() + HOUR), {
+          chat: { chat_id: contact, type: 'user', phone: null, name: null },
+          message: { id: messageId(), type: 'image', image: { media_id: cited.id } },
+        }),
+      ]);
+      const othersInGroup = await seedMedia(instance, at, { chatId: group, senderChatId: other });
+      const othersChat = await seedMedia(instance, at, { chatId: other });
+      // Outra conta, mesma forma: nada muda lá.
+      const foreign = await newInstance(ownerB);
+      const foreignChat = await chatIdForPhone(foreign.instanceId, FIXTURE_PHONE);
+      const foreignMedia = await seedMedia(foreign, at, { chatId: foreignChat });
+      expect(await mediaLeft(instance)).toHaveLength(5);
+
+      const res = await call(
+        liveKeyA,
+        'DELETE',
+        `/v1/instances/${instance.publicId}/chats/${contact}/data`,
+      );
+      expect(await ok(res, validateDeletion)).toMatchObject({
+        deleted_messages: 2,
+        deleted_media: 3,
+      });
+      expect(await mediaLeft(instance)).toEqual([othersInGroup.id, othersChat.id].sort());
+      for (const key of [ingestedKey, inGroup.key, cited.key]) {
+        expect(bucket.objects.has(key)).toBe(false);
+      }
+      for (const key of [othersInGroup.key, othersChat.key, foreignMedia.key]) {
+        expect(bucket.objects.has(key)).toBe(true);
+      }
+      expect(await mediaLeft(foreign)).toEqual([foreignMedia.id]);
+      // O `media_id` apagado responde 404 na API de mídia.
+      await problem(await call(liveKeyA, 'GET', `/v1/media/${cited.id}`), 404, 'not_found');
+    });
+
+    it('no modo só relay a mídia também sai, mesmo sem a mensagem guardada', async () => {
+      const instance = await newInstance(ownerA);
+      await call(liveKeyA, 'PATCH', `/v1/instances/${instance.publicId}/inbox`, {
+        enabled: false,
+      });
+      const key = await ingestImage(instance, new Date(Date.now() - HOUR));
+      const contact = await chatIdForPhone(instance.instanceId, FIXTURE_PHONE);
+      expect(await messageTexts(instance)).toEqual([]);
+      expect(await mediaLeft(instance)).toHaveLength(1);
+
+      const res = await call(
+        liveKeyA,
+        'DELETE',
+        `/v1/instances/${instance.publicId}/chats/${contact}/data`,
+      );
+      expect(await ok(res, validateDeletion)).toMatchObject({
+        deleted_messages: 0,
+        deleted_media: 1,
+      });
+      expect(await mediaLeft(instance)).toEqual([]);
+      expect(bucket.objects.has(key)).toBe(false);
+    });
+
+    it('sem o R2 na hora, a mídia já fica vencida (404) e o Cron termina o serviço', async () => {
+      const instance = await newInstance(ownerA);
+      const contact = await newChat(instance, '+5511955550003');
+      await record(instance, [received(instance, contact, new Date(Date.now() - HOUR), 'oi')]);
+      const media = await seedMedia(instance, new Date(Date.now() - HOUR), { chatId: contact });
+      const failing: MediaBucket = {
+        ...bucket,
+        put: bucket.put.bind(bucket),
+        get: bucket.get.bind(bucket),
+        head: bucket.head.bind(bucket),
+        delete: async () => {
+          throw new Error('R2 fora');
+        },
+      };
+      const res = await app.request(
+        new Request(new URL(`/v1/instances/${instance.publicId}/chats/${contact}/data`, BASE), {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${liveKeyA}` },
+        }),
+        undefined,
+        { ...env, MEDIA_BUCKET: failing } as unknown as Env,
+      );
+      expect(await ok(res, validateDeletion)).toMatchObject({ deleted_media: 1 });
+      await problem(await call(liveKeyA, 'GET', `/v1/media/${media.id}`), 404, 'not_found');
+      const [row] = await db.withTenant(ownerA.tenantId, (tx) =>
+        tx.query<{ expired: boolean }>(
+          'SELECT expires_at <= now() AS expired FROM media WHERE tenant_id = $1 AND id = $2',
+          [ownerA.tenantId, fromPublicId('med', media.id)],
+        ),
+      );
+      expect(row?.expired).toBe(true);
+      expect(bucket.objects.has(media.key)).toBe(true);
     });
   });
 
@@ -685,17 +876,106 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
       expect(JSON.stringify(rows.get(String(ids.pending))?.payload)).toContain('texto pending');
     });
 
+    it('a máscara trata o payload guardado como texto JSON e como objeto, sem mudar o formato', async () => {
+      const instance = await newInstance(ownerA);
+      await call(liveKeyA, 'PATCH', `/v1/instances/${instance.publicId}/inbox`, {
+        enabled: false,
+      });
+      const chatId = await newChat(instance, '+5511977770002');
+      const endpointId = await endpointFor(ownerA);
+      const at = Date.now() - HOUR;
+      const seedAs = async (form: 'text' | 'object', text: string, status: string) => {
+        const evt = received(instance, chatId, new Date(at), text);
+        return db.withTenant(ownerA.tenantId, async (tx) => {
+          const [row] = await tx.query<{ id: string }>(
+            `INSERT INTO webhook_deliveries
+               (tenant_id, endpoint_id, event_id, event_type, event_created_at, payload, status)
+             VALUES ($1, $2, $3, $4, $5,
+                     CASE WHEN $8 = 'text' THEN to_json($6::text) ELSE $6::json END, $7)
+             RETURNING id`,
+            [
+              ownerA.tenantId,
+              endpointId,
+              evt.id,
+              evt.type,
+              evt.created_at,
+              JSON.stringify(evt),
+              status,
+              form,
+            ],
+          );
+          return String(row?.id);
+        });
+      };
+      const shape = async (id: string) => {
+        const [row] = await db.withTenant(ownerA.tenantId, (tx) =>
+          tx.query<{ kind: string; envelope: Record<string, unknown> }>(
+            `SELECT json_typeof(payload) AS kind, app.event_payload(payload) AS envelope
+               FROM webhook_deliveries WHERE tenant_id = $1 AND id = $2`,
+            [ownerA.tenantId, id],
+          ),
+        );
+        const envelope =
+          typeof row?.envelope === 'string' ? JSON.parse(row.envelope) : row?.envelope;
+        return { kind: row?.kind, envelope: envelope as Record<string, unknown> };
+      };
+
+      // Pelo gatilho (a entrega termina no modo só relay).
+      const asText = await seedAs('text', 'em texto', 'sending');
+      const asObject = await seedAs('object', 'em objeto', 'sending');
+      await db.withTenant(ownerA.tenantId, (tx) =>
+        tx.query(
+          `UPDATE webhook_deliveries SET status = 'succeeded'
+            WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
+          [ownerA.tenantId, [asText, asObject]],
+        ),
+      );
+      for (const [id, kind] of [
+        [asText, 'string'],
+        [asObject, 'object'],
+      ] as const) {
+        const got = await shape(id);
+        expect(got.kind).toBe(kind);
+        expect(got.envelope.data).toEqual({ masked: true });
+        expect(got.envelope).toMatchObject({
+          instance_id: instance.publicId,
+          type: 'message.received',
+        });
+      }
+
+      // Pelo apagar do contato (entregas terminadas antes, nos dois formatos).
+      await call(liveKeyA, 'PATCH', `/v1/instances/${instance.publicId}/inbox`, { enabled: true });
+      const doneText = await seedAs('text', 'apagar em texto', 'succeeded');
+      const doneObject = await seedAs('object', 'apagar em objeto', 'failed');
+      const res = await call(
+        liveKeyA,
+        'DELETE',
+        `/v1/instances/${instance.publicId}/chats/${chatId}/data`,
+      );
+      expect(await ok(res, validateDeletion)).toMatchObject({ masked_deliveries: 2 });
+      expect(await shape(doneText)).toMatchObject({
+        kind: 'string',
+        envelope: { data: { masked: true } },
+      });
+      expect(await shape(doneObject)).toMatchObject({
+        kind: 'object',
+        envelope: { data: { masked: true } },
+      });
+    });
+
     it('desligar com existing_data=delete apaga o guardado; com expire, fica até expirar', async () => {
       const endpointId = await endpointFor(ownerB);
       const keep = await newInstance(ownerB);
       const purge = await newInstance(ownerB);
       const at = Date.now() - 3 * HOUR;
       const seeded: Record<string, string> = {};
+      const media: Record<string, { id: string; key: string }> = {};
       for (const instance of [keep, purge]) {
         const chatId = await newChat(instance, '+5511988880001', { name: 'Hana' });
         const evt = received(instance, chatId, new Date(at), 'guardada antes');
         await record(instance, [evt]);
         seeded[instance.publicId] = await seedDelivery(ownerB, endpointId, evt, 'succeeded');
+        media[instance.publicId] = await seedMedia(instance, new Date(at), { chatId });
       }
 
       const keepOff = await call(liveKeyB, 'PATCH', `/v1/instances/${keep.publicId}/inbox`, {
@@ -725,6 +1005,12 @@ describe('LGPD por contato e Inbox desligada (F3-08)', () => {
         'guardada antes',
       );
       expect(dataOf(rows.get(String(seeded[purge.publicId])))).toEqual({ masked: true });
+
+      // A mídia recebida sai junto com `delete` (linha e objeto no R2); com `expire`, fica.
+      expect(await mediaLeft(purge)).toEqual([]);
+      expect(bucket.objects.has(String(media[purge.publicId]?.key))).toBe(false);
+      expect(await mediaLeft(keep)).toEqual([String(media[keep.publicId]?.id)]);
+      expect(bucket.objects.has(String(media[keep.publicId]?.key))).toBe(true);
 
       // Desligada, a exclusão para todos ainda tira o conteúdo do que ficou de antes.
       const [stored] = await db.withTenant(ownerB.tenantId, (tx) =>

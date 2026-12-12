@@ -20,17 +20,24 @@ import { ApiError } from '../errors.js';
 import { fromPublicId } from '../ids.js';
 import { getInstance } from '../instances/store.js';
 import { type ApiKeyAuthOptions, type ApiKeyEnv, apiKeyAuth } from '../keys/middleware.js';
+import { type MediaConfig, mediaConfigFromEnv } from '../media/config.js';
 import {
   chatExportCsv,
   deleteChatData,
   exportChatData,
   getInboxSettings,
+  type LgpdMediaBucket,
   parseInboxSettingsUpdate,
   updateInboxSettings,
 } from './lgpd.js';
 import { type InboxScope, listChats, listContacts, listMessages } from './store.js';
 
-export function inboxRoutes(options: ApiKeyAuthOptions = {}): Hono<ApiKeyEnv> {
+export interface InboxRoutesOptions extends ApiKeyAuthOptions {
+  /** Mídia (F3-07): apagar dados tira os objetos do R2. Padrão: a do env (`MEDIA_BUCKET`). */
+  readonly media?: MediaConfig | null;
+}
+
+export function inboxRoutes(options: InboxRoutesOptions = {}): Hono<ApiKeyEnv> {
   const app = new Hono<ApiKeyEnv>();
   const auth = apiKeyAuth(options);
 
@@ -85,7 +92,12 @@ export function inboxRoutes(options: ApiKeyAuthOptions = {}): Hono<ApiKeyEnv> {
   });
 
   app.delete('/:id/chats/:chat_id/data', async (c) => {
-    const result = await deleteChatData(c.get('db'), await scope(c), c.req.param('chat_id'));
+    const result = await deleteChatData(
+      c.get('db'),
+      await scope(c),
+      c.req.param('chat_id'),
+      mediaBucket(c),
+    );
     return send(c, result);
   });
 
@@ -95,8 +107,14 @@ export function inboxRoutes(options: ApiKeyAuthOptions = {}): Hono<ApiKeyEnv> {
 
   app.patch('/:id/inbox', async (c) => {
     const update = parseInboxSettingsUpdate(await readJson(c.req.raw));
-    return send(c, await updateInboxSettings(c.get('db'), await scope(c), update));
+    return send(c, await updateInboxSettings(c.get('db'), await scope(c), update, mediaBucket(c)));
   });
+
+  /** O R2 da mídia, ou `null` sem configuração (o Cron diário tira os objetos). */
+  function mediaBucket(c: Context<ApiKeyEnv>): LgpdMediaBucket {
+    const config = options.media !== undefined ? options.media : mediaConfigFromEnv(c.env);
+    return config?.bucket ?? null;
+  }
 
   return app;
 }

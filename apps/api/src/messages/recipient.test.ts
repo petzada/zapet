@@ -65,6 +65,7 @@ describe('corpo do envio (D-22)', () => {
       type: 'text',
       to,
       content: { type: 'text', text: 'Olá' },
+      media: null,
     });
     expect(
       parseSendBody({ to, image: { url: 'https://x.com.br/a.jpg', caption: 'Oi' } }).content,

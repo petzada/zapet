@@ -38,7 +38,9 @@ export type {
   ListContactsQuery,
   ListInstancesQuery,
   ListMessagesQuery,
+  Media as MediaFile,
   MediaInput,
+  MediaType,
   Message,
   MessageSendRequest,
   MessageStatus,
@@ -52,6 +54,7 @@ export {
   ErrorCodeValues,
   InstanceModeValues,
   InstanceStatusValues,
+  MediaTypeValues,
   MessageStatusValues,
   MessageTypeValues,
   WebhookEventSourceValues,
@@ -62,8 +65,10 @@ export type {
   Chats,
   Contacts,
   Instances,
+  Media,
   Messages,
   SendMessageOptions,
+  UploadMediaOptions,
 } from './resources.js';
 export { VERSION } from './version.js';
 export {

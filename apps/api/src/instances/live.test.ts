@@ -346,7 +346,7 @@ describe('instâncias de produção (F3-04)', () => {
     });
 
     it('conta fora da flag segue em 402 payment_required, mesmo com plano, sem tocar o fornecedor', async () => {
-      await createSubscription(db, caio.tenantId, { plan: 'builder' });
+      await createSubscription(db, caio.tenantId, { plan: 'agents_3' });
       const before = provider.refs().length;
       await expectProblem(
         await api(caioLive, 'POST', LIVE, { name: 'Loja' }),
@@ -362,7 +362,7 @@ describe('instâncias de produção (F3-04)', () => {
     });
 
     it('com a flag e o plano, mas sem o fornecedor configurado: 503 provider_unavailable', async () => {
-      await createSubscription(db, ana.tenantId, { plan: 'solo' });
+      await createSubscription(db, ana.tenantId, { plan: 'api', quantity: 1 });
       const problem = await expectProblem(
         await api(anaLive, 'POST', REAL),
         503,
@@ -373,7 +373,7 @@ describe('instâncias de produção (F3-04)', () => {
     });
   });
 
-  describe('franquia (D-09, D-76, D-86)', () => {
+  describe('franquia (D-133, D-134, D-76, D-86)', () => {
     it('cria dentro da franquia; acima dela, 402 quota_exceeded com o caminho do painel', async () => {
       const created = await expectInstance(await api(anaLive, 'POST', LIVE), 201);
       expect(created).toMatchObject({
@@ -384,7 +384,7 @@ describe('instâncias de produção (F3-04)', () => {
       });
       expect(await refOf(ana, created.id)).toMatch(/^zp_/);
 
-      // Solo: franquia de 1. A segunda não nasce, nem no fornecedor.
+      // API com 1 número: franquia de 1. A segunda não nasce, nem no fornecedor.
       const refs = provider.refs().length;
       const problem = await expectProblem(
         await api(anaLive, 'POST', LIVE, { name: 'Segunda' }),
@@ -393,7 +393,7 @@ describe('instâncias de produção (F3-04)', () => {
       );
       expect(problem.detail).toContain('1 instância');
       expect(problem.hint).toContain('painel');
-      expect(problem.hint).toContain('R$ 39,90');
+      expect(problem.hint).toContain('unitário do plano API: R$ 37,00/mês');
       expect(provider.refs()).toHaveLength(refs);
       expect(await liveCount(ana)).toBe(1);
 
@@ -409,7 +409,7 @@ describe('instâncias de produção (F3-04)', () => {
     });
 
     it('no teto de extras sem análise, o hint manda para o suporte', async () => {
-      await createSubscription(db, bia.tenantId, { plan: 'solo', extras: 5 });
+      await createSubscription(db, bia.tenantId, { plan: 'api', quantity: 1, extras: 5 });
       for (let i = 0; i < 6; i += 1) await expectInstance(await api(biaLive, 'POST', LIVE), 201);
       const problem = await expectProblem(await api(biaLive, 'POST', LIVE), 402, 'quota_exceeded');
       expect(problem.detail).toContain('teto de 5 extras');
@@ -500,7 +500,7 @@ describe('instâncias de produção (F3-04)', () => {
     }
 
     beforeAll(async () => {
-      await createSubscription(db, duda.tenantId, { plan: 'solo' });
+      await createSubscription(db, duda.tenantId, { plan: 'api', quantity: 1 });
     });
 
     it('com a criação em andamento no fornecedor, a vaga já está reservada: a outra leva 402', async () => {

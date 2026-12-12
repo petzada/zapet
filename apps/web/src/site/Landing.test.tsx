@@ -72,10 +72,10 @@ describe('landing (quadro 01 de site.html)', () => {
     expect(screen.getByRole('button', { name: 'Freelancer' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(use.textContent).toContain('Builder · 3 números · R$ 97/mês');
+    expect(use.textContent).toContain('Agentes 3 · 3 números · R$ 197/mês');
     fireEvent.click(screen.getByRole('button', { name: 'Vibecoder' }));
     expect(use.textContent).toContain('Um prompt e pronto.');
-    expect(use.textContent).toContain('Solo · 1 número · R$ 37/mês');
+    expect(use.textContent).toContain('API · 1 número · R$ 37/mês');
     expect(container.querySelectorAll('.seg3 .s')).toHaveLength(1);
   });
 
@@ -111,49 +111,49 @@ describe('preços (quadros 06 e 07)', () => {
     return { root, more, less, out, picked, press };
   };
 
-  it('abre com 3 números e o Builder em destaque', () => {
+  it('abre com 3 números e o Agentes 3 em destaque', () => {
     const { root, out, picked } = pricing();
     expect(section(root, '.stepper .v').textContent).toBe('3');
-    expect(out.textContent).toBe('Builder: R$ 97/mês, R$ 32,33 por número.');
+    expect(out.textContent).toBe('Agentes 3: R$ 197/mês, R$ 65,67 por número.');
     expect(picked()).toHaveLength(1);
     expect(picked()[0]).toContain('Recomendado para você');
-    expect(picked()[0]).toContain('Builder');
+    expect(picked()[0]).toContain('Agentes 3');
   });
 
-  it('4 números: Builder + 1 extra, e só o destaque e o selo mudam (quadro 06)', () => {
+  it('4 números: Agentes 3 + 1 extra, e só o destaque e o selo mudam (quadro 06)', () => {
     const { root, more, out, picked, press } = pricing();
     const before = [...root.querySelectorAll('.plan h3')].map((el) => el.textContent);
     press(more, 1);
     expect(out.textContent).toBe(
-      'Builder + 1 número extra: R$ 136,90/mês, R$ 34,23 por número. Sai R$ 110,10 mais barato que o Constructor.',
+      'Agentes 3 + 1 número extra: R$ 262,67/mês, R$ 65,67 por número. Sai R$ 234,33 mais barato que o Agentes 10.',
     );
     expect(picked()[0]).toContain('Recomendado + 1 extra');
     expect([...root.querySelectorAll('.plan h3')].map((el) => el.textContent)).toEqual(before);
     expect(root.querySelectorAll('.plan')).toHaveLength(4);
   });
 
-  it('7 números: o destaque passa para o Constructor', () => {
+  it('8 números: o destaque passa para o Agentes 10', () => {
     const { more, picked, press } = pricing();
-    press(more, 4);
+    press(more, 5);
     expect(picked()).toHaveLength(1);
-    expect(picked()[0]).toContain('Constructor');
+    expect(picked()[0]).toContain('Agentes 10');
   });
 
-  it('o botão de menos desliga em 1 e o de mais em 50+', () => {
+  it('o botão de menos desliga em 1 e o de mais em 16+', () => {
     const { root, more, less, press } = pricing();
     press(less, 5);
     expect(section(root, '.stepper .v').textContent).toBe('1');
     expect((less as HTMLButtonElement).disabled).toBe(true);
     press(more, 60);
-    expect(section(root, '.stepper .v').textContent).toBe('50+');
+    expect(section(root, '.stepper .v').textContent).toBe('16+');
     expect((more as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('50+: Agência, com "Falar com a gente" e nenhum preço (D-85)', () => {
+  it('16+: Agência, com "Falar com a gente" e nenhum preço (D-85)', () => {
     const { root, more, out, picked, press } = pricing();
     press(more, 60);
     expect(out.textContent).toBe(
-      'Com 50+ números, o plano é o Agência, com preço combinado por volume. Fale com a gente pelo chat.',
+      'Com 16+ números, o plano é o Agência, com modelo de ponta e preço combinado por volume. Fale com a gente pelo chat.',
     );
     expect(
       within(section(root, '.reco')).getByRole('link', { name: 'Falar com a gente' }),
@@ -176,20 +176,27 @@ describe('preços (quadros 06 e 07)', () => {
     expect(mobile).not.toMatch(/R\$/);
   });
 
-  it('extras de agência saem como "em breve" (D-68)', () => {
+  it('o agente e os extras de agência saem como "em breve" (D-68)', () => {
     const { root } = pricing();
     const soon = [...root.querySelectorAll('.plan li.soon')].map((el) => el.textContent);
     expect(soon).toEqual([
+      'Agente: base de conhecimento e transbordoem breve',
+      '1.000 clientes atendidos por mêsem breve',
+      'Agente: chamar o seu sistema, Google Agenda, salvar lead e etiquetasem breve',
+      'Vários agentes por númeroem breve',
       'Link de conexão com a sua marcaem breve',
+      '3.000 clientes atendidos por mêsem breve',
       'Membros de timeem breve',
-      'Painel do cliente com a sua marcaem breve',
+      '8.000 clientes atendidos por mêsem breve',
+      'Painel do cliente final com a sua marcaem breve',
+      'Agente com modelo de pontaem breve',
     ]);
   });
 
-  it('comparativo tem as 9 linhas do quadro e a lista do celular abre no Builder', () => {
+  it('comparativo tem as 12 linhas da escada nova e a lista do celular abre no Agentes 3', () => {
     const { root } = pricing();
-    expect(root.querySelectorAll('.cmp tbody tr')).toHaveLength(9);
-    expect(within(root).getAllByRole('img', { name: 'Incluído' })).toHaveLength(12);
+    expect(root.querySelectorAll('.cmp tbody tr')).toHaveLength(12);
+    expect(within(root).getAllByRole('img', { name: 'Incluído' })).toHaveLength(4);
     const open = [...root.querySelectorAll<HTMLDetailsElement>('.plist .pl')].map((d) => d.open);
     expect(open).toEqual([false, true, false, false]);
   });

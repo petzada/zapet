@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { EXTRA_INSTANCE_CENTS } from '@zapet/pricing';
+import { unitCents } from '@zapet/pricing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from './client.js';
 import { runMigrations } from './migrate.js';
@@ -13,6 +13,7 @@ import {
   type RequestExtraInput,
   requestExtraPurchase,
   setExtrasLimit,
+  setRetentionDays,
 } from './plans.js';
 import { startTestDatabase, type TestDatabase } from './testing/pglite.js';
 
@@ -25,13 +26,13 @@ const HOUR = 3_600_000;
 
 const extra = (over: Partial<RequestExtraInput> = {}): RequestExtraInput => ({
   method: 'card',
-  amountCents: EXTRA_INSTANCE_CENTS,
+  amountCents: unitCents('api'),
   chargeKey: `zapet:extra:t:${randomUUID()}`,
   expiresAt: new Date(Date.now() + HOUR),
   ...over,
 });
 
-describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
+describe('planos, franquia, extras e retenção no banco (D-133, D-134, D-140, D-86)', () => {
   let pg: TestDatabase;
   let db: Db;
 
@@ -81,8 +82,15 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
 
   it('assinatura nasce com o teto de 5 extras sem análise', async () => {
     const t = await tenant();
-    const state = await createSubscription(db, t.tenantId, { plan: 'builder' });
-    expect(state).toEqual({ plan: 'builder', agency: null, extras: 0, extrasLimit: 5 });
+    const state = await createSubscription(db, t.tenantId, { plan: 'agents_3' });
+    expect(state).toEqual({
+      plan: 'agents_3',
+      agency: null,
+      quantity: null,
+      extras: 0,
+      extrasLimit: 5,
+      retentionDays: 7,
+    });
     expect(await loadPlan(db, t.tenantId)).toEqual({
       state,
       usage: { liveInstances: 0, pendingExtras: 0 },
@@ -106,9 +114,9 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
     });
   });
 
-  it('franquia: Builder cria 3 reais; a 4ª exige extra; instância de teste não conta', async () => {
+  it('franquia: Agentes 3 cria 3 reais; a 4ª exige extra pelo unitário; teste não conta', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'builder' });
+    await createSubscription(db, t.tenantId, { plan: 'agents_3' });
     for (let i = 0; i < 3; i++) {
       expect((await decide(t))?.kind).toBe('included');
       await addInstance(t);
@@ -118,30 +126,31 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
     expect(await decide(t)).toEqual({
       kind: 'extra_required',
       allowance: 3,
-      extraCents: EXTRA_INSTANCE_CENTS,
+      extraCents: unitCents('agents_3'),
+      planName: 'Agentes 3',
     });
     expect((await loadPlan(db, t.tenantId))?.usage.liveInstances).toBe(3);
   });
 
   it('dentro da franquia, a compra de extra é recusada como desnecessária', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     const r = await requestExtraPurchase(db, t.tenantId, extra());
     expect(r.status).toBe('not_needed');
   });
 
   it('extra pago antes de liberar: pendente não abre vaga, pago abre', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
 
     const req = await requestExtraPurchase(
       db,
       t.tenantId,
-      extra({ method: 'pix', amountCents: 1995 }),
+      extra({ method: 'pix', amountCents: 1850 }),
     );
     if (req.status !== 'pending') throw new Error(req.status);
-    expect(req.purchase).toMatchObject({ status: 'pending', method: 'pix', amountCents: 1995 });
+    expect(req.purchase).toMatchObject({ status: 'pending', method: 'pix', amountCents: 1850 });
     expect((await decide(t))?.kind).toBe('extra_required');
 
     const conf = await confirmExtraPurchase(db, t.tenantId, req.purchase.id);
@@ -157,7 +166,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
 
   it('teto: 5 extras comprados e o 6º é barrado', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
     for (let i = 1; i <= 5; i++) {
       expect(await buyExtra(t)).toBe(i);
@@ -173,7 +182,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
 
   it('teto conta as pendentes; cancelada ou vencida libera o lugar', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
     await buyExtra(t);
     await addInstance(t);
@@ -211,7 +220,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
 
   it('teto aumentado após análise libera mais extras', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
     for (let i = 0; i < 5; i++) {
       await buyExtra(t);
@@ -229,7 +238,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
   // duas conexões de verdade: essa depende do Postgres de produção e não tem teste automático aqui.
   it('pedidos em sequência rápida não passam do teto', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
     const results = await Promise.all(
       Array.from({ length: 8 }, () => requestExtraPurchase(db, t.tenantId, extra())),
@@ -240,7 +249,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
 
   it('downgrade com extras acima do teto: valem, mas não deixam comprar outro (D-45)', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo', extras: 9 });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1, extras: 9 });
     for (let i = 0; i < 10; i++) await addInstance(t);
     expect((await requestExtraPurchase(db, t.tenantId, extra())).status).toBe(
       'extras_limit_reached',
@@ -259,9 +268,47 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
     expect((await requestExtraPurchase(db, t.tenantId, extra())).status).toBe('contact_sales');
   });
 
+  it('API: a franquia é a quantidade contratada; o banco exige quantidade só no API', async () => {
+    const t = await tenant();
+    await expect(createSubscription(db, t.tenantId, { plan: 'api' })).rejects.toThrow();
+    const state = await createSubscription(db, t.tenantId, { plan: 'api', quantity: 4 });
+    expect(state).toMatchObject({ plan: 'api', quantity: 4 });
+    for (let i = 0; i < 4; i++) await addInstance(t);
+    expect(await decide(t)).toEqual({
+      kind: 'extra_required',
+      allowance: 4,
+      extraCents: unitCents('api'),
+      planName: 'API',
+    });
+    const other = await tenant();
+    await expect(
+      db.withTenant(other.tenantId, (tx) =>
+        tx.query(
+          `INSERT INTO subscriptions (tenant_id, plan, quantity) VALUES ($1, 'agents_1', 1)`,
+          [other.tenantId],
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('add-on de retenção: 7 de base, 30 ou 90 para todos os números (D-140)', async () => {
+    const t = await tenant();
+    expect(await setRetentionDays(db, t.tenantId, 30)).toBeNull();
+    await createSubscription(db, t.tenantId, { plan: 'agents_1' });
+    expect((await loadPlan(db, t.tenantId))?.state.retentionDays).toBe(7);
+    expect(await setRetentionDays(db, t.tenantId, 90)).toMatchObject({ retentionDays: 90 });
+    expect((await loadPlan(db, t.tenantId))?.state.retentionDays).toBe(90);
+    await expect(setRetentionDays(db, t.tenantId, 60 as never)).rejects.toThrow(RangeError);
+    await expect(
+      db.withTenant(t.tenantId, (tx) =>
+        tx.query('UPDATE subscriptions SET retention_days = 60 WHERE tenant_id = $1', [t.tenantId]),
+      ),
+    ).rejects.toThrow();
+  });
+
   it('o banco recusa chave fora do formato e valor abaixo de R$ 1,00', async () => {
     const t = await tenant();
-    await createSubscription(db, t.tenantId, { plan: 'solo' });
+    await createSubscription(db, t.tenantId, { plan: 'api', quantity: 1 });
     await addInstance(t);
     await expect(
       requestExtraPurchase(db, t.tenantId, extra({ chargeKey: 'zapet:monthly:x:1' })),
@@ -279,8 +326,8 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
     beforeAll(async () => {
       a = await tenant();
       b = await tenant();
-      await createSubscription(db, a.tenantId, { plan: 'solo' });
-      await createSubscription(db, b.tenantId, { plan: 'builder' });
+      await createSubscription(db, a.tenantId, { plan: 'api', quantity: 1 });
+      await createSubscription(db, b.tenantId, { plan: 'agents_3' });
       await addInstance(a);
       const r = await requestExtraPurchase(db, a.tenantId, extra());
       if (r.status !== 'pending') throw new Error(r.status);
@@ -298,7 +345,7 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
         ).toBe(true);
       }
       // Lendo pelo id do A, de dentro do B.
-      expect(await loadPlan(db, b.tenantId)).toMatchObject({ state: { plan: 'builder' } });
+      expect(await loadPlan(db, b.tenantId)).toMatchObject({ state: { plan: 'agents_3' } });
       const leak = await db.withTenant(b.tenantId, (tx) =>
         tx.query('SELECT id FROM extra_purchases WHERE id = $1', [purchaseA]),
       );
@@ -320,13 +367,13 @@ describe('planos, franquia e extras no banco (D-09, D-10, D-86)', () => {
         db.withTenant(b.tenantId, (tx) =>
           tx.query(
             `INSERT INTO extra_purchases (tenant_id, method, amount_cents, charge_key, expires_at)
-             VALUES ($1, 'card', 3990, $2, now() + interval '1 hour')`,
+             VALUES ($1, 'card', 3700, $2, now() + interval '1 hour')`,
             [a.tenantId, `zapet:extra:x:${randomUUID()}`],
           ),
         ),
       ).rejects.toThrow(/row-level security/);
       expect(await loadPlan(db, a.tenantId)).toMatchObject({
-        state: { plan: 'solo', extras: 0 },
+        state: { plan: 'api', quantity: 1, extras: 0 },
         usage: { pendingExtras: 1 },
       });
     });

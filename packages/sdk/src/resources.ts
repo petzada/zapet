@@ -21,6 +21,8 @@ import type {
   ListContactsQuery,
   ListInstancesQuery,
   ListMessagesQuery,
+  Media as MediaFile,
+  MediaType,
   Message,
   MessageSendRequest,
   OperationId,
@@ -231,6 +233,35 @@ export class Contacts {
   }
 }
 
+export interface UploadMediaOptions extends RequestOptions {
+  /** Nome do arquivo (o de um `File` é usado se não vier). */
+  filename?: string | undefined;
+  /** Tipo da mídia; sem ele, sai do tipo do arquivo (o que não é imagem, vídeo ou áudio é documento). */
+  type?: MediaType | undefined;
+}
+
+export class Media {
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Sobe um arquivo (D-23) e devolve o `id` para usar como `media_id` no envio. Fica 24 h.
+   * Até 16 MB para foto, vídeo e áudio; até 100 MB para documento (D-129).
+   */
+  upload(file: Blob, options: UploadMediaOptions = {}): Promise<MediaFile> {
+    const { filename, type, ...rest } = options;
+    const form = new FormData();
+    const name = filename ?? (file as Blob & { name?: string }).name ?? 'arquivo';
+    form.set('file', file, name);
+    if (type !== undefined) form.set('type', type);
+    return this.http.call('uploadMedia', { body: form, options: rest });
+  }
+
+  /** Dados da mídia e uma URL assinada nova (24 h), enquanto ela estiver guardada. */
+  get(mediaId: string, options?: RequestOptions): Promise<MediaFile> {
+    return this.http.call('getMedia', { path: { media_id: mediaId }, options });
+  }
+}
+
 /** Método do SDK para cada operação da OpenAPI. Um teste exige que cubra todas. */
 export const RESOURCE_OPERATIONS = {
   getHealth: 'zapet.health()',
@@ -251,4 +282,6 @@ export const RESOURCE_OPERATIONS = {
   deleteChatData: 'zapet.chats.deleteData()',
   getInboxSettings: 'zapet.instances.inbox()',
   updateInboxSettings: 'zapet.instances.updateInbox()',
+  uploadMedia: 'zapet.media.upload()',
+  getMedia: 'zapet.media.get()',
 } as const satisfies Record<OperationId, string>;

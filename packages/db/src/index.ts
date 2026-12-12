@@ -18,6 +18,7 @@ export type {
   Db,
   DbEnv,
   DbOptions,
+  ExpiredMedia,
   InboxMaintenanceResult,
   ResolvedApiKey,
   ResolvedAuthUser,
@@ -70,4 +71,5 @@ export {
   lockPlan,
   requestExtraPurchase,
   setExtrasLimit,
+  setRetentionDays,
 } from './plans.js';
