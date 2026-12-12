@@ -13,6 +13,9 @@
 //
 // Mensagem com data fora dos 90 dias (D-20) não é gravada: sairia no próximo expurgo. Nada aqui
 // escreve log: os eventos têm conteúdo e telefone (D-40).
+//
+// Instância com a Inbox desligada (modo "só relay", F3-08, D-63): nada é gravado nem atualizado.
+// Só `message.deleted` ainda vale, para tirar o conteúdo do que ficou guardado de antes.
 import type { WebhookEvent, WebhookEventSource } from '@zapet/contracts';
 import type { TenantTx } from '@zapet/db';
 import { fromPublicId } from '../ids.js';
@@ -50,11 +53,18 @@ export async function recordInbox(
   now: Date = new Date(),
 ): Promise<InboxRecordResult> {
   const cutoff = now.getTime() - INBOX_RETENTION_MS;
+  const enabled = new Map<string, boolean>();
   let stored = 0;
   let updated = 0;
   for (const event of events) {
     const instanceId = fromPublicId('inst', event.instance_id);
     if (!instanceId) continue;
+    let on = enabled.get(instanceId);
+    if (on === undefined) {
+      on = await inboxEnabled(tx, tenantId, instanceId);
+      enabled.set(instanceId, on);
+    }
+    if (!on && event.type !== 'message.deleted') continue;
     const at = { tenantId, instanceId };
     const data = event.data ?? {};
     switch (event.type) {
@@ -150,6 +160,15 @@ export async function recordInbox(
     }
   }
   return { stored, updated };
+}
+
+/** `false` no modo só relay (ou se a instância não existe mais). */
+async function inboxEnabled(tx: TenantTx, tenantId: string, instanceId: string): Promise<boolean> {
+  const [row] = await tx.query<{ inbox_enabled: boolean }>(
+    'SELECT inbox_enabled FROM instances WHERE tenant_id = $1 AND id = $2',
+    [tenantId, instanceId],
+  );
+  return row?.inbox_enabled ?? false;
 }
 
 /**

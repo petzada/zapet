@@ -9,17 +9,26 @@ import type { IngressEvent, WebhookEvent } from '@zapet/contracts';
 import { createDb, type Db } from '@zapet/db';
 import { FakeProvider, type GroupProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { memoryAlerter } from '../abuse/alert.js';
+import { KILL_SWITCH_CONFIG } from '../abuse/config.js';
+import { createKillSwitch } from '../abuse/killswitch.js';
 import { createApp } from '../app.js';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import type { Env } from '../env.js';
+import { findChat } from '../events/chats.js';
 import { processIngressEvent } from '../events/consumer.js';
 import { chatIdForPhone } from '../events/ids.js';
+import { outgoingRecorder } from '../events/outgoing.js';
 import type { EventSink } from '../events/sink.js';
 import { toPublicId } from '../ids.js';
 import { createApiKey } from '../keys/store.js';
+import { messagesRoutes } from '../messages/routes.js';
 import { schema } from '../test/openapi.js';
+import { contextFor } from './service.js';
 
 const BASE = 'http://localhost:8787';
+/** Envio com kill-switch de limiar baixo, para o aviso em massa em grupo (F6-05, D-142). */
+const GUARDED = '/v1/_guarded/instances';
 const FIXTURES = fileURLToPath(
   new URL('../../../../packages/provider/src/testing/fixtures/whatsmiau/', import.meta.url).href,
 );
@@ -81,6 +90,32 @@ describe('Grupos e comunidades na API (F8-06)', () => {
     logger: () => {},
     groups: { live: () => provider },
   });
+  const killAlerts = memoryAlerter();
+  app.route(
+    GUARDED,
+    messagesRoutes({
+      live: {
+        provider: () => provider,
+        registerOutgoing: outgoingRecorder(() => db),
+        // `chat_id` → endereço pela tabela `chats`, como fazem as rotas de grupos.
+        resolveChat: async (auth, instance, chatId) => {
+          const found = await db.withTenant(auth.tenantId, (tx) =>
+            findChat(tx, contextFor(auth, instance), chatId),
+          );
+          return found ? { recipient: { address: found.address }, chat: found.chat } : null;
+        },
+      },
+      waitMs: 5_000,
+      killSwitch: createKillSwitch({
+        config: {
+          ...KILL_SWITCH_CONFIG,
+          groupBroadcast: { windowMs: 60 * 60 * 1000, pauseAt: 2 },
+        },
+        alerter: killAlerts,
+        logger: () => {},
+      }),
+    }),
+  );
 
   let ownerA: Owner;
   let ownerB: Owner;
@@ -762,6 +797,62 @@ describe('Grupos e comunidades na API (F8-06)', () => {
     );
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: 'provider_unavailable' });
+  });
+
+  it('aviso em massa nos grupos da API alimenta o kill-switch e a pausa bloqueia a escrita', async () => {
+    // Os grupos criados aqui recebem mensagem pela rota de envio, que grava o sinal
+    // `group_broadcast` (D-142). Passou do limiar: a conta pausa e grupos viram só leitura.
+    const owner = await seedOwner('Conta do aviso em grupo');
+    env = { ...env, INTERNAL_TENANT_IDS: `${env.INTERNAL_TENANT_IDS}, ${owner.tenantId}` };
+    const instance = await newInstance(owner, '+5511900007777');
+    const groups: GroupBody[] = [];
+    for (const name of ['Turma 1', 'Turma 2']) {
+      groups.push(
+        await ok<GroupBody>(
+          owner.key,
+          'POST',
+          `${base(instance)}/groups`,
+          { name, participants: [ALICE] },
+          201,
+          validateGroup,
+        ),
+      );
+    }
+    for (const group of groups) {
+      const sent = await call(owner.key, 'POST', `${GUARDED}/${instance.publicId}/messages`, {
+        to: group.chat_id,
+        text: 'Promoção de hoje',
+      });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+      expect(sent.body).toMatchObject({ chat: { chat_id: group.chat_id, type: 'group' } });
+    }
+    const signals = await db.withTenant(owner.tenantId, (tx) =>
+      tx.query<{ kind: string }>('SELECT kind FROM abuse_signals WHERE tenant_id = $1', [
+        owner.tenantId,
+      ]),
+    );
+    expect(signals.map((row) => row.kind)).toEqual(['group_broadcast', 'group_broadcast']);
+    expect(killAlerts.sent).toEqual([
+      expect.objectContaining({ tenantId: owner.tenantId, signal: 'group_broadcast' }),
+    ]);
+    // Conta pausada: lê os grupos, mas não cria nem muda.
+    await ok(owner.key, 'GET', `${base(instance)}/groups`, undefined, 200, validateGroupList);
+    await problem(
+      owner.key,
+      'POST',
+      `${base(instance)}/groups`,
+      { name: 'Turma 3' },
+      403,
+      'account_suspended',
+    );
+    await problem(
+      owner.key,
+      'PATCH',
+      `${base(instance)}/groups/${groups[0]?.chat_id}`,
+      { name: 'Outro nome' },
+      403,
+      'account_suspended',
+    );
   });
 
   describe('menção em grupo para o agente (mentions_me)', () => {

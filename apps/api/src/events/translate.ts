@@ -72,6 +72,9 @@ export interface TranslateResult {
   readonly disconnectCodes: number[];
 }
 
+/** Conversa e remetente (em grupo) da mídia: apagar um contato apaga as mídias dele (F3-08). */
+type MediaChats = { readonly chatId: string; readonly senderChatId: string | null };
+
 type MessageRow = {
   message_id: string;
   chat_id: string;
@@ -216,6 +219,7 @@ class Translator {
           event.content,
           event.quotedMessageId,
           createdAt,
+          { chatId: chat.chat_id, senderChatId: sender?.chat_id ?? null },
         ),
       });
       return;
@@ -251,6 +255,7 @@ class Translator {
         event.content,
         event.quotedMessageId,
         createdAt,
+        { chatId: chat.chat_id, senderChatId: null },
       ),
     });
   }
@@ -316,6 +321,7 @@ class Translator {
           event.content,
           null,
           event.timestamp ?? this.#receivedAt,
+          { chatId: chat.chat_id, senderChatId: null },
         ),
       },
     );
@@ -560,6 +566,7 @@ class Translator {
     content: InboundContent,
     quotedProviderId: string | null,
     createdAt: string,
+    chats: MediaChats,
   ): Promise<Record<string, unknown>> {
     const message: Record<string, unknown> = { id: messageId, type: content.type };
     switch (content.type) {
@@ -573,7 +580,7 @@ class Translator {
       case 'sticker':
         message[content.type] = compact({
           // Cópia no R2 que o ingress anunciou (F3-07): o cliente baixa por GET /v1/media/{id}.
-          media_id: await this.#mediaId(content, createdAt),
+          media_id: await this.#mediaId(content, createdAt, chats),
           mime_type: content.mimeType,
           caption: content.caption,
           filename: content.filename,
@@ -619,6 +626,7 @@ class Translator {
       { type: 'image' | 'video' | 'audio' | 'document' | 'sticker' }
     >,
     createdAt: string,
+    chats: MediaChats,
   ): Promise<string | null> {
     const next = this.#media.queue.shift();
     if (!next) return null;
@@ -628,6 +636,8 @@ class Translator {
       mimeType: content.mimeType ?? next.mime_type ?? null,
       filename: content.filename,
       receivedAt: createdAt,
+      chatId: chats.chatId,
+      senderChatId: chats.senderChatId,
       ...(this.#media.retentionDays !== undefined && { retentionDays: this.#media.retentionDays }),
     });
   }

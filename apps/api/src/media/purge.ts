@@ -7,7 +7,7 @@
 // tenta de novo; apagar um objeto que já não existe não é erro.
 import type { Db } from '@zapet/db';
 import type { MediaBucket } from './config.js';
-import { deleteExpiredRows } from './store.js';
+import { deleteExpiredRows, type ExpiredMedia } from './store.js';
 
 /** Linhas por rodada (o `delete` do R2 aceita até 1.000 chaves). */
 export const PURGE_BATCH_SIZE = 500;
@@ -43,4 +43,31 @@ export async function purgeExpiredMedia(
     if (expired.length < batchSize) return { purged, more: false };
   }
   return { purged, more: true };
+}
+
+/**
+ * Tira do R2 e do banco a mídia que acabou de vencer (`expireReceivedMedia`, LGPD da F3-08), na
+ * mesma ordem do expurgo: objetos primeiro, linhas depois. Sem R2 configurado ou se ele falhar,
+ * as linhas ficam vencidas (a API já responde 404) e o Cron diário termina o serviço.
+ */
+export async function removeExpiredMedia(
+  db: Db,
+  bucket: Pick<MediaBucket, 'delete'> | null,
+  tenantId: string,
+  media: readonly ExpiredMedia[],
+): Promise<void> {
+  if (media.length === 0 || !bucket) return;
+  for (let start = 0; start < media.length; start += PURGE_BATCH_SIZE) {
+    const batch = media.slice(start, start + PURGE_BATCH_SIZE);
+    try {
+      await bucket.delete(batch.map((m) => m.r2Key));
+    } catch {
+      return;
+    }
+    await deleteExpiredRows(
+      db,
+      tenantId,
+      batch.map((m) => m.mediaId),
+    );
+  }
 }

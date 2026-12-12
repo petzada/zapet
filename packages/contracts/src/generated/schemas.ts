@@ -820,6 +820,107 @@ export interface InboxMessageList {
    */
   has_more: boolean;
 }
+/**
+ * Exportação dos dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatExport {
+  chat: InboxChatExportChat;
+  /**
+   * `chat_id`s fundidos nesta conversa (LID + telefone do mesmo contato, D-19).
+   */
+  merged_chat_ids: string[];
+  /**
+   * As mensagens guardadas, da mais antiga para a mais nova.
+   */
+  messages: InboxMessage[];
+  /**
+   * `true` se a conversa tem mais de 10.000 mensagens e só as primeiras vieram.
+   */
+  truncated: boolean;
+  /**
+   * Quando a exportação foi gerada (ISO 8601, UTC).
+   */
+  exported_at: string;
+}
+/**
+ * A conversa exportada, com o que a Inbox sabe do contato ou do grupo.
+ */
+export interface InboxChatExportChat {
+  /**
+   * `chat_id` estável da conversa.
+   */
+  id: string;
+  type: 'user' | 'group';
+  /**
+   * Telefone do contato (E.164); `null` em grupos ou enquanto não é conhecido.
+   */
+  phone: string | null;
+  /**
+   * Nome do contato ou do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Data da última mensagem guardada (ISO 8601, UTC), ou `null`.
+   */
+  last_message_at: string | null;
+  /**
+   * Quando o Zapet conheceu a conversa (ISO 8601, UTC).
+   */
+  created_at: string;
+  /**
+   * Última mudança de nome ou telefone (ISO 8601, UTC).
+   */
+  updated_at: string;
+}
+/**
+ * Resultado de apagar os dados de uma conversa (LGPD, D-63).
+ */
+export interface InboxChatDeletion {
+  /**
+   * O `chat_id` pedido.
+   */
+  chat_id: string;
+  deleted: true;
+  /**
+   * A conversa e as fundidas nela (D-19), todas apagadas.
+   */
+  deleted_chat_ids: string[];
+  /**
+   * Quantas mensagens saíram da Inbox.
+   */
+  deleted_messages: number;
+  /**
+   * Quantas mídias recebidas da conversa (e, em grupo, mandadas pelo contato) saíram.
+   * O `media_id` delas responde 404 na hora; o arquivo sai do armazenamento junto.
+   */
+  deleted_media: number;
+  /**
+   * Quantas entregas de webhook já terminadas tiveram o `data` mascarado no log.
+   */
+  masked_deliveries: number;
+}
+/**
+ * Configuração da Inbox da instância (D-63).
+ */
+export interface InboxSettings {
+  instance_id: string;
+  /**
+   * `false` no modo só relay: nada é guardado e o log de entregas mascara o `data`.
+   */
+  enabled: boolean;
+}
+export interface InboxSettingsUpdateRequest {
+  /**
+   * `false` desliga a Inbox (modo só relay); `true` volta a guardar.
+   */
+  enabled: boolean;
+  /**
+   * Ao desligar, o que fazer com o que já está guardado: `expire` (padrão) deixa sair
+   * na retenção normal; `delete` apaga agora as mensagens e as mídias recebidas e
+   * mascara o log de entregas já terminadas. Ignorado com `enabled: true`.
+   */
+  existing_data?: 'expire' | 'delete';
+}
 export interface HealthResponse {
   status: 'ok';
 }

@@ -305,7 +305,7 @@ function brl(cents: number): string {
 function accountSuspended(): ApiError {
   return new ApiError('account_suspended', {
     detail: 'A conta está suspensa: instâncias de produção não podem ser criadas nem conectadas.',
-    hint: 'Regularize a conta no painel. O sandbox (keys zp_test_) segue funcionando.',
+    hint: 'Fale com o suporte pelo painel para revisar a conta. O sandbox (keys zp_test_) segue funcionando.',
   });
 }
 
