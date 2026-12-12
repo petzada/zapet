@@ -5,7 +5,9 @@
 // - 404 para instância inexistente fora do `delete`;
 // - resposta de envio `{ key: { id } }` (padrão Evolution);
 // - `ownerJid` no item de `fetchInstances` de uma instância conectada;
-// - `connect` de instância já conectada devolve `{ connected: true }`.
+// - `connect` de instância já conectada devolve `{ connected: true }`;
+// - rotas de `/chat/*` (F3-11) respondem `{ status: 'ok' }`, `whatsappNumbers` devolve
+//   `[{ exists, jid, number }]` e `fetchProfilePictureUrl` devolve `{ profilePictureUrl }`.
 //
 // Fica fora do build (só testes importam).
 
@@ -22,7 +24,29 @@ interface SimInstance {
   state: SimState;
   ownerJid: string | null;
   readonly createBody: Record<string, unknown>;
+  /** Campos aceitos pelo `PUT /instance/update` (F3-11). */
+  options: Record<string, unknown>;
 }
+
+/** Campos obrigatórios das rotas de `/chat` (`wm-messages-chat.md` §3). */
+const CHAT_REQUIRED: Record<string, { method: string; fields: readonly string[] }> = {
+  updateMessage: { method: 'POST', fields: ['number', 'text', 'key'] },
+  deleteMessageForEveryone: { method: 'DELETE', fields: ['id', 'remoteJid', 'fromMe'] },
+  markMessageAsRead: { method: 'POST', fields: ['readMessages'] },
+  sendPresence: { method: 'POST', fields: ['number', 'presence'] },
+  whatsappNumbers: { method: 'POST', fields: ['numbers'] },
+  fetchProfilePictureUrl: { method: 'POST', fields: ['number'] },
+};
+
+/** Campos aceitos pelo `PUT /instance/update` (`wm-instances.md` §6, sem webhook e proxy). */
+const UPDATE_FIELDS = new Set([
+  'rejectCall',
+  'msgCall',
+  'groupsIgnore',
+  'alwaysOnline',
+  'readMessages',
+  'saveMedia',
+]);
 
 export interface SimRequest {
   readonly method: string;
@@ -54,6 +78,10 @@ export class SimulatedWhatsMiau {
   readonly #overrides: { match: RegExp; response: () => Response }[] = [];
   #suspended: string | null = null;
   #seq = 0;
+  /** Números (só dígitos) sem WhatsApp. */
+  readonly #unregistered = new Set<string>();
+  /** Foto de perfil por `number` pedido. */
+  readonly #pictures = new Map<string, string>();
 
   constructor(options: SimulatedWhatsMiauOptions = {}) {
     this.apiKey = options.apiKey ?? 'chave-simulada';
@@ -75,6 +103,21 @@ export class SimulatedWhatsMiau {
   /** A próxima requisição cujo `MÉTODO caminho` casar com `match` recebe `response`. */
   respondOnce(match: RegExp, response: () => Response): void {
     this.#overrides.push({ match, response });
+  }
+
+  /** O número (E.164) não tem WhatsApp em `whatsappNumbers`. */
+  unregister(phone: string): void {
+    this.#unregistered.add(phone.replace(/\D/g, ''));
+  }
+
+  /** Foto de perfil devolvida para este `number` (dígitos ou JID). */
+  setPicture(number: string, url: string): void {
+    this.#pictures.set(number, url);
+  }
+
+  /** Opções gravadas pelo `PUT /instance/update`. */
+  optionsOf(name: string): Record<string, unknown> | undefined {
+    return this.#instances.get(name)?.options;
   }
 
   has(name: string): boolean {
@@ -113,7 +156,12 @@ export class SimulatedWhatsMiau {
         return json({ error: 'invalid instanceName' }, 400);
       }
       if (this.#instances.has(instanceName)) return json({ error: 'already exists' }, 409);
-      this.#instances.set(instanceName, { state: 'closed', ownerJid: null, createBody: body });
+      this.#instances.set(instanceName, {
+        state: 'closed',
+        ownerJid: null,
+        createBody: body,
+        options: {},
+      });
       // Doc: o exemplo em JS lê `data.id` e `data.state` ("connecting").
       return json({ id: instanceName, state: 'connecting' });
     }
@@ -188,6 +236,37 @@ export class SimulatedWhatsMiau {
       instance.state = 'closed';
       instance.ownerJid = null;
       return json({ status: 'SUCCESS' });
+    }
+
+    if (area === 'instance' && action === 'update' && method === 'PUT') {
+      if (Object.keys(body).some((field) => !UPDATE_FIELDS.has(field))) {
+        return json({ error: 'bad request' }, 400);
+      }
+      instance.options = { ...instance.options, ...body };
+      return json({ status: 'ok' });
+    }
+
+    if (area === 'chat' && action !== undefined) {
+      const route = CHAT_REQUIRED[action];
+      if (!route || route.method !== method) return json({ error: 'not found' }, 404);
+      if (route.fields.some((field) => body[field] === undefined)) {
+        return json({ error: 'bad request' }, 400);
+      }
+      if (instance.state !== 'open') return json({ error: 'instance not connected' }, 400);
+      if (action === 'whatsappNumbers') {
+        const numbers = Array.isArray(body.numbers) ? body.numbers.map(String) : [];
+        return json(
+          numbers.map((number) => {
+            const exists = !this.#unregistered.has(number);
+            return { exists, jid: `${number}@s.whatsapp.net`, number };
+          }),
+        );
+      }
+      if (action === 'fetchProfilePictureUrl') {
+        const number = String(body.number);
+        return json({ wuid: number, profilePictureUrl: this.#pictures.get(number) ?? null });
+      }
+      return json({ status: 'ok' });
     }
 
     if (area === 'message' && action !== undefined && method === 'POST') {

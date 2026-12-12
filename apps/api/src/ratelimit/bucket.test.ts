@@ -51,6 +51,15 @@ describe('TokenBucket (D-49)', () => {
     expect(allowed[50]).toBe(false);
   });
 
+  it('custo: gasta várias fichas de uma vez, ou nenhuma se não houver todas', () => {
+    const bucket = new TokenBucket(SEND_POLICY, 0);
+    expect(bucket.consume(0, 15)).toMatchObject({ allowed: true, remaining: 5 });
+    expect(bucket.consume(0, 6)).toMatchObject({ allowed: false, remaining: 5, retryAfter: 1 });
+    expect(bucket.consume(0, 5)).toMatchObject({ allowed: true, remaining: 0 });
+    expect(() => bucket.consume(0, 21)).toThrow(RangeError);
+    expect(() => bucket.consume(0, 0)).toThrow(RangeError);
+  });
+
   it('relógio que volta não cria fichas', () => {
     const bucket = new TokenBucket(SEND_POLICY, 1_000);
     for (let i = 0; i < 20; i++) bucket.consume(1_000);

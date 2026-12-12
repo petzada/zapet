@@ -5,7 +5,7 @@
 import { PROBLEM_CONTENT_TYPE, type Problem } from '@zapet/contracts';
 import openapiYaml from '@zapet/contracts/openapi.yaml?raw';
 import { createDb, createSubscription, type Db } from '@zapet/db';
-import { FakeProvider, type Provider, ProviderError } from '@zapet/provider';
+import { delegateOperations, FakeProvider, type Provider, ProviderError } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { createApp } from '../app.js';
@@ -98,6 +98,7 @@ describe('instâncias de produção (F3-04)', () => {
       return fake.disconnect(raw(ref));
     },
     delete: (ref: string) => fake.delete(raw(ref)),
+    ...delegateOperations(fake, raw),
     refs: () => fake.refs(),
     failNext: (...args: Parameters<FakeProvider['failNext']>) => fake.failNext(...args),
     simulateScan: (ref: string, phone: string) => fake.simulateScan(raw(ref), phone),

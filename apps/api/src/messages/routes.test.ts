@@ -6,6 +6,7 @@ import { PROBLEM_CONTENT_TYPE, type Problem, type WebhookEvent } from '@zapet/co
 import openapiYaml from '@zapet/contracts/openapi.yaml?raw';
 import { createDb, type Db } from '@zapet/db';
 import {
+  delegateOperations,
   FakeProvider,
   type OutgoingMessage,
   type Provider,
@@ -132,6 +133,7 @@ function liveProvider(fake: FakeProvider, refs: Map<string, string>) {
     },
     disconnect: (ref) => fake.disconnect(real(ref)),
     delete: (ref) => fake.delete(real(ref)),
+    ...delegateOperations(fake, real),
   };
   return {
     provider,

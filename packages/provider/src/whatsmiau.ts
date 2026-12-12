@@ -11,6 +11,11 @@
 // - número conectado em `ownerJid`/`wuid`/`owner`/`number` de `connectionState` ou `fetchInstances`;
 // - `connect` de instância já conectada com `connected: true` ou sem `base64`;
 // - `?number=` na query de `connect` para o código de pareamento.
+// Operações além do envio (F3-11, D-120), sem resposta documentada (`wm-messages-chat.md` §3):
+// - `remoteJid`/`participant` como JID completo (a descrição diz JID; um exemplo usa só o número);
+// - `whatsappNumbers` devolve uma lista `{ exists, jid, number }` (padrão Evolution);
+// - `sendPresence` pode segurar a resposta durante o `delay`: o timeout cresce junto;
+// - 2xx sem corpo útil em editar, apagar, ler, presença e opções conta como feito.
 import { ProviderError } from './errors.js';
 import {
   assertDisappearing,
@@ -34,9 +39,13 @@ import type {
   ConnectOptions,
   ConnectResult,
   CreatedInstance,
+  InstanceOptions,
   InstanceState,
   InstanceStatus,
+  MessageKey,
+  NumberCheck,
   OutgoingMessage,
+  Presence,
   Provider,
   ProviderAlert,
   ProviderOperation,
@@ -45,7 +54,18 @@ import type {
   SendResult,
 } from './types.js';
 import { type RandomBytes, ulid } from './ulid.js';
-import { assertOutgoingMessage, isE164 } from './validation.js';
+import {
+  assertDeletable,
+  assertEditText,
+  assertMessageKey,
+  assertOptions,
+  assertOutgoingMessage,
+  assertPhones,
+  assertPresence,
+  assertReadable,
+  assertRecipient,
+  isE164,
+} from './validation.js';
 import {
   groupAddressOf,
   groupInfoOf,
@@ -114,13 +134,15 @@ export interface WhatsMiauOptions {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 interface RequestOptions {
   readonly body?: unknown;
   readonly accept?: string;
   /** Status que voltam para quem chamou em vez de virar erro. */
   readonly pass?: readonly number[];
+  /** Timeout desta chamada, se diferente do padrão. */
+  readonly timeoutMs?: number;
 }
 
 type Json = Record<string, unknown>;
@@ -299,6 +321,129 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
       }
       await this.#wait(pause);
     }
+  }
+
+  // ---- Operações além do envio (F3-11, D-120; `wm-messages-chat.md` §3 e `wm-instances.md` §6)
+
+  async editText(ref: string, message: MessageKey, text: string): Promise<void> {
+    assertMessageKey(message);
+    assertEditText(text);
+    if (!message.fromMe) {
+      throw new ProviderError('validation_failed', 'Só a mensagem da própria instância é editada.');
+    }
+    const name = await this.#online(ref);
+    await this.#request('edit', 'POST', `/chat/updateMessage/${name}`, {
+      body: {
+        number: number(message.chat),
+        text,
+        key: { remoteJid: jid(message.chat), id: message.providerMessageId, fromMe: true },
+      },
+    });
+  }
+
+  async deleteForEveryone(ref: string, message: MessageKey): Promise<void> {
+    assertDeletable(message);
+    const name = await this.#online(ref);
+    // DELETE com corpo JSON (§3.7): o `fetch` manda o corpo no DELETE.
+    await this.#request('revoke', 'DELETE', `/chat/deleteMessageForEveryone/${name}`, {
+      body: {
+        id: message.providerMessageId,
+        remoteJid: jid(message.chat),
+        fromMe: message.fromMe,
+        ...(message.sender === undefined ? {} : { participant: jid(message.sender) }),
+      },
+    });
+  }
+
+  async markRead(ref: string, messages: readonly MessageKey[]): Promise<void> {
+    assertReadable(messages);
+    const name = await this.#online(ref);
+    await this.#request('read', 'POST', `/chat/markMessageAsRead/${name}`, {
+      body: {
+        readMessages: messages.map((message) => ({
+          remoteJid: jid(message.chat),
+          id: message.providerMessageId,
+          ...(message.sender === undefined ? {} : { sender: jid(message.sender) }),
+        })),
+      },
+    });
+  }
+
+  async sendPresence(ref: string, to: Recipient, presence: Presence): Promise<void> {
+    assertRecipient(to);
+    assertPresence(presence);
+    const name = await this.#online(ref);
+    // "Gravando" é `composing` com `type: audio` (§3.2).
+    await this.#request('presence', 'POST', `/chat/sendPresence/${name}`, {
+      body: {
+        number: number(to),
+        presence: 'composing',
+        type: presence.kind === 'recording' ? 'audio' : 'text',
+        delay: presence.durationMs,
+      },
+      timeoutMs: this.#timeoutMs + presence.durationMs,
+    });
+  }
+
+  async checkNumbers(ref: string, phones: readonly string[]): Promise<NumberCheck[]> {
+    assertPhones(phones);
+    const name = await this.#online(ref);
+    const response = await this.#request('check', 'POST', `/chat/whatsappNumbers/${name}`, {
+      body: { numbers: phones.map((phone) => phone.slice(1)) },
+    });
+    const body: unknown = await response.json().catch(() => null);
+    const list = Array.isArray(body) ? body : asJson(body)?.data;
+    if (!Array.isArray(list)) {
+      throw new ProviderError('provider_unavailable', 'Verificação de números sem lista.');
+    }
+    const items = list.map(asJson);
+    return phones.map((phone, index) => {
+      const digits = phone.slice(1);
+      const item =
+        items.find((entry) => entry !== null && digitsOf(entry.number) === digits) ??
+        (items.length === phones.length ? items[index] : null) ??
+        null;
+      const exists = item?.exists === true;
+      return {
+        phone,
+        exists,
+        whatsappPhone: exists && item ? (phoneFromJid(item.jid) ?? phone) : null,
+      };
+    });
+  }
+
+  async profilePicture(ref: string, to: Recipient): Promise<string | null> {
+    assertRecipient(to);
+    const name = await this.#online(ref);
+    const response = await this.#request(
+      'picture',
+      'POST',
+      `/chat/fetchProfilePictureUrl/${name}`,
+      {
+        body: { number: 'phone' in to ? to.phone.slice(1) : to.address },
+      },
+    );
+    const body = await readJson(response, 'picture');
+    const url = body.profilePictureUrl ?? asJson(body.data)?.profilePictureUrl;
+    // Só URL https vai adiante; qualquer outra coisa conta como "sem foto".
+    return typeof url === 'string' && /^https:\/\/\S+$/i.test(url) ? url : null;
+  }
+
+  async updateOptions(ref: string, options: Partial<InstanceOptions>): Promise<void> {
+    assertOptions(options);
+    const name = instanceName(ref);
+    const body: Json = {
+      ...flag('rejectCall', options.rejectCalls),
+      ...flag('groupsIgnore', options.ignoreGroups),
+      ...flag('alwaysOnline', options.alwaysOnline),
+      ...flag('readMessages', options.autoRead),
+      // `""` remove a mensagem (§6).
+      ...(options.rejectCallMessage === undefined
+        ? {}
+        : { msgCall: options.rejectCallMessage ?? '' }),
+    };
+    if (Object.keys(body).length === 0) return;
+    await this.#request('settings', 'PUT', `/instance/update/${name}`, { body });
   }
 
   // ---- Grupos e comunidades (`GroupProvider`, F8-06, wm-outros.md §1 e §2) ----
@@ -627,7 +772,7 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
           ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-        signal: AbortSignal.timeout(this.#timeoutMs),
+        signal: AbortSignal.timeout(options.timeoutMs ?? this.#timeoutMs),
       });
     } catch (error) {
       // Rede ou tempo esgotado. Num `send`, a mensagem pode ter saído: nunca repetir sozinho.
@@ -827,6 +972,24 @@ function messageIdFrom(body: Json): string | null {
     if (typeof value === 'string' && value.trim() !== '') return value;
   }
   return null;
+}
+
+function flag(field: string, value: boolean | undefined): Json {
+  return value === undefined ? {} : { [field]: value };
+}
+
+function digitsOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const digits = value.split(/[@:]/)[0]?.replace(/\D/g, '') ?? '';
+  return digits === '' ? null : digits;
+}
+
+/** E.164 de um JID de usuário; LID e grupo não são telefone (W8). */
+function phoneFromJid(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.endsWith('@s.whatsapp.net')) return null;
+  const digits = digitsOf(value);
+  const phone = digits === null ? '' : `+${digits}`;
+  return isE164(phone) ? phone : null;
 }
 
 function number(to: Recipient): string {

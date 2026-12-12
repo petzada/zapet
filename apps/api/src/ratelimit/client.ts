@@ -36,14 +36,14 @@ export class RateLimitClient {
     this.#namespace = namespace;
   }
 
-  /** Gasta uma ficha do balde `name`. Lança se o DO não responder `200`. */
-  async consume(name: string, policy: RateLimitPolicy): Promise<RateLimitDecision> {
+  /** Gasta `cost` fichas (padrão 1) do balde `name`. Lança se o DO não responder `200`. */
+  async consume(name: string, policy: RateLimitPolicy, cost = 1): Promise<RateLimitDecision> {
     const stub = this.#namespace.get(this.#namespace.idFromName(name) as never);
     const response = await stub.fetch(
       new Request(`${RATE_LIMIT_ORIGIN}/consume`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ policy }),
+        body: JSON.stringify(cost === 1 ? { policy } : { policy, cost }),
       }),
     );
     if (!response.ok) throw new Error(`ratelimit: DO respondeu ${response.status}`);
