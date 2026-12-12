@@ -14,6 +14,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
 import { randomId } from '../sandbox/engine.js';
 import { schema } from '../test/openapi.js';
@@ -91,7 +92,7 @@ describe('Log de entregas dos webhooks (F2-11)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: (entry) => logs.push(entry),
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
     webhooks: { fetch: rx.fetch },
   });
 

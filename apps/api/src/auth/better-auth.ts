@@ -3,12 +3,14 @@
 // ALINHAMENTO): nada de conexão aberta no escopo do módulo do Worker.
 //
 // As tabelas ficam no schema `auth` (migration 0002_auth), com colunas em snake_case.
-import { type Db, provisionAccount } from '@zapet/db';
+import { acceptBetaInvite, type Db, provisionAccount } from '@zapet/db';
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import type postgres from 'postgres';
+import { canCreateUser } from '../invites/gate.js';
 import type { AuthConfig } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
 
@@ -24,6 +26,11 @@ export interface CreateAuthInput {
   readonly sql: postgres.Sql;
   readonly db: Db;
   readonly mailer: MagicLinkMailer;
+  /**
+   * Cadastro aberto para todos (flag `signup.open`, F2-14)? Padrão: fechado, só entra quem tem
+   * convite (na dúvida, fecha).
+   */
+  readonly signupOpen?: boolean;
   /** Erro ao criar a conta no hook do login: só metadados, nunca e-mail ou link. */
   readonly onProvisionError?: (error: unknown) => void;
   /** Só nos testes: confere se as tabelas batem com o que o Better Auth espera. */
@@ -117,6 +124,32 @@ export function createAuth(input: CreateAuthInput) {
       }),
     ],
     databaseHooks: {
+      user: {
+        create: {
+          // Beta fechado (F2-14, D-97): sem convite em aberto para o e-mail, a conta não nasce.
+          // Vale para o link mágico e para o Google; o Better Auth redireciona com
+          // `?error=signup_closed` para a URL de erro do login.
+          before: async (user) => {
+            if (
+              await canCreateUser(input.sql, { open: input.signupOpen === true, email: user.email })
+            ) {
+              return;
+            }
+            throw new APIError('FORBIDDEN', {
+              code: 'signup_closed',
+              message: 'O cadastro está fechado no beta: só entra quem recebeu convite.',
+            });
+          },
+          // O convite usado não vale de novo. Falha aqui não derruba o login.
+          after: async (user) => {
+            try {
+              await acceptBetaInvite(input.sql, { email: user.email, authUserId: user.id });
+            } catch (error) {
+              input.onProvisionError?.(error);
+            }
+          },
+        },
+      },
       session: {
         create: {
           // 1º login: cria tenant, projeto padrão e grava o aceite do cadastro (D-80, D-93.16).

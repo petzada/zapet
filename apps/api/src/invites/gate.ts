@@ -1,0 +1,105 @@
+// Convites do beta fechado (F2-14, D-97): quem pode criar conta.
+//
+// - Cadastro aberto (flag global `signup.open` ligada, no lançamento: F7-06): todos.
+// - Cadastro fechado (padrão do beta): só quem tem convite em aberto para o próprio e-mail.
+//   O link do convite (`?convite=<token>`) vale só para o e-mail convidado.
+//
+// A trava de verdade fica na criação da identidade de login (hook `user.create.before` do Better
+// Auth, em `auth/better-auth.ts`): vale para o link mágico e para o Google, e também para o login
+// (`/auth/sign-in/magic-link`), que criaria a conta de quem não tem. As rotas de cadastro conferem
+// antes, para recusar com uma resposta clara e não mandar link mágico a quem não pode entrar.
+//
+// A flag usa o mecanismo de `@zapet/flags` (D-109): a definição fica no código e muda por PR
+// (D-110). Ela é global, não de tenant: quem se cadastra ainda não tem tenant. Por isso só os
+// alcances `off` e `on` fazem sentido aqui; `internal` e `tenants` contam como fechado.
+import { checkBetaInvite, hasOpenBetaInvite, type InviteSql } from '@zapet/db';
+import { createFlags, type FlagDefinitions } from '@zapet/flags';
+import { ApiError } from '../errors.js';
+
+/** Flag global que abre o cadastro para todos (F7-06). */
+export const SIGNUP_OPEN_FLAG = 'signup.open';
+
+export type SignupFlagDefinitions = FlagDefinitions & {
+  readonly [SIGNUP_OPEN_FLAG]: FlagDefinitions[string];
+};
+
+/** Catálogo da fatia. Abrir o cadastro no lançamento é trocar `off` por `on` num PR. */
+export const SIGNUP_FLAGS = {
+  [SIGNUP_OPEN_FLAG]: {
+    description:
+      'F2-14 (D-97): cadastro aberto para todos. Desligada no beta fechado, em que só entra quem tem convite por e-mail; liga no lançamento aberto (F7-06).',
+    rollout: { mode: 'off' },
+  },
+} as const satisfies SignupFlagDefinitions;
+
+/** Escopo fixo da consulta: a flag é global, não depende de tenant. */
+const GLOBAL_SCOPE = 'global';
+
+/** O cadastro está aberto para todos? Na dúvida (flag ausente ou parcial), fechado. */
+export function isSignupOpen(definitions: SignupFlagDefinitions = SIGNUP_FLAGS): boolean {
+  if (definitions[SIGNUP_OPEN_FLAG]?.rollout.mode !== 'on') return false;
+  return createFlags({ internalTenantIds: [], definitions }).isEnabled(
+    SIGNUP_OPEN_FLAG,
+    GLOBAL_SCOPE,
+  );
+}
+
+/** Por que o cadastro foi recusado. */
+export type SignupRefusal =
+  /** Cadastro fechado e o e-mail não tem convite. */
+  | 'invite_required'
+  /** O link é de convite para outro e-mail. */
+  | 'invite_email_mismatch'
+  /** O link não vale mais (vencido, já usado, reemitido) ou não existe. */
+  | 'invite_invalid';
+
+export type SignupCheck = { readonly ok: true } | { readonly ok: false; reason: SignupRefusal };
+
+/**
+ * Confere se o cadastro pode seguir. `email` `null` é o Google antes do OAuth: aí só o link é
+ * conferido, e o e-mail é travado depois, na criação da conta.
+ */
+export async function checkSignup(
+  sql: InviteSql,
+  input: { open: boolean; email: string | null; inviteToken: string | null | undefined },
+): Promise<SignupCheck> {
+  if (input.open) return { ok: true };
+  const token = input.inviteToken?.trim();
+  if (token) {
+    const status = await checkBetaInvite(sql, { token, email: input.email });
+    if (status === 'valid') return { ok: true };
+    if (status === 'email_mismatch') return { ok: false, reason: 'invite_email_mismatch' };
+    return { ok: false, reason: 'invite_invalid' };
+  }
+  if (input.email && (await hasOpenBetaInvite(sql, input.email))) return { ok: true };
+  return { ok: false, reason: 'invite_required' };
+}
+
+/** A identidade de login com este e-mail pode ser criada agora? */
+export async function canCreateUser(
+  sql: InviteSql,
+  input: { open: boolean; email: string },
+): Promise<boolean> {
+  return input.open || hasOpenBetaInvite(sql, input.email);
+}
+
+/** Recusa do cadastro em problem+json (`422 validation_failed`, D-21). */
+export function signupRefused(reason: SignupRefusal): ApiError {
+  switch (reason) {
+    case 'invite_email_mismatch':
+      return new ApiError('validation_failed', {
+        detail: 'Este convite é para outro e-mail.',
+        hint: 'Use o e-mail que recebeu o convite, ou peça um convite para este e-mail.',
+      });
+    case 'invite_invalid':
+      return new ApiError('validation_failed', {
+        detail: 'Este link de convite não vale mais.',
+        hint: 'Abra o link do convite mais recente que você recebeu, ou peça um convite novo.',
+      });
+    case 'invite_required':
+      return new ApiError('validation_failed', {
+        detail: 'O cadastro do Zapet está fechado no beta: só entra quem recebeu convite.',
+        hint: 'Peça um convite: a gente avisa por e-mail quando abrir uma vaga.',
+      });
+  }
+}

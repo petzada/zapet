@@ -16,6 +16,7 @@ import { fakeSiteverify } from '../auth/testing/siteverify.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import type { Env } from '../env.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import { RateLimitClient, type RateLimitNamespace } from '../ratelimit/client.js';
 import { handleRateLimitRequest, RateLimitState } from '../ratelimit/durable-object.js';
 import { schema } from '../test/openapi.js';
@@ -93,7 +94,7 @@ describe('instâncias da API pública (F2-05)', () => {
   const app = createApp({
     reporter: { bindRequest: () => {}, capture: () => {} },
     logger: () => {},
-    auth: { mailer, fetch: fakeSiteverify() },
+    auth: { mailer, fetch: fakeSiteverify(), signupFlags: OPEN_SIGNUP_FLAGS },
   });
   app.route(FLAKY, instancesRoutes({ sandbox: () => flaky }));
   app.route(

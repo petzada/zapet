@@ -267,7 +267,7 @@ export function requireEmail(value: unknown): string {
   });
 }
 
-function requireConsent(body: Record<string, unknown>): string {
+export function requireConsent(body: Record<string, unknown>): string {
   const version = typeof body.consent_version === 'string' ? body.consent_version : undefined;
   if (body.consent !== true || !version) {
     throw waitlistError('consent_required', {
