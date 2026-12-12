@@ -3,6 +3,7 @@
 // src/generated saem dela por `pnpm generate`.
 export * from './connect.js';
 export * from './dashboard.js';
+export * from './dashboard-agents.js';
 export * from './dashboard-instances.js';
 export * from './dashboard-keys.js';
 export * from './dashboard-mcp.js';

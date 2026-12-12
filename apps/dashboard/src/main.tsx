@@ -8,9 +8,11 @@ import './instancias/instancias.css';
 import './webhooks/webhooks.css';
 import './keys/keys.css';
 import './playground/playground.css';
+import './agentes/agentes.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { Agentes, type AgentesApi, createAgentesApi } from './agentes';
 import { createAuthApi, createTurnstile, Entrada, type EntradaServices } from './auth';
 import { createInicioApi, Inicio, type InicioApi } from './inicio';
 import { createInstanciasApi, Instancias, type InstanciasApi } from './instancias';
@@ -38,6 +40,8 @@ interface Services {
   readonly keys?: KeysApi;
   /** Playground (F2-23): rotas `/dashboard/playground/*` da API, ou o fake no dev. */
   readonly playground?: { readonly api: PlaygroundApi; readonly apiOrigin: string };
+  /** Agentes (F8-08): rotas `/dashboard/agents` da API (F8-03, F8-04), ou o fake no dev. */
+  readonly agentes?: AgentesApi;
 }
 
 async function services(): Promise<Services> {
@@ -69,6 +73,7 @@ async function services(): Promise<Services> {
     const webhooksFakes = await import('./webhooks/testing/fakes');
     const keysFakes = await import('./keys/testing/fakes');
     const playgroundFakes = await import('./playground/testing/fakes');
+    const agentesFakes = await import('./agentes/testing/fakes');
     return {
       shell: { session, loadWorkspace: async () => workspace },
       entrada: { ...entrada, session },
@@ -114,6 +119,10 @@ async function services(): Promise<Services> {
         }),
         apiOrigin: import.meta.env.VITE_API_URL ?? authFakes.FAKE_API_URL,
       },
+      // Agentes 3 com 4 agentes (quadro 01). `VITE_FAKE_AGENTES` troca o cenário:
+      // `80` (faixa dos 80%), `folga` (passou do incluído), `parado` (120%), `api` (plano só
+      // API, quadro 09), `guardados` (voltou para o plano API), `vazio` (nenhum agente).
+      agentes: agentesFakes.fakeScenario(import.meta.env.VITE_FAKE_AGENTES),
     };
   }
   const apiUrl = import.meta.env.VITE_API_URL;
@@ -138,13 +147,15 @@ async function services(): Promise<Services> {
     webhooks: createWebhooksApi({ baseUrl: apiUrl }),
     keys: createKeysApi({ baseUrl: apiUrl }),
     playground: { api: createPlaygroundApi({ baseUrl: apiUrl }), apiOrigin: apiUrl },
+    agentes: createAgentesApi({ baseUrl: apiUrl }),
   };
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Falta o elemento #root no index.html.');
 
-const { shell, entrada, inicio, instancias, webhooks, keys, playground } = await services();
+const { shell, entrada, inicio, instancias, webhooks, keys, playground, agentes } =
+  await services();
 const router = createBrowserRouter(
   shellRoutes({
     services: shell,
@@ -157,6 +168,7 @@ const router = createBrowserRouter(
       ...(playground && {
         playground: <Playground api={playground.api} apiOrigin={playground.apiOrigin} />,
       }),
+      ...(agentes && { agentes: <Agentes api={agentes} /> }),
     },
   }),
 );

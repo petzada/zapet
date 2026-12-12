@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useState } from 'react';
 import type { InstanceSettings, InstanciasApi, TestInstance } from './api';
 import { CopyButton } from './CopyButton';
 import { InboxDialog } from './dialogs';
+import { RetencaoDialog } from './Retencao';
 
 type SettingKey = 'storeConversations';
 
@@ -28,6 +29,8 @@ export function Configuracoes(props: ConfiguracoesProps) {
   const [unsaved, setUnsaved] = useState<{ key: SettingKey; value: boolean } | null>(null);
   /** Ligar ou desligar a Inbox pede confirmação antes. */
   const [inboxAsk, setInboxAsk] = useState<boolean | null>(null);
+  /** "Guardar por mais tempo" (D-140): produção, com a Inbox ligada. */
+  const [retentionAsk, setRetentionAsk] = useState(false);
 
   // `attempt` entra para o "Tentar de novo" refazer a carga.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` só dispara a nova tentativa.
@@ -133,6 +136,17 @@ export function Configuracoes(props: ConfiguracoesProps) {
               </>
             )}
           </Toggle>
+          {live && settings.storeConversations && (
+            <div className="r">
+              <div>
+                <b>Histórico da conta</b>
+                <span className="d">{`${settings.retentionDays} dias. Também dá para guardar 30 ou 90 dias.`}</span>
+              </div>
+              <button type="button" className="btn sec sm" onClick={() => setRetentionAsk(true)}>
+                Guardar por mais tempo
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div className="g danger">
@@ -162,6 +176,9 @@ export function Configuracoes(props: ConfiguracoesProps) {
           </button>
         </div>
       </div>
+      {retentionAsk && settings && (
+        <RetencaoDialog current={settings.retentionDays} onClose={() => setRetentionAsk(false)} />
+      )}
       {inboxAsk !== null && (
         <InboxDialog
           store={inboxAsk}

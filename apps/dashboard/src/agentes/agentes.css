@@ -1,0 +1,1131 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: o arquivo segue as seções do quadro (lista, detalhe, editor, novo, celular); cada regra é escopada e não disputa com a anterior. */
+/* Agentes (design/telas/agentes.html, F8-00). Requer tokens.css, components.css e shell.css do
+   @zapet/ui, mais o shell.css da casca e o instancias.css (moldura dos modais).
+   - o que o quadro traz no `<style>` e em linha vem para cá com os mesmos valores, por token;
+   - os estados que o kit desenha como classe (`.h`, `.f`, `.d`) viram :hover, :focus-visible e
+     :disabled, com os valores do kit;
+   - botões, campos e links de verdade perdem o estilo do navegador para vestir as classes do kit.
+   Cor, espaço e raio só por token. */
+
+.agentes {
+  display: contents;
+}
+.agentes img {
+  height: auto;
+}
+.agentes .head .ha {
+  align-items: center;
+  gap: var(--space-5);
+}
+.agentes .head .ha .meter {
+  width: 280px;
+}
+.agentes .mono {
+  font-family: var(--font-mono);
+}
+
+/* ── Medidor da franquia (D-136): o trilho vai até a folga; o traço marca os 100% ── */
+.agentes .meter {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.agentes .meter .mt {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.agentes .meter .mt b {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.agentes .meter .bar {
+  position: relative;
+  height: 8px;
+  border-radius: 8px;
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+.agentes .meter .bar b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 8px;
+  background: var(--color-primary);
+}
+.agentes .meter .bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-surface);
+}
+.agentes .meter.warn .bar b {
+  background: var(--color-warn);
+}
+.agentes .meter.over .bar b {
+  background: var(--color-danger);
+}
+.agentes .meter .ms {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* ── Lista à esquerda, agente selecionado à direita (quadro 01) ── */
+.agentes .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: var(--gap-panels);
+  flex: 1;
+  min-height: 0;
+}
+.agentes .listcard {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.agentes .filters {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+.agentes select.inp {
+  appearance: none;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.agentes .filters select.inp {
+  width: 230px;
+  height: 34px;
+}
+.agentes .rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.agentes button.ag {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto 64px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  width: calc(100% + 2 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  margin: 0 calc(-1 * var(--space-3)) var(--space-1);
+  border-radius: var(--radius-md);
+}
+.agentes button.ag.s {
+  background: var(--color-tint-selected);
+}
+.agentes button.ag:hover:not(.s) {
+  background: var(--color-tint-hover-soft);
+}
+.agentes button.ag:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.agentes .ai3,
+.agentes .mi3,
+.agentes .ri {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--color-fill-1);
+  display: grid;
+  place-items: center;
+}
+.agentes .ag.s .ai3,
+.agentes .ag.s .ntag {
+  background: var(--color-surface);
+}
+.agentes .ag .who {
+  min-width: 0;
+}
+.agentes .ag .nm,
+.agentes .ag .sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agentes .ag .nm {
+  font-weight: 700;
+}
+.agentes .ag .sub {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.agentes .ntag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.agentes .vol {
+  font: 600 12px / 1.2 var(--font-mono);
+  color: var(--color-text-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.agentes .vol small {
+  display: block;
+  font: 500 10px / 1.2 var(--font-sans);
+}
+.agentes .more {
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding-top: var(--space-2);
+  margin-top: auto;
+}
+
+/* ── Agente selecionado ── */
+.agentes .detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.agentes .dt-h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.agentes .dt-h > div {
+  min-width: 0;
+}
+.agentes .dt-h h3 {
+  margin: 0;
+  font-size: var(--text-title-sm);
+}
+.agentes .dt-h p {
+  margin: 4px 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.agentes .dt-h .sw {
+  margin-left: auto;
+  flex: none;
+}
+.agentes .facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.agentes .facts > div {
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.agentes .facts > div > span {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.agentes .facts > div > b {
+  display: block;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agentes .sec2 {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+  display: grid;
+  gap: var(--space-2);
+}
+.agentes .sec2 h4,
+.agentes .cfg h4 {
+  margin: 0;
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.agentes .sec2 p {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.agentes .sec2 p b.tx {
+  color: var(--color-text);
+}
+.agentes .quote {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  white-space: pre-line;
+}
+.agentes .tchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.agentes .tchips .chip {
+  height: 28px;
+}
+.agentes .dacts {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-divider);
+  align-items: center;
+}
+.agentes .morebox {
+  position: relative;
+  margin-left: auto;
+}
+.agentes .morebox .menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 5;
+}
+.agentes .menu button.mi {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-small);
+  width: 100%;
+  cursor: pointer;
+}
+.agentes .menu button.mi:hover {
+  background: var(--color-tint-hover);
+}
+.agentes .menu button.mi:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.agentes .notice.stop {
+  display: grid;
+  gap: var(--space-2);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  border-radius: 12px;
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  font-size: 13px;
+}
+.agentes .err {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-danger-text);
+}
+.agentes .err a {
+  color: inherit;
+  font-weight: 700;
+}
+
+/* ── Avisos em linha (folha S1) ── */
+.agentes .note-warn,
+.agentes .note-info,
+.agentes .note-ok {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-small);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.agentes .note-warn {
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+}
+.agentes .note-info {
+  color: var(--color-text);
+  background: var(--color-fill-1);
+}
+.agentes .note-ok {
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+}
+.agentes :is(.note-warn, .note-info, .note-ok) > span {
+  flex: 1;
+}
+.agentes :is(.note-warn, .note-info, .note-ok) > .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+}
+.agentes :is(.note-info, .note-warn) a {
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+}
+.agentes .detail > .note-warn {
+  margin-bottom: var(--space-4);
+}
+.agentes .main-note,
+.agentes > .note-info {
+  flex: none;
+}
+.agentes .lockt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-full);
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.agentes .lockt .ic {
+  width: 11px;
+  height: 11px;
+}
+
+/* ── Página do agente: editor à esquerda, teste à direita (quadros 03 a 06) ── */
+.agentes .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.agentes .back .ic {
+  width: 14px;
+  height: 14px;
+  transform: rotate(180deg);
+}
+.agentes .back:hover {
+  color: var(--color-text);
+}
+.agentes .back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.agentes .head .ttl {
+  min-width: 0;
+}
+.agentes .head .ttl h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agentes .ed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.agentes .tabs button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+}
+.agentes .tabs button:hover {
+  color: var(--color-text);
+}
+.agentes .tabs button.s {
+  color: var(--color-text);
+  border-bottom-color: var(--color-primary);
+}
+.agentes .tabs button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.agentes .ed .tabs {
+  margin-bottom: var(--space-4);
+}
+.agentes .form {
+  display: grid;
+  gap: var(--space-4);
+}
+.agentes .field {
+  width: 100%;
+}
+.agentes .field .label,
+.agentes .sched legend.label {
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.agentes :is(input, textarea).inp {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  color: inherit;
+}
+.agentes textarea.inp.ta {
+  height: auto;
+  min-height: 168px;
+  padding: var(--space-3);
+  font-size: var(--text-small);
+  line-height: 20px;
+  resize: vertical;
+}
+.agentes :is(input, select, textarea).inp:hover:not(:focus-visible, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.agentes :is(input, select, textarea).inp:focus-visible {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-focus);
+}
+.agentes input::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+.agentes .ed .foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+.agentes .ed .tabbody {
+  padding-bottom: var(--space-4);
+}
+.agentes .foot .grow {
+  flex: 1;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+/* Teste (coluna da direita) */
+.agentes .test {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.agentes .test .th {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-divider);
+}
+.agentes .test .th .tt {
+  flex: 1;
+  min-width: 0;
+}
+.agentes .test .th b {
+  display: block;
+  font-size: var(--text-body);
+}
+.agentes .test .th span {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.agentes .test .tn {
+  margin: var(--space-3) var(--space-4) 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-caption);
+  color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.agentes .test .tn .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+.agentes .test .msgs {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.agentes .test .mini {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+.agentes .test .comp {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+.agentes .test .comp .box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  min-height: 48px;
+  font-size: var(--text-small);
+}
+.agentes .test .comp .box .tx {
+  flex: 1;
+  color: var(--color-text-placeholder);
+}
+
+/* Linhas de configuração (ferramentas) */
+.agentes .cfg {
+  display: grid;
+}
+.agentes .cfg .r {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+}
+.agentes .cfg .r:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.agentes .cfg .r b {
+  display: block;
+  font-size: var(--text-small);
+}
+.agentes .cfg .r span.d {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.agentes .cfg .r.lock b,
+.agentes .cfg .r.lock span.d {
+  color: var(--color-text-disabled);
+}
+.agentes .drop {
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1.5px var(--color-border-hover);
+  background: var(--color-fill-1);
+  padding: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.agentes .drop .lockt {
+  margin-left: auto;
+}
+.agentes .drop.d {
+  color: var(--color-text-disabled);
+}
+.agentes .route {
+  display: grid;
+  gap: var(--space-2);
+}
+.agentes .route .rr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.agentes .route .rr b {
+  font-size: var(--text-small);
+}
+.agentes .route .rr span {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.agentes .seg {
+  width: 280px;
+}
+.agentes .seg button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  height: 30px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.agentes .seg button .ic {
+  width: 13px;
+  height: 13px;
+}
+.agentes .seg button:hover:not(.s) {
+  background: var(--color-tint-hover);
+  color: var(--color-text);
+}
+.agentes .seg button.s {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px var(--color-border);
+}
+.agentes .seg button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.agentes .sched {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.agentes .hours {
+  display: grid;
+  gap: 6px;
+}
+.agentes .hours .hr {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  font-size: var(--text-small);
+}
+.agentes .hours .day-on {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-weight: 600;
+}
+.agentes .hours .range {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.agentes .hours .range .inp {
+  width: 112px;
+  height: 32px;
+  font-size: var(--text-small);
+  font-family: var(--font-mono);
+}
+.agentes .hours .off {
+  color: var(--color-text-muted);
+}
+.agentes .hint {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+.agentes .cbx-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+}
+.agentes input[type="checkbox"] {
+  accent-color: var(--color-primary);
+  width: 16px;
+  height: 16px;
+}
+
+/* ── Novo agente (quadro 02 e S2) ── */
+.agentes .wz {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-6);
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  flex: 1;
+}
+.agentes .wz h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: 800;
+  letter-spacing: var(--tracking-tight);
+}
+.agentes .wz .lead {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+.agentes .wz .foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-divider);
+}
+.agentes ol.trail {
+  list-style: none;
+  margin: 0 0 var(--space-1);
+  padding: 0;
+}
+.agentes .trail .tp .no .ic {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+.agentes .mdls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.agentes fieldset.mdls,
+.agentes fieldset.opts {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.agentes label.mdl {
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  position: relative;
+}
+/* O rádio de verdade fica por baixo do desenho do quadro (como em API keys). */
+.agentes :is(label.mdl, label.opt) > input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.agentes label.mdl:hover {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.agentes label.mdl.s {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+.agentes label.mdl.d {
+  opacity: 0.6;
+}
+.agentes label.mdl:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.agentes .mdl b {
+  font-size: var(--text-body);
+}
+.agentes .mdl .p {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.agentes .mdl .uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--space-1);
+}
+.agentes .mdl .uses span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.agentes .mdl .lockt {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+.agentes label.opt {
+  position: relative;
+  cursor: pointer;
+}
+.agentes label.opt:hover:not(.s) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.agentes label.opt:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ── Vazio, oferta, erro e carregando ── */
+.agentes .offer {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+.agentes .empty.flat {
+  box-shadow: none;
+  padding: var(--space-6) 0;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.agentes .offer .empty p {
+  max-width: 460px;
+}
+.agentes .panel-err {
+  text-align: center;
+  padding: calc(var(--space-6) + var(--space-1));
+}
+.agentes .panel-err img {
+  width: 72px;
+}
+.agentes .panel-err h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-title-sm);
+}
+.agentes .panel-err p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.agentes .sk.row {
+  height: 48px;
+  margin-bottom: var(--space-2);
+}
+.agentes .sk.title {
+  width: 55%;
+  height: 20px;
+  margin-bottom: var(--space-2);
+}
+.agentes .sk.sub {
+  width: 35%;
+  height: 12px;
+  margin-bottom: var(--space-5);
+}
+.agentes .sk.block {
+  height: 160px;
+}
+
+/* ── Interruptor de verdade (botão), com os valores de `.sw`, `.sw.f` e `.sw.d` do kit ── */
+.agentes button.sw {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.agentes button.sw:focus-visible {
+  outline: 0;
+}
+.agentes button.sw:focus-visible i {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.agentes button.sw:disabled {
+  cursor: default;
+}
+.agentes button.sw.busy {
+  opacity: 0.55;
+}
+
+/* ── Botões e links ── */
+.agentes a.btn {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.agentes a.btn.pri {
+  color: var(--color-on-primary);
+}
+.agentes a.btn.dan {
+  color: var(--color-on-status);
+}
+.agentes .btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.agentes .btn.pri:hover:not(.d, .l) {
+  background: var(--color-primary-hover);
+}
+.agentes .btn.sec:hover:not(.d, .l, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+}
+.agentes .btn.gho:hover {
+  background: var(--color-tint-hover);
+}
+.agentes .btn.dan:hover:not(.d, .l) {
+  background: var(--color-danger-action-hover);
+}
+.agentes .btn:disabled {
+  cursor: not-allowed;
+}
+.agentes .banner .x {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+}
+.agentes .banner .x:hover {
+  background: var(--color-tint-hover);
+}
+.agentes .toasts {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 9;
+}
+.agentes .toast .tic .ic {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+/* ── Celular (quadro 10): resumo com a franquia e os agentes; editar e testar no computador ── */
+.agentes .mcard {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+.agentes .mcard p {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.agentes .mcard .mtitle {
+  font-size: 14px;
+}
+.agentes .mcard .wide {
+  width: 100%;
+}
+.agentes .mlist {
+  gap: 0;
+}
+.agentes .mlist .mhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+.agentes .mlist .mhead b {
+  font-size: 14px;
+}
+.agentes .mlist .mhead span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.agentes .mrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-divider);
+  min-height: 56px;
+}
+.agentes .mrow b {
+  display: block;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agentes .mrow span.s {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+.agentes .mrow .sw i {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+}
+.agentes .mrow .sw i::after {
+  width: 22px;
+  height: 22px;
+}
+.agentes .mrow .sw.on i::after {
+  left: 20px;
+}
+.agentes .mlist .mnote {
+  font-size: 12px;
+  padding-top: var(--space-2);
+}
+
+/* Telas estreitas (computador pequeno e tablet): uma coluna. */
+@media (max-width: 1100px) {
+  .agentes .split,
+  .agentes .cols {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+  }
+  .agentes .mdls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .agentes .head {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .agentes .mdls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agentes .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agentes .head .ha .meter {
+    width: 100%;
+  }
+  .agentes .toasts {
+    left: var(--space-3);
+    right: var(--space-3);
+  }
+  .agentes .toast {
+    width: auto;
+  }
+}
