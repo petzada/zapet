@@ -59,6 +59,8 @@ export default defineConfig(({ mode }) => ({
   preview: { headers: { ...FRAME_HEADERS } },
   test: {
     environment: 'jsdom',
+    // Telas com várias etapas passam de 5 s no CI carregado (ver falhas de webhooks).
+    testTimeout: 15_000,
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     env: {
       VITE_DOCS_URL: 'https://docs.example.test',
