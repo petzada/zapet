@@ -147,6 +147,28 @@ export type AgentTool =
  */
 export type AgentStatus = 'draft' | 'enabled' | 'disabled' | 'kept' | (string & {});
 export type AgentWeekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun' | (string & {});
+/**
+ * Quem pode fazer algo no grupo. `null` quando o WhatsApp não informou.
+ */
+export type GroupAccess = 'all' | 'admins' | null;
+/**
+ * Mensagens temporárias, em segundos: `0` desliga, `86400` (24 h), `604800` (7 dias)
+ * ou `7776000` (90 dias). São os únicos valores que o WhatsApp aceita.
+ */
+export type DisappearingMessages = 0 | 86400 | 604800 | 7776000;
+/**
+ * Nome do grupo ou da comunidade, de 1 a 25 caracteres (limite do WhatsApp).
+ */
+export type GroupName = string;
+/**
+ * Pessoas, como o `to` do envio (D-19): telefone em qualquer formato
+ * (`11 99999-9999`, `+5511999999999`) ou `chat_id` de contato.
+ *
+ *
+ * @minItems 1
+ * @maxItems 256
+ */
+export type GroupMemberInput = [string, ...string[]];
 
 /**
  * Erro no formato RFC 9457 (`application/problem+json`) com os membros de
@@ -702,6 +724,209 @@ export interface InboxContactList {
    * `true` se existem mais itens depois desta página.
    */
   has_more: boolean;
+}
+/**
+ * Configurações do grupo (D-139): quem envia mensagens (`send_messages`; `admins` = grupo
+ * só de avisos), quem muda nome, descrição e foto (`edit_info`) e quem adiciona
+ * participantes (`add_members`).
+ */
+export interface GroupSettings {
+  send_messages: GroupAccess;
+  edit_info: GroupAccess;
+  add_members: GroupAccess;
+  /**
+   * Mensagens temporárias em segundos (`0` = desligadas), ou `null` se não informado.
+   */
+  disappearing_messages: 0 | 86400 | 604800 | 7776000 | null;
+}
+/**
+ * Grupo ou comunidade do WhatsApp (D-139). O `chat_id` é o mesmo dos eventos, da Inbox
+ * e do envio (D-19); identificador do WhatsApp nunca sai da API.
+ */
+export interface Group {
+  chat_id: string;
+  /**
+   * Nome do grupo, quando conhecido.
+   */
+  name: string | null;
+  /**
+   * Descrição do grupo, ou `null` sem descrição.
+   */
+  description: string | null;
+  /**
+   * `true` quando é uma comunidade (o grupo pai dos subgrupos).
+   */
+  is_community: boolean;
+  /**
+   * `chat_id` da comunidade a que o grupo pertence, ou `null`.
+   */
+  community_chat_id: string | null;
+  /**
+   * Quantos participantes o grupo tem, quando informado.
+   */
+  size: number | null;
+  settings: GroupSettings;
+}
+/**
+ * Lista de grupos no formato do `ListEnvelope` (D-50).
+ */
+export interface GroupList {
+  data: Group[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Grupo novo (D-139).
+ */
+export interface GroupCreateRequest {
+  name: GroupName;
+  /**
+   * Descrição do grupo.
+   */
+  description?: string;
+  participants?: GroupMemberInput;
+  /**
+   * `true` para os participantes já entrarem como admins.
+   */
+  admins?: boolean;
+}
+/**
+ * Foto do grupo em JPEG, por `url` pública (https) ou `base64`. Mande só um.
+ */
+export interface GroupPicture {
+  url?: string;
+  /**
+   * Bytes do JPEG em base64, com ou sem o prefixo `data:image/jpeg;base64,`.
+   */
+  base64?: string;
+}
+/**
+ * Configurações a mudar. Mande só o que muda.
+ */
+export interface GroupSettingsUpdate {
+  send_messages?: 'all' | 'admins' | (string & {});
+  edit_info?: 'all' | 'admins' | (string & {});
+  add_members?: 'all' | 'admins' | (string & {});
+}
+/**
+ * O que muda no grupo (D-139). Pelo menos um campo.
+ */
+export interface GroupUpdateRequest {
+  name?: GroupName;
+  /**
+   * Descrição nova. String vazia remove a descrição.
+   */
+  description?: string;
+  picture?: GroupPicture;
+  settings?: GroupSettingsUpdate;
+  disappearing_messages?: DisappearingMessages;
+}
+/**
+ * Participante do grupo.
+ */
+export interface GroupParticipant {
+  chat: Chat;
+  /**
+   * `owner` é quem criou o grupo; `admin`, os outros admins.
+   */
+  role: 'member' | 'admin' | 'owner' | (string & {});
+}
+/**
+ * Participantes no formato do `ListEnvelope` (D-50).
+ */
+export interface GroupParticipantList {
+  data: GroupParticipant[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Mudança de participantes.
+ */
+export interface GroupParticipantsUpdateRequest {
+  action: 'add' | 'remove' | 'promote' | 'demote' | (string & {});
+  participants: GroupMemberInput;
+}
+/**
+ * Convite do grupo.
+ */
+export interface GroupInvite {
+  code: string;
+  /**
+   * Link para mandar a quem vai entrar.
+   */
+  url: string;
+}
+/**
+ * O grupo de um convite, visto de fora.
+ */
+export interface GroupInviteInfo {
+  name: string | null;
+  description: string | null;
+  size: number | null;
+}
+/**
+ * Comunidade nova (D-139).
+ */
+export interface CommunityCreateRequest {
+  name: GroupName;
+  description?: string;
+}
+/**
+ * O que muda na comunidade. Pelo menos um campo.
+ */
+export interface CommunityUpdateRequest {
+  /**
+   * `true`: quem entra pelo link espera um admin aprovar.
+   */
+  join_approval?: boolean;
+  /**
+   * Quem pode vincular grupos à comunidade.
+   */
+  add_groups?: 'all' | 'admins' | (string & {});
+}
+/**
+ * Grupo novo, já dentro da comunidade.
+ */
+export interface CommunityGroupCreateRequest {
+  name: GroupName;
+  participants?: GroupMemberInput;
+}
+/**
+ * Pedido de entrada pendente.
+ */
+export interface CommunityJoinRequest {
+  chat: Chat;
+  /**
+   * Quando a pessoa pediu (ISO 8601, UTC), se informado.
+   */
+  requested_at: string | null;
+}
+/**
+ * Pedidos pendentes no formato do `ListEnvelope` (D-50).
+ */
+export interface CommunityJoinRequestList {
+  data: CommunityJoinRequest[];
+  /**
+   * Sempre `false`: a lista vem inteira.
+   */
+  has_more: boolean;
+}
+/**
+ * Resposta aos pedidos de entrada.
+ */
+export interface CommunityJoinRequestsAnswer {
+  action: 'approve' | 'reject' | (string & {});
+  /**
+   * `chat_id` de quem pediu (da lista de pedidos). Sem o campo, todos.
+   *
+   * @minItems 1
+   * @maxItems 256
+   */
+  participants?: [string, ...string[]];
 }
 /**
  * Mensagem da Inbox (D-15). O conteúdo segue o `message` dos eventos e o corpo do
@@ -1377,6 +1602,139 @@ export const OPERATIONS = {
     query: ['limit', 'starting_after', 'ending_before', 'since'],
     headers: [],
   },
+  listGroups: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/groups',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  createGroup: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/groups',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  getGroup: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  updateGroup: {
+    method: 'PATCH',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  listGroupParticipants: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}/participants',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  updateGroupParticipants: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}/participants',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  getGroupInvite: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}/invite',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  revokeGroupInvite: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}/invite/revoke',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  leaveGroup: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/groups/{chat_id}/leave',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  getGroupInviteInfo: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/group-invites/{invite_code}',
+    pathParams: ['instance_id', 'invite_code'],
+    query: [],
+    headers: [],
+  },
+  acceptGroupInvite: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/group-invites/{invite_code}/accept',
+    pathParams: ['instance_id', 'invite_code'],
+    query: [],
+    headers: [],
+  },
+  createCommunity: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/communities',
+    pathParams: ['instance_id'],
+    query: [],
+    headers: [],
+  },
+  updateCommunity: {
+    method: 'PATCH',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  listCommunityGroups: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/groups',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  createCommunityGroup: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/groups',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  linkCommunityGroup: {
+    method: 'PUT',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/groups/{group_chat_id}',
+    pathParams: ['instance_id', 'chat_id', 'group_chat_id'],
+    query: [],
+    headers: [],
+  },
+  unlinkCommunityGroup: {
+    method: 'DELETE',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/groups/{group_chat_id}',
+    pathParams: ['instance_id', 'chat_id', 'group_chat_id'],
+    query: [],
+    headers: [],
+  },
+  listCommunityJoinRequests: {
+    method: 'GET',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/join-requests',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
+  answerCommunityJoinRequests: {
+    method: 'POST',
+    path: '/v1/instances/{instance_id}/communities/{chat_id}/join-requests',
+    pathParams: ['instance_id', 'chat_id'],
+    query: [],
+    headers: [],
+  },
   exportChatData: {
     method: 'GET',
     path: '/v1/instances/{instance_id}/chats/{chat_id}/data',
@@ -1547,6 +1905,60 @@ export interface OperationTypes {
     body: never;
     bodyRequired: false;
     response: InboxContactList;
+  };
+  listGroups: { query: never; body: never; bodyRequired: false; response: GroupList };
+  createGroup: { query: never; body: GroupCreateRequest; bodyRequired: true; response: Group };
+  getGroup: { query: never; body: never; bodyRequired: false; response: Group };
+  updateGroup: { query: never; body: GroupUpdateRequest; bodyRequired: true; response: Group };
+  listGroupParticipants: {
+    query: never;
+    body: never;
+    bodyRequired: false;
+    response: GroupParticipantList;
+  };
+  updateGroupParticipants: {
+    query: never;
+    body: GroupParticipantsUpdateRequest;
+    bodyRequired: true;
+    response: undefined;
+  };
+  getGroupInvite: { query: never; body: never; bodyRequired: false; response: GroupInvite };
+  revokeGroupInvite: { query: never; body: never; bodyRequired: false; response: GroupInvite };
+  leaveGroup: { query: never; body: never; bodyRequired: false; response: undefined };
+  getGroupInviteInfo: { query: never; body: never; bodyRequired: false; response: GroupInviteInfo };
+  acceptGroupInvite: { query: never; body: never; bodyRequired: false; response: Group };
+  createCommunity: {
+    query: never;
+    body: CommunityCreateRequest;
+    bodyRequired: true;
+    response: Group;
+  };
+  updateCommunity: {
+    query: never;
+    body: CommunityUpdateRequest;
+    bodyRequired: true;
+    response: Group;
+  };
+  listCommunityGroups: { query: never; body: never; bodyRequired: false; response: GroupList };
+  createCommunityGroup: {
+    query: never;
+    body: CommunityGroupCreateRequest;
+    bodyRequired: true;
+    response: Group;
+  };
+  linkCommunityGroup: { query: never; body: never; bodyRequired: false; response: undefined };
+  unlinkCommunityGroup: { query: never; body: never; bodyRequired: false; response: undefined };
+  listCommunityJoinRequests: {
+    query: never;
+    body: never;
+    bodyRequired: false;
+    response: CommunityJoinRequestList;
+  };
+  answerCommunityJoinRequests: {
+    query: never;
+    body: CommunityJoinRequestsAnswer;
+    bodyRequired: true;
+    response: undefined;
   };
   exportChatData: {
     query: ExportChatDataQuery;

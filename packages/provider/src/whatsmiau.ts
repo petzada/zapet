@@ -17,6 +17,24 @@
 // - `sendPresence` pode segurar a resposta durante o `delay`: o timeout cresce junto;
 // - 2xx sem corpo útil em editar, apagar, ler, presença e opções conta como feito.
 import { ProviderError } from './errors.js';
+import {
+  assertDisappearing,
+  assertGroupName,
+  assertInviteCode,
+  assertMembers,
+  assertPicture,
+  type CreateGroupInput,
+  type DisappearingSeconds,
+  type GroupAccess,
+  type GroupInfo,
+  type GroupInviteInfo,
+  type GroupParticipantInfo,
+  type GroupPictureInput,
+  type GroupProvider,
+  type GroupSettingsChange,
+  type JoinRequestInfo,
+  type ParticipantAction,
+} from './groups.js';
 import type {
   ConnectOptions,
   ConnectResult,
@@ -48,6 +66,16 @@ import {
   assertRecipient,
   isE164,
 } from './validation.js';
+import {
+  groupAddressOf,
+  groupInfoOf,
+  groupListOf,
+  inviteCodeOf,
+  inviteInfoOf,
+  joinedAddressOf,
+  joinRequestsOf,
+  participantsOf,
+} from './whatsmiau-groups.js';
 
 export const WHATSMIAU_BASE_URL = 'https://api.whatsmiau.dev/v2';
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -119,7 +147,7 @@ interface RequestOptions {
 
 type Json = Record<string, unknown>;
 
-export class WhatsMiauProvider implements Provider {
+export class WhatsMiauProvider implements Provider, GroupProvider {
   readonly name = 'whatsmiau';
 
   readonly #apiKey: string;
@@ -303,7 +331,7 @@ export class WhatsMiauProvider implements Provider {
     if (!message.fromMe) {
       throw new ProviderError('validation_failed', 'Só a mensagem da própria instância é editada.');
     }
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     await this.#request('edit', 'POST', `/chat/updateMessage/${name}`, {
       body: {
         number: number(message.chat),
@@ -315,7 +343,7 @@ export class WhatsMiauProvider implements Provider {
 
   async deleteForEveryone(ref: string, message: MessageKey): Promise<void> {
     assertDeletable(message);
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     // DELETE com corpo JSON (§3.7): o `fetch` manda o corpo no DELETE.
     await this.#request('revoke', 'DELETE', `/chat/deleteMessageForEveryone/${name}`, {
       body: {
@@ -329,7 +357,7 @@ export class WhatsMiauProvider implements Provider {
 
   async markRead(ref: string, messages: readonly MessageKey[]): Promise<void> {
     assertReadable(messages);
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     await this.#request('read', 'POST', `/chat/markMessageAsRead/${name}`, {
       body: {
         readMessages: messages.map((message) => ({
@@ -344,7 +372,7 @@ export class WhatsMiauProvider implements Provider {
   async sendPresence(ref: string, to: Recipient, presence: Presence): Promise<void> {
     assertRecipient(to);
     assertPresence(presence);
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     // "Gravando" é `composing` com `type: audio` (§3.2).
     await this.#request('presence', 'POST', `/chat/sendPresence/${name}`, {
       body: {
@@ -359,7 +387,7 @@ export class WhatsMiauProvider implements Provider {
 
   async checkNumbers(ref: string, phones: readonly string[]): Promise<NumberCheck[]> {
     assertPhones(phones);
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     const response = await this.#request('check', 'POST', `/chat/whatsappNumbers/${name}`, {
       body: { numbers: phones.map((phone) => phone.slice(1)) },
     });
@@ -386,7 +414,7 @@ export class WhatsMiauProvider implements Provider {
 
   async profilePicture(ref: string, to: Recipient): Promise<string | null> {
     assertRecipient(to);
-    const name = await this.#connectedName(ref);
+    const name = await this.#online(ref);
     const response = await this.#request(
       'picture',
       'POST',
@@ -418,14 +446,312 @@ export class WhatsMiauProvider implements Provider {
     await this.#request('settings', 'PUT', `/instance/update/${name}`, { body });
   }
 
-  /** Nome da instância já conferida como conectada (as operações de chat exigem sessão). */
-  async #connectedName(ref: string): Promise<string> {
+  // ---- Grupos e comunidades (`GroupProvider`, F8-06, wm-outros.md §1 e §2) ----
+  //
+  // Toda operação confere `connected` antes (como o envio): fora disso, `instance_disconnected`
+  // sem chamar a rota de grupo. Nenhuma é repetida sozinha (criar duas vezes cria dois grupos).
+
+  async listGroups(
+    ref: string,
+    options: { readonly participants?: boolean } = {},
+  ): Promise<GroupInfo[]> {
+    const name = await this.#online(ref);
+    const flag = options.participants === true ? 'true' : 'false';
+    return groupListOf(
+      await this.#groups('GET', `/group/fetchAllGroups/${name}?getParticipants=${flag}`),
+    );
+  }
+
+  async createGroup(ref: string, input: CreateGroupInput): Promise<GroupInfo> {
+    assertGroupName(input.name);
+    assertMembers(input.participants);
+    const name = await this.#online(ref);
+    const body = await this.#groups('POST', `/group/create/${name}`, {
+      subject: input.name.trim(),
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.participants?.length ? { participants: input.participants.map(member) } : {}),
+      ...(input.admins === undefined ? {} : { promoteParticipants: input.admins }),
+    });
+    return created(groupInfoOf(body, { name: input.name.trim() }));
+  }
+
+  async getGroup(ref: string, group: string): Promise<GroupInfo> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    const info = groupInfoOf(
+      await this.#groups(
+        'GET',
+        `/group/findGroupInfos/${name}?groupJid=${encodeURIComponent(jid)}`,
+      ),
+      { address: jid },
+    );
+    if (!info) throw new ProviderError('provider_unavailable', 'Grupo sem metadados na resposta.');
+    return info;
+  }
+
+  async setGroupName(ref: string, group: string, subject: string): Promise<void> {
+    assertGroupName(subject);
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/group/updateGroupSubject/${name}`, {
+      groupJid: jid,
+      subject: subject.trim(),
+    });
+  }
+
+  async setGroupDescription(ref: string, group: string, description: string): Promise<void> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/group/updateGroupDescription/${name}`, {
+      groupJid: jid,
+      description,
+    });
+  }
+
+  async setGroupPicture(ref: string, group: string, picture: GroupPictureInput): Promise<void> {
+    assertPicture(picture);
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/group/updateGroupPicture/${name}`, {
+      groupJid: jid,
+      image: 'url' in picture ? picture.url : picture.base64,
+    });
+  }
+
+  async setGroupSettings(ref: string, group: string, change: GroupSettingsChange): Promise<void> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    if (change.sendMessages !== undefined) {
+      await this.#groups('POST', `/group/updateSetting/${name}`, {
+        groupJid: jid,
+        action: change.sendMessages === 'admins' ? 'announcement' : 'not_announcement',
+      });
+    }
+    if (change.editInfo !== undefined) {
+      await this.#groups('POST', `/group/updateSetting/${name}`, {
+        groupJid: jid,
+        action: change.editInfo === 'admins' ? 'locked' : 'unlocked',
+      });
+    }
+    if (change.addMembers !== undefined) {
+      await this.#groups('POST', `/group/setMemberAddMode/${name}`, {
+        groupJid: jid,
+        mode: change.addMembers === 'admins' ? 'admin_add' : 'all_member_add',
+      });
+    }
+  }
+
+  async setDisappearing(ref: string, group: string, seconds: DisappearingSeconds): Promise<void> {
+    assertDisappearing(seconds);
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/group/toggleEphemeral/${name}`, {
+      groupJid: jid,
+      expiration: seconds,
+    });
+  }
+
+  async groupParticipants(ref: string, group: string): Promise<GroupParticipantInfo[]> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    return participantsOf(
+      await this.#groups('GET', `/group/participants/${name}?groupJid=${encodeURIComponent(jid)}`),
+    );
+  }
+
+  async updateParticipants(
+    ref: string,
+    group: string,
+    action: ParticipantAction,
+    participants: readonly Recipient[],
+  ): Promise<void> {
+    assertMembers(participants);
+    if (participants.length === 0) return;
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/group/updateParticipant/${name}`, {
+      groupJid: jid,
+      action,
+      participants: participants.map(member),
+    });
+  }
+
+  async inviteCode(ref: string, group: string): Promise<string> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    const code = inviteCodeOf(
+      await this.#groups('GET', `/group/inviteCode/${name}?groupJid=${encodeURIComponent(jid)}`),
+    );
+    if (!code) throw new ProviderError('provider_unavailable', 'Convite sem código na resposta.');
+    return code;
+  }
+
+  async revokeInvite(ref: string, group: string): Promise<string> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    const code = inviteCodeOf(
+      await this.#groups('POST', `/group/revokeInviteCode/${name}`, { groupJid: jid }),
+    );
+    // A doc diz que gera outro, mas não mostra a resposta: sem código nela, lê o atual.
+    return code ?? this.inviteCode(ref, group);
+  }
+
+  async inviteInfo(ref: string, code: string): Promise<GroupInviteInfo> {
+    assertInviteCode(code);
+    const name = await this.#online(ref);
+    return inviteInfoOf(await this.#groups('GET', `/group/inviteInfo/${name}?inviteCode=${code}`));
+  }
+
+  async acceptInvite(ref: string, code: string): Promise<string> {
+    assertInviteCode(code);
+    const name = await this.#online(ref);
+    // GET com efeito colateral (doc): uma chamada só.
+    const joined = joinedAddressOf(
+      await this.#groups('GET', `/group/acceptInviteCode/${name}?inviteCode=${code}`),
+    );
+    if (joined) return joined;
+    // Entrou, mas a resposta não disse onde: o convite ainda aponta para o grupo.
+    const info = groupInfoOf(
+      await this.#groups('GET', `/group/inviteInfo/${name}?inviteCode=${code}`),
+    );
+    if (!info) throw new ProviderError('provider_unavailable', 'Entrada sem o id do grupo.');
+    return info.address;
+  }
+
+  async leaveGroup(ref: string, group: string): Promise<void> {
+    const jid = groupJid(group);
+    const name = await this.#online(ref);
+    await this.#groups('DELETE', `/group/leaveGroup/${name}?groupJid=${encodeURIComponent(jid)}`);
+  }
+
+  async createCommunity(
+    ref: string,
+    input: { readonly name: string; readonly description?: string },
+  ): Promise<GroupInfo> {
+    assertGroupName(input.name);
+    const name = await this.#online(ref);
+    const body = await this.#groups('POST', `/community/create/${name}`, {
+      subject: input.name.trim(),
+      ...(input.description ? { description: input.description } : {}),
+    });
+    const info = created(groupInfoOf(body, { name: input.name.trim(), isCommunity: true }));
+    return { ...info, isCommunity: true };
+  }
+
+  async createCommunityGroup(
+    ref: string,
+    community: string,
+    input: { readonly name: string; readonly participants?: readonly Recipient[] },
+  ): Promise<GroupInfo> {
+    assertGroupName(input.name);
+    assertMembers(input.participants);
+    const parent = groupJid(community);
+    const name = await this.#online(ref);
+    const body = await this.#groups('POST', `/community/createSubGroup/${name}`, {
+      subject: input.name.trim(),
+      parentJid: parent,
+      ...(input.participants?.length ? { participants: input.participants.map(member) } : {}),
+    });
+    const info = created(groupInfoOf(body, { name: input.name.trim() }));
+    return { ...info, communityAddress: info.communityAddress ?? parent };
+  }
+
+  async linkGroup(ref: string, community: string, group: string): Promise<void> {
+    const body = { parentJid: groupJid(community), childJid: groupJid(group) };
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/community/linkGroup/${name}`, body);
+  }
+
+  async unlinkGroup(ref: string, community: string, group: string): Promise<void> {
+    const body = { parentJid: groupJid(community), childJid: groupJid(group) };
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/community/unlinkGroup/${name}`, body);
+  }
+
+  async communityGroups(ref: string, community: string): Promise<GroupInfo[]> {
+    const jid = groupJid(community);
+    const name = await this.#online(ref);
+    const list = groupListOf(
+      await this.#groups(
+        'GET',
+        `/community/subGroups/${name}?communityJid=${encodeURIComponent(jid)}`,
+      ),
+    );
+    return list.map((info) => ({ ...info, communityAddress: info.communityAddress ?? jid }));
+  }
+
+  async setJoinApproval(ref: string, community: string, enabled: boolean): Promise<void> {
+    const jid = groupJid(community);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/community/setJoinApprovalMode/${name}`, {
+      communityJid: jid,
+      mode: enabled,
+    });
+  }
+
+  async setCommunityAddGroups(ref: string, community: string, access: GroupAccess): Promise<void> {
+    const jid = groupJid(community);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/community/setGroupAddMode/${name}`, {
+      communityJid: jid,
+      mode: access === 'admins' ? 'admin_add' : 'all_member_add',
+    });
+  }
+
+  async joinRequests(ref: string, community: string): Promise<JoinRequestInfo[]> {
+    const jid = groupJid(community);
+    const name = await this.#online(ref);
+    return joinRequestsOf(
+      await this.#groups(
+        'GET',
+        `/community/requestParticipants/${name}?communityJid=${encodeURIComponent(jid)}`,
+      ),
+    );
+  }
+
+  async answerJoinRequests(
+    ref: string,
+    community: string,
+    action: 'approve' | 'reject',
+    participants?: readonly string[],
+  ): Promise<void> {
+    const jid = groupJid(community);
+    const name = await this.#online(ref);
+    await this.#groups('POST', `/community/requestParticipants/update/${name}`, {
+      communityJid: jid,
+      action,
+      ...(participants === undefined ? {} : { participants: [...participants] }),
+    });
+  }
+
+  /** Nome da instância, conferida `connected` agora. */
+  async #online(ref: string): Promise<string> {
     const name = instanceName(ref);
     const status = await this.status(ref);
     if (status.state !== 'connected') {
       throw new ProviderError('instance_disconnected', `Instância ${ref} não está conectada.`);
     }
     return name;
+  }
+
+  /** Chamada de grupo: corpo JSON (objeto ou lista), ou `null` se vazio. */
+  async #groups(method: Method, path: string, body?: Json): Promise<unknown> {
+    const response = await this.#request(
+      'groups',
+      method,
+      path,
+      body === undefined ? {} : { body },
+    );
+    const raw = await response.text().catch(() => '');
+    if (raw.trim() === '') return null;
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      throw new ProviderError(
+        'provider_unavailable',
+        'Resposta do fornecedor não é JSON (groups).',
+      );
+    }
   }
 
   // ---- HTTP ----
@@ -466,9 +792,19 @@ export class WhatsMiauProvider implements Provider {
   async #failure(operation: ProviderOperation, response: Response): Promise<ProviderError> {
     const status = response.status;
     const where = `${operation}, HTTP ${status}`;
+    if (operation === 'groups' && (status === 401 || status === 403)) {
+      // A instância respondeu `connected` logo antes, então a credencial vale: aqui é o WhatsApp
+      // recusando a operação (ex.: o número não é admin do grupo). Sem alerta de credencial.
+      return new ProviderError('validation_failed', `WhatsApp recusou a operação (${where}).`);
+    }
     switch (true) {
       case status === 404:
-        return new ProviderError('not_found', `Instância não existe no fornecedor (${where}).`);
+        return new ProviderError(
+          'not_found',
+          operation === 'groups'
+            ? `Grupo, comunidade ou convite não existe no fornecedor (${where}).`
+            : `Instância não existe no fornecedor (${where}).`,
+        );
       case status === 400 || status === 413 || status === 422:
         return new ProviderError('validation_failed', `Fornecedor recusou o pedido (${where}).`);
       case status === 401 || status === 403:
@@ -752,6 +1088,27 @@ function sendRequest(message: OutgoingMessage): { path: string; body: Json } {
         },
       };
   }
+}
+
+/** Participante como a doc aceita: número com DDI sem símbolos, ou o JID que o evento deu. */
+function member(to: Recipient): string {
+  return 'phone' in to ? to.phone.slice(1) : to.address;
+}
+
+/** Endereço de grupo que o próprio adapter entregou; outro formato não existe no fornecedor. */
+function groupJid(address: string): string {
+  const jid = groupAddressOf(address);
+  if (!jid) throw new ProviderError('not_found', 'Grupo não existe no provider.');
+  return jid;
+}
+
+/** Grupo recém-criado: sem o id na resposta, o resultado é incerto e não se repete. */
+function created(info: GroupInfo | null): GroupInfo {
+  if (info) return info;
+  throw new ProviderError(
+    'provider_unavailable',
+    'Criação aceita sem id do grupo: resultado incerto, não repetir.',
+  );
 }
 
 function optional(field: string, value: string | undefined): Json {

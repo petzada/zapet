@@ -137,7 +137,9 @@ export type ProviderOperation =
   | 'presence'
   | 'check'
   | 'picture'
-  | 'settings';
+  | 'settings'
+  /** Grupos e comunidades (`GroupProvider`, F8-06). */
+  | 'groups';
 
 /**
  * Uma mensagem já existente no WhatsApp, para editar, apagar para todos ou marcar como lida

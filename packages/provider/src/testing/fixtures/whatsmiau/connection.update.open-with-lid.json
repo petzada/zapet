@@ -1,0 +1,13 @@
+{
+  "event": "connection.update",
+  "instance": "zp_01JZEXEMPLO0000000000000AA",
+  "date_time": "2026-03-30T10:00:00Z",
+  "data": {
+    "instance": "zp_01JZEXEMPLO0000000000000AA",
+    "wuid": "5511900009999@s.whatsapp.net",
+    "lid": "100000000000009:12@lid",
+    "profileName": "Loja Exemplo",
+    "state": "open",
+    "statusReason": 200
+  }
+}
