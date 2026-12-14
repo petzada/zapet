@@ -6,6 +6,7 @@ import { createDb, type Db } from '@zapet/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
 import { fromPublicId } from '../ids.js';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 import type { MagicLinkMessage } from './mailer.js';
 import { CURRENT_TERMS_VERSION } from './terms.js';
 import { type LocalDatabase, startLocalDatabase } from './testing/harness.js';
@@ -25,6 +26,7 @@ describe('E2E no Worker local: cadastro por link mágico (F2-01)', () => {
     worker = await unstable_dev(`${ROOT}src/auth/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       vars: {
