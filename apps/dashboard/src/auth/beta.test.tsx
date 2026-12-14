@@ -184,6 +184,25 @@ describe('sem convite', () => {
     expect(await screen.findByText('Início aberto')).toBeTruthy();
   });
 
+  it('removido do time (sem convite do beta): o aceite não vira conta e o card explica', async () => {
+    const REMOVED = 'saiu.do.time@exemplo.test';
+    const server = closedServer({ identities: [REMOVED] });
+    const { user } = open({ server });
+    await user.type(await emailInput(), REMOVED);
+    await user.click(screen.getByRole('button', { name: 'Enviar link de acesso' }));
+    await screen.findByRole('heading', { name: 'Confira seu e-mail' });
+    const second = followLink(server, REMOVED);
+    await second.user.click(await screen.findByRole('radio', { name: /Agente de IA/ }));
+    await second.user.click(screen.getByRole('radio', { name: 'Lovable' }));
+    await second.user.click(screen.getByRole('checkbox', { name: /Li e aceito os termos de uso/ }));
+    await second.user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Você não faz parte de um time no Zapet' }),
+    ).toBeTruthy();
+    expect(server.currentUser()?.accepted).toBeNull();
+    expect((await emailInput()).value).toBe(REMOVED);
+  });
+
   it('"Entrar com seu e-mail" volta do card de beta fechado para o de entrar', async () => {
     const { user } = open({ server: closedServer(), at: '/entrar?error=signup_closed' });
     await user.click(await screen.findByRole('button', { name: 'Entrar com seu e-mail' }));

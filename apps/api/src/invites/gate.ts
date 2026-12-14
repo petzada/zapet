@@ -115,7 +115,10 @@ export async function canOwnAccount(
   if (input.open) return true;
   if (await hasAcceptedBetaInvite(sql, input.authUserId)) return true;
   if (!input.emailVerified) return false;
-  return acceptBetaInvite(sql, { email: input.email, authUserId: input.authUserId });
+  if (await acceptBetaInvite(sql, { email: input.email, authUserId: input.authUserId }))
+    return true;
+  // Corrida entre o 1º login e o `GET /auth/me`: o outro pode ter acabado de consumir o convite.
+  return hasAcceptedBetaInvite(sql, input.authUserId);
 }
 
 /** Resultado do 1º login com a trava do beta: `not_invited` quando a conta própria não pode nascer. */

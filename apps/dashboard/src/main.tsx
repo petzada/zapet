@@ -82,16 +82,20 @@ interface Services {
 async function services(): Promise<Services> {
   // Só no `pnpm dev`: `VITE_FAKE_SESSION` abre o painel com dados falsos, sem API.
   // `sandbox` e `live` já entram logados; `entrada` começa sem sessão, para ver a Entrada;
-  // `primeiro-acesso` começa logado e sem conta, nas duas perguntas.
+  // `primeiro-acesso` começa logado e sem conta, nas duas perguntas; `membro-removido` também,
+  // mas no beta fechado e sem convite do beta (o aceite mostra o card de quem saiu do time).
   if (import.meta.env.DEV && import.meta.env.VITE_FAKE_SESSION) {
     const shellFakes = await import('./shell/testing/fakes');
     const authFakes = await import('./auth/testing/fakes');
-    const server = authFakes.createFakeAuthServer();
+    const mode = import.meta.env.VITE_FAKE_SESSION;
+    const removed = mode === 'membro-removido';
+    const server = authFakes.createFakeAuthServer(
+      removed ? { signupOpen: false, identities: [shellFakes.fakeMe.user.email] } : {},
+    );
     const fake = { baseUrl: authFakes.FAKE_API_URL, fetch: server.fetch };
     const entrada = { auth: createAuthApi(fake), turnstile: authFakes.createFakeTurnstile() };
-    const mode = import.meta.env.VITE_FAKE_SESSION;
-    if (mode === 'entrada' || mode === 'primeiro-acesso') {
-      if (mode === 'primeiro-acesso') {
+    if (mode === 'entrada' || mode === 'primeiro-acesso' || removed) {
+      if (mode === 'primeiro-acesso' || removed) {
         server.signInWithGoogle(shellFakes.fakeMe.user.email, shellFakes.fakeMe.user.name);
       }
       const session = createSessionApi(fake);

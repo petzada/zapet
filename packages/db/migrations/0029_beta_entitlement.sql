@@ -9,7 +9,7 @@
 -- consumido na hora: `apps/api/src/invites/gate.ts`).
 
 -- A identidade de login já usou um convite do beta? Só diz sim ou não.
-CREATE FUNCTION app.has_accepted_beta_invite(p_auth_user_id uuid)
+CREATE OR REPLACE FUNCTION app.has_accepted_beta_invite(p_auth_user_id uuid)
   RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
