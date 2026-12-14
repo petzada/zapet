@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type CliIO, type ListenHandle, listen, login, run } from '@zapet/cli';
 import type { WebhookEvent } from '@zapet/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
 import { Webhooks } from 'zapet';
 import type { MagicLinkMessage } from '../auth/mailer.js';
@@ -236,7 +236,12 @@ describe('E2E no Worker local: npx zapet login e listen --forward (F5-02)', () =
     expect(
       received.some((r) => (JSON.parse(r.body) as WebhookEvent).type === 'instance.connected'),
     ).toBe(true);
-    expect(out.some((line) => line.includes(`message.received  ${eventId}  → 200`))).toBe(true);
+    // A CLI imprime a linha só depois que o localhost responde: espera em vez de ler na hora.
+    await vi.waitFor(
+      () =>
+        expect(out.some((line) => line.includes(`message.received  ${eventId}  → 200`))).toBe(true),
+      { timeout: 5_000, interval: 50 },
+    );
 
     // 4. O tenant B não aparece no túnel da Ana.
     const before = received.length;
