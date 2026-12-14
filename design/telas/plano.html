@@ -42,29 +42,33 @@
 <script src="shell.js"></script>
 <script>
 const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Mudar de plano · ${title} <span>— ${sub}</span></div>${inner}</div>`;
-const SIDE = side({project:'Todos os projetos', active:'none', mode:'live', plan:'Constructor · 10 instâncias'});
+const SIDE = side({project:'Todos os projetos', active:'none', mode:'live', plan:'Agentes 10 · 10 instâncias'});
 const trail = (steps, chosen, n) => `<div class="trail">${steps.map((t,i)=>{
   const st = i<n-1?'done':i===n-1?'now':'next';
   const inner = st==='done' ? `<span class="no">${chk}</span>${chosen[i]}` : `<span class="no">${i+1}</span>${t}`;
   return (i?'<span class="sep"></span>':'')+`<span class="tp ${st}">${inner}</span>`;}).join('')}</div>`;
 const S3 = ['Plano','Instâncias','Revisar'];
 const wz = (tr, title, lead, body, foot) => `<div class="wz">${tr}<div><h2>${title}</h2>${lead?`<p class="lead">${lead}</p>`:''}</div>${body}<div class="foot">${foot}</div></div>`;
-const head = (sub='Você está no Constructor · R$ 247/mês · renova em 05/01.') => `<div class="head"><div><h2>Mudar de plano</h2><p>${sub}</p></div><div class="ha"><button class="btn gho">Voltar para Conta</button></div></div>`;
+const head = (sub='Você está no Agentes 10 · R$ 497/mês · renova em 05/01.') => `<div class="head"><div><h2>Mudar de plano</h2><p>${sub}</p></div><div class="ha"><button class="btn gho">Voltar para Conta</button></div></div>`;
 const page = (inner, s=SIDE, h=head()) => `<div class="app">${s}<div class="main">${h}<div class="wz-wrap">${inner}</div></div></div>`;
 const back = `<button class="btn gho">Voltar</button>`;
 
-const plans = (sel, cur='Constructor', hints={}) => `<div class="opts">${[
-  ['Solo','1 instância','R$ 37','por mês'],
-  ['Builder','3 instâncias','R$ 97','R$ 32,33 cada'],
-  ['Constructor','10 instâncias','R$ 247','R$ 24,70 cada'],
-].map(([n,d,p,u])=>`<div class="opt ${n===sel?'s':''}"><div><b>${n}${n===cur?'<em class="now">plano atual</em>':''}</b><span>${hints[n]||d}</span></div><div class="price">${p}<small>${u}</small></div></div>`).join('')}
-  <div class="opt"><div><b>Agência</b><span>Mais de 10 instâncias, preço sob medida</span></div><div class="price" style="font-size:13px"><a style="text-decoration:underline">Falar com vendas</a></div></div></div>`;
+// A escada (D-133): API por número; Agentes 1, 3 e 10 com agente; Agência sob consulta.
+const PLANS = [
+  ['API','R$ 37 por número · sem agente','R$ 37','por número'],
+  ['Agentes 1','1 número com agente','R$ 97','por mês'],
+  ['Agentes 3','3 números · agenda, seu sistema, etiquetas','R$ 197','R$ 65,67 cada'],
+  ['Agentes 10','10 números · tudo do 3 e membros','R$ 497','R$ 49,70 cada'],
+];
+const plans = (sel, cur='Agentes 10', hints={}) => `<div class="opts">${PLANS.map(([n,d,p,u])=>`<div class="opt ${n===sel?'s':''}"><div><b>${n}${n===cur?'<em class="now">plano atual</em>':''}</b><span>${hints[n]||d}</span></div><div class="price">${p}<small>${u}</small></div></div>`).join('')}
+  <div class="opt ${sel==='Agência'?'s':''}"><div><b>Agência</b><span>Painel com a sua marca para os seus clientes e modelo de ponta</span></div><div class="price" style="font-size:13px"><a style="text-decoration:underline">Falar com vendas</a></div></div></div>`;
 const vs = (a, b, dir, note) => `<div class="vs"><div class="vc"><span>Hoje</span><b>${a}</b><small>por mês</small></div><span class="ar">${ic('arrow')}</span><div class="vc ${dir}"><span>A partir de 05/01</span><b>${b}</b><small>${note}</small></div></div>`;
+const HINTS = {'API':'10 números × R$ 37 = R$ 370 · os agentes desligam e ficam guardados', 'Agentes 1':'1 número · os outros 9 viram extras de R$ 97', 'Agentes 3':'3 números · os outros 7 viram extras de R$ 65,67'};
 
 const B = [];
 // 01 passo 1
-B.push(board('01','passo 1 · plano','o plano atual vem marcado; ao escolher um menor, o aviso de extras aparece já aqui, antes de avançar', page(wz(trail(S3,[],1),'Para qual plano?','Você usa 10 instâncias hoje.',
-  plans('Solo','Constructor',{Solo:'1 instância · as outras 9 viram extras', Builder:'3 instâncias · as outras 7 viram extras'}) + `<div class="note-warn">${ic('alert')}<span><b>Com suas 10 instâncias, o Solo sairia R$ 396,10/mês</b>, mais caro que hoje. No próximo passo você escolhe quais remover.</span></div>`,
+B.push(board('01','passo 1 · plano','o plano atual vem marcado; ao escolher um menor, o aviso de extras e de franquia aparece já aqui, antes de avançar (extra = unitário do plano, D-134)', page(wz(trail(S3,[],1),'Para qual plano?','Você usa 10 instâncias hoje, todas com agente.',
+  plans('Agentes 3','Agentes 10',HINTS) + `<div class="note-warn">${ic('alert')}<span><b>Com suas 10 instâncias, o Agentes 3 sairia R$ 656,69/mês</b> (R$ 197 + 7 extras de R$ 65,67), mais caro que hoje. A franquia cai de 8.000 para 3.000 clientes atendidos. No próximo passo você escolhe quais remover.</span></div>`,
   `<button class="btn gho">Cancelar</button><span class="grow"></span><button class="btn pri">Continuar</button>`))));
 
 // 02 passo 2
@@ -76,57 +80,66 @@ const INST = [
   ['Cobrança','Loja Bella','48',0],
 ];
 const pick = (rows=INST, extra='e mais 5 · ordenadas da menos usada para a mais usada') => `<div class="pickwrap"><div class="pick">${rows.map(([n,s,v,on],i)=>`<div class="pr ${on?'on':''} ${i===4?'h':''}"><span class="cbx ${on?'on':''}">${chk}</span><div style="min-width:0"><div class="nm">${n}</div><div class="sub">${s}</div></div><span></span><span class="v">${v}${v!=='—'?'/dia':''}</span></div>`).join('')}<div class="more">${extra}</div></div></div>`;
-B.push(board('02','passo 2 · instâncias que sobram','desconectadas e paradas vêm marcadas; a conta atualiza a cada marca e diz quantas faltam', page(wz(trail(S3,['Solo <em>· R$ 37</em>'],2),'Quais instâncias você quer remover?','<b>3 de 10 marcadas.</b> Faltam 6 para ficar sem extras (R$ 39,90 cada).',
+B.push(board('02','passo 2 · instâncias que sobram','desconectadas e paradas vêm marcadas; a conta atualiza a cada marca e diz quantas faltam', page(wz(trail(S3,['Agentes 3 <em>· R$ 197</em>'],2),'Quais instâncias você quer remover?','<b>3 de 10 marcadas.</b> Faltam 4 para ficar sem extras (R$ 65,67 cada no Agentes 3).',
   `${pick()}
-  ${vs('R$ 247,00','R$ 276,40','up','Solo + 6 extras · ficar sai R$ 29,40 mais barato')}`,
-  `${back}<span class="grow"></span><button class="btn sec">Ficar no Constructor</button><button class="btn pri">Continuar</button>`))));
+  ${vs('R$ 497,00','R$ 459,68','down','Agentes 3 + 4 extras · você economiza R$ 37,32')}`,
+  `${back}<span class="grow"></span><button class="btn sec">Ficar no Agentes 10</button><button class="btn pri">Continuar</button>`))));
 
 // 03 revisar, armadilha
-const T3 = trail(S3,['Solo <em>· R$ 37</em>','<em>Nenhuma removida</em>'],3);
-B.push(board('03','passo 3 · revisar (sai mais caro)','o caso da D-45: a diferença vem em vermelho e por escrito; a ação principal é ficar, e mudar mesmo assim fica disponível', page(wz(T3,'Assim você paga mais','Nada é removido: as 9 instâncias que passam do Solo viram extras.',
-  `${vs('R$ 247,00','R$ 396,10','up','+ R$ 149,10 por mês')}
-  <div class="sum"><div class="l"><span>Plano Solo · 1 instância</span><span>R$ 37,00</span></div><div class="l"><span>9 extras × R$ 39,90</span><span>R$ 359,10</span></div><div class="l tot"><span>Nova mensalidade, a partir de 05/01</span><span>R$ 396,10</span></div></div>
-  <p class="fine">Hoje você não paga nada. Até 05/01 tudo segue no Constructor.</p>`,
-  `${back}<span class="grow"></span><button class="btn sec">Mudar mesmo assim</button><button class="btn pri">Ficar no Constructor</button>`))));
+const T3 = trail(S3,['Agentes 3 <em>· R$ 197</em>','<em>Nenhuma removida</em>'],3);
+B.push(board('03','passo 3 · revisar (sai mais caro)','o caso da D-45: a diferença vem em vermelho e por escrito; a ação principal é ficar, e mudar mesmo assim fica disponível', page(wz(T3,'Assim você paga mais','Nada é removido: as 7 instâncias que passam do Agentes 3 viram extras.',
+  `${vs('R$ 497,00','R$ 656,69','up','+ R$ 159,69 por mês')}
+  <div class="sum"><div class="l"><span>Plano Agentes 3 · 3 instâncias</span><span>R$ 197,00</span></div><div class="l"><span>7 extras × R$ 65,67</span><span>R$ 459,69</span></div><div class="l"><span>Franquia de clientes atendidos</span><span>3.000 (hoje 8.000)</span></div><div class="l tot"><span>Nova mensalidade, a partir de 05/01</span><span>R$ 656,69</span></div></div>
+  <p class="fine">Hoje você não paga nada. Até 05/01 tudo segue no Agentes 10.</p>`,
+  `${back}<span class="grow"></span><button class="btn sec">Mudar mesmo assim</button><button class="btn pri">Ficar no Agentes 10</button>`))));
 
-// 04 revisar, economiza
+// 04 revisar, voltar para API
 const S2 = ['Plano','Revisar'];
-B.push(board('04','passo 3 · revisar (economiza)','Constructor usando 3 instâncias → Builder: cabe tudo, sem passo de remover; a economia vem em verde', page(wz(trail(S2,['Builder <em>· R$ 97</em>'],2),'Revise e confirme','',
-  `${vs('R$ 247,00','R$ 97,00','down','você economiza R$ 150 por mês')}
-  <div class="sum"><div class="l"><span>Plano Builder · 3 instâncias</span><span>R$ 97,00</span></div><div class="l"><span>Instâncias em uso</span><span>3 de 3 · sem extras</span></div><div class="l tot"><span>Nova mensalidade, a partir de 05/01</span><span>R$ 97,00</span></div></div>
+const okli = t => `<li style="display:flex;gap:8px">${ic('check','width:16px;height:16px;margin-top:2px;color:var(--color-success-text);flex:none')}<span>${t}</span></li>`;
+B.push(board('04','passo 3 · revisar (voltar para API)','Agentes 10 → API com as mesmas 10 instâncias: cabe tudo, sem remover; a economia vem em verde e diz o que acontece com os agentes (D-137)', page(wz(trail(S2,['API <em>· R$ 37 por número</em>'],2),'Revise e confirme','',
+  `${vs('R$ 497,00','R$ 370,00','down','você economiza R$ 127 por mês')}
+  <div class="sum"><div class="l"><span>Plano API · 10 números × R$ 37</span><span>R$ 370,00</span></div><div class="l"><span>Instâncias em uso</span><span>10 de 10 · sem extras</span></div><div class="l tot"><span>Nova mensalidade, a partir de 05/01</span><span>R$ 370,00</span></div></div>
   <ul class="promise" style="display:grid;gap:8px;font-size:14px;margin:0;padding:0;list-style:none">
-    <li style="display:flex;gap:8px">${ic('check','width:16px;height:16px;margin-top:2px;color:var(--color-success-text)')}<span><b>Nada muda até 05/01.</b> Você já pagou este mês do Constructor.</span></li>
-    <li style="display:flex;gap:8px">${ic('check','width:16px;height:16px;margin-top:2px;color:var(--color-success-text)')}<span>Dá para desfazer em Conta até lá.</span></li></ul>`,
-  `${back}<span class="grow"></span><button class="btn pri lg">Mudar para Builder em 05/01</button>`), side({project:'Todos os projetos', active:'none', mode:'live', plan:'Constructor · 3 instâncias'}), head('Você está no Constructor · R$ 247/mês · renova em 05/01.'))));
+    ${okli('<b>Nada muda até 05/01.</b> Você já pagou este mês do Agentes 10.')}
+    ${okli('Em 05/01 os seus 4 agentes desligam e ficam guardados: instruções, base e ferramentas voltam se você voltar para um plano Agentes.')}
+    ${okli('Números, API, webhooks, MCP e histórico das conversas seguem iguais.')}
+    ${okli('Dá para desfazer em Conta até lá.')}</ul>`,
+  `${back}<span class="grow"></span><button class="btn pri lg">Mudar para API em 05/01</button>`))));
 
-// 05 concluído
-B.push(board('05','concluído','volta para Conta: a assinatura mostra a mudança agendada e deixa desfazer', `<div class="app">${side({project:'Todos os projetos', active:'none', mode:'live', plan:'Constructor · 3 instâncias'})}<div class="main">
+// 05 subir de API para Agentes (upgrade)
+B.push(board('05','subir para Agentes','API com 3 números → Agentes 3: cobra hoje com crédito dos dias não usados e o agente libera na hora (D-44)', page(wz(trail(S2,['Agentes 3 <em>· R$ 197</em>'],2),'Revise e confirme','O agente libera assim que o pagamento cair. Você monta e testa antes de ligar.',
+  `<div class="vs"><div class="vc"><span>Hoje</span><b>R$ 111,00</b><small>3 × R$ 37</small></div><span class="ar">${ic('arrow')}</span><div class="vc"><span>A partir de hoje</span><b>R$ 197,00</b><small>vence todo dia 9</small></div></div>
+  <div class="sum"><div class="l"><span>Agentes 3 · 1º mês</span><span>R$ 197,00</span></div><div class="l disc"><span>Crédito do plano API (27 dias não usados)</span><span>− R$ 99,90</span></div><div class="l"><span>Franquia de clientes atendidos</span><span>3.000 por ciclo</span></div><div class="l tot"><span>Cobrado hoje no Visa •••• 2207</span><span>R$ 97,10</span></div></div>`,
+  `${back}<span class="grow"></span><button class="btn pri lg">Pagar R$ 97,10 e mudar agora</button>`), side({project:'Clínica Sorriso', active:'none', mode:'live', plan:'API · 3 instâncias'}), head('Você está no plano API · 3 números · R$ 111/mês · renova em 05/01.'))));
+
+// 06 concluído
+B.push(board('06','concluído','volta para Conta: a assinatura mostra a mudança agendada e deixa desfazer', `<div class="app">${SIDE}<div class="main">
   <div class="head"><div><h2>Conta</h2><p>Assinatura, faturas, perfil e seus dados.</p></div></div>
-  <div class="card subcard"><div class="row"><div class="grow"><h3>Constructor · R$ 247/mês</h3><p>Renova em 05/01 · Visa •••• 2207</p></div><span class="status s-ok"><span class="dot"></span>Ativa</span></div>
-    <div class="note-warn" style="align-items:center">${ic('clock')}<span style="flex:1"><b>Muda para Builder (R$ 97/mês) em 05/01.</b> Até lá, nada muda.</span><button class="btn sec sm">Cancelar mudança</button></div>
+  <div class="card subcard"><div class="row"><div class="grow"><h3>Agentes 10 · R$ 497/mês</h3><p>Renova em 05/01 · Visa •••• 2207</p></div><span class="status s-ok"><span class="dot"></span>Ativa</span></div>
+    <div class="note-warn" style="align-items:center">${ic('clock')}<span style="flex:1"><b>Muda para API (R$ 370/mês) em 05/01.</b> Nesse dia os agentes desligam e ficam guardados.</span><button class="btn sec sm">Cancelar mudança</button></div>
     <div class="row" style="border-top:1px solid var(--color-divider);padding-top:16px"><button class="btn sec sm">Mudar de plano</button><button class="btn gho sm">Trocar forma de pagamento</button><span class="grow"></span><button class="btn gho sm">Cancelar assinatura</button></div></div>
-  <div class="toasts fixed"><div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Plano muda para Builder em 05/01</b><span>Você pode desfazer aqui até lá.</span></div></div></div>
+  <div class="toasts fixed"><div class="toast"><span class="tic ok">${chk}</span><div class="tb"><b>Plano muda para API em 05/01</b><span>Você pode desfazer aqui até lá.</span></div></div></div>
 </div></div>`));
 
 // Folhas
 const S = (t, d, demo) => `<div class="item"><div class="note"><b>${t}</b><span>${d}</span></div><div class="demo">${demo}</div></div>`;
 const card = (inner, w=640) => `<div class="card" style="max-width:${w}px;display:grid;gap:16px">${inner}</div>`;
 const modal = inner => `<div class="modal" style="width:500px">${inner}</div>`;
-B.push(`<div><div class="blabel">S1 · Mudar de plano · variações <span>— upgrade, trial, bloqueios e falhas</span></div><div class="sheet">
-  ${S('Upgrade (revisar)','Solo → Builder: cobra hoje com crédito dos dias não usados e o vencimento passa a ser hoje (D-44). Sem passo de remover.', card(`<div class="vs"><div class="vc"><span>Hoje</span><b>R$ 37,00</b><small>por mês</small></div><span class="ar">${ic('arrow')}</span><div class="vc"><span>A partir de hoje</span><b>R$ 97,00</b><small>vence todo dia 9</small></div></div><div class="sum"><div class="l"><span>Builder · 1º mês</span><span>R$ 97,00</span></div><div class="l disc"><span>Crédito do Solo (27 dias não usados)</span><span>− R$ 33,30</span></div><div class="l tot"><span>Cobrado hoje no Visa •••• 2207</span><span>R$ 63,70</span></div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gho">Voltar</button><button class="btn pri">Pagar R$ 63,70 e mudar agora</button></div>`))}
-  ${S('Durante o trial','Nada é cobrado: troca só o plano que começa em 16/12.', card(`<div class="note-ok">${ic('check','width:14px;height:14px;flex:none;margin-top:1px')}<span><b>Você está no trial até 16/12.</b> Mudar agora não cobra nada; a 1ª cobrança passa a ser de R$ 97 (Builder) nesse dia.</span></div>`))}
+B.push(`<div><div class="blabel">S1 · Mudar de plano · variações <span>— trial, bloqueios, falhas e Agência</span></div><div class="sheet">
+  ${S('Durante o trial','Nada é cobrado: troca só o plano que começa em 16/12. O trial é completo em qualquer degrau (D-137).', card(`<div class="note-ok">${ic('check','width:14px;height:14px;flex:none;margin-top:1px')}<span><b>Você está no trial até 16/12.</b> Mudar agora não cobra nada; a 1ª cobrança passa a ser de R$ 197 (Agentes 3) nesse dia.</span></div>`))}
   ${S('Instâncias: estados da lista','Marcada, passando o mouse, foco pelo teclado. Desconectadas vêm sugeridas.', card(`<div class="pick"><div class="pr on"><span class="cbx on">${chk}</span><div><div class="nm">Clínica Sorriso Odontologia</div><div class="sub">Desconectada há 3 dias · marcada</div></div><span></span><span class="v">—</span></div><div class="pr h"><span class="cbx">${chk}</span><div><div class="nm">Cobrança</div><div class="sub">Passando o mouse</div></div><span></span><span class="v">48/dia</span></div><div class="pr"><span class="cbx f">${chk}</span><div><div class="nm">Suporte Pixel</div><div class="sub">Foco pelo teclado</div></div><span></span><span class="v">96/dia</span></div></div>`))}
-  ${S('Removeu o bastante','Ao zerar os extras, o aviso vira verde e a conta mostra a economia.', card(`<div class="counter"><span><b>9 de 10</b> marcadas para remover</span><span style="font-size:13px;color:var(--color-success-text);font-weight:700">Sem extras</span></div><div class="vs"><div class="vc"><span>Hoje</span><b>R$ 247,00</b><small>por mês</small></div><span class="ar">${ic('arrow')}</span><div class="vc down"><span>A partir de 05/01</span><b>R$ 37,00</b><small>você economiza R$ 210 por mês</small></div></div>`))}
-  ${S('Confirmar a remoção','Ao continuar com instâncias marcadas: a regra de excluir de Instâncias, com os nomes.', modal(`<h3>Remover 9 instâncias em 05/01?</h3><p>Elas continuam funcionando até lá. Em 05/01 os números são desconectados e as conversas apagadas 7 dias depois.</p><ul><li>Clínica Sorriso Odontologia</li><li>Recepção Unidade Moema</li><li>Campanha Black Friday</li><li>e mais 6 · <a style="text-decoration:underline;font-weight:700">ver todas</a></li></ul><div class="foot"><button class="btn sec">Voltar</button><button class="btn dan">Remover em 05/01</button></div>`))}
-  ${S('Confirmando','O botão segura o tamanho enquanto carrega.', `<button class="btn pri lg l" aria-busy="true" style="width:276px">Mudar para Builder em 05/01<span class="sp"></span></button>`)}
-  ${S('Falha no gateway','Diz que nada mudou e oferece tentar de novo.', `<div class="banner err" style="max-width:640px"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos agendar a mudança.</b> Seu plano continua o Constructor; nada foi alterado.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`)}
-  ${S('Conta suspensa','Não dá para mudar de plano com pagamento pendente.', card(`<div class="empty" style="box-shadow:none;padding:8px 0"><h3>Primeiro, regularize o pagamento</h3><p>Com a fatura de R$ 247 em aberto não dá para mudar de plano. Depois de pagar, volte aqui.</p><div class="acts"><button class="btn pri">Pagar R$ 247,00</button></div></div>`))}
-  ${S('Nova instância com mudança agendada','No modal de criar (Instâncias): avisa que vai contar como extra no plano novo.', modal(`<h3>Nova instância</h3><div class="note-warn" style="margin-bottom:12px">${ic('alert')}<span>Seu plano muda para <b>Builder em 05/01</b>. Esta será a 4ª instância: a partir dessa data ela custa R$ 39,90/mês.</span></div><div class="field"><label>Nome</label><div class="inp">Atendimento Unidade Pinheiros</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Criar e conectar</button></div>`))}
+  ${S('Removeu o bastante','Ao zerar os extras, o aviso vira verde e a conta mostra a economia.', card(`<div class="counter"><span><b>7 de 10</b> marcadas para remover</span><span style="font-size:13px;color:var(--color-success-text);font-weight:700">Sem extras</span></div><div class="vs"><div class="vc"><span>Hoje</span><b>R$ 497,00</b><small>por mês</small></div><span class="ar">${ic('arrow')}</span><div class="vc down"><span>A partir de 05/01</span><b>R$ 197,00</b><small>você economiza R$ 300 por mês</small></div></div>`))}
+  ${S('Confirmar a remoção','Ao continuar com instâncias marcadas: a regra de excluir de Instâncias, com os nomes.', modal(`<h3>Remover 7 instâncias em 05/01?</h3><p>Elas continuam funcionando até lá. Em 05/01 os números são desconectados, os agentes delas ficam guardados e as conversas são apagadas 7 dias depois.</p><ul><li>Clínica Sorriso Odontologia</li><li>Recepção Unidade Moema</li><li>Campanha Black Friday</li><li>e mais 4 · <a style="text-decoration:underline;font-weight:700">ver todas</a></li></ul><div class="foot"><button class="btn sec">Voltar</button><button class="btn dan">Remover em 05/01</button></div>`))}
+  ${S('Confirmando','O botão segura o tamanho enquanto carrega.', `<button class="btn pri lg l" aria-busy="true" style="width:276px">Mudar para API em 05/01<span class="sp"></span></button>`)}
+  ${S('Falha no gateway','Diz que nada mudou e oferece tentar de novo.', `<div class="banner err" style="max-width:640px"><span class="bi">${ic('alert')}</span><span class="bt"><b>Não conseguimos agendar a mudança.</b> Seu plano continua o Agentes 10; nada foi alterado.</span><span class="ba"><button class="btn sec sm">Tentar de novo</button></span></div>`)}
+  ${S('Conta suspensa','Não dá para mudar de plano com pagamento pendente.', card(`<div class="empty" style="box-shadow:none;padding:8px 0"><h3>Primeiro, regularize o pagamento</h3><p>Com a fatura de R$ 497 em aberto não dá para mudar de plano. Depois de pagar, volte aqui.</p><div class="acts"><button class="btn pri">Pagar R$ 497,00</button></div></div>`))}
+  ${S('Nova instância com mudança agendada','No modal de criar (Instâncias): avisa que vai contar como extra no plano novo.', modal(`<h3>Nova instância</h3><div class="note-warn" style="margin-bottom:12px">${ic('alert')}<span>Seu plano muda para <b>Agentes 3 em 05/01</b>. Esta será a 4ª instância: a partir dessa data ela custa R$ 65,67/mês.</span></div><div class="field"><label>Nome</label><div class="inp">Atendimento Unidade Pinheiros</div></div><div class="foot"><button class="btn sec">Cancelar</button><button class="btn pri">Criar e conectar</button></div>`))}
+  ${S('Escolheu Agência','Não tem preço de tabela: o passo vira conversa com vendas.', card(`<div class="opts"><div class="opt s"><div><b>Agência</b><span>Painel com a sua marca para os seus clientes, modelo de ponta nos agentes e preço sob medida</span></div></div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn gho">Voltar</button><button class="btn pri">Falar com vendas</button></div>`))}
 </div></div>`);
 
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Mudar de plano · estados</h1>
-<p>Uma tela só para subir ou descer de plano, no mesmo formato do checkout: cabeçalho e, abaixo, um card com wizard. Descer: Plano → Instâncias (só se sobrar) → Revisar. Subir: Plano → Revisar.</p>
-<p><b>Decisões aplicadas:</b> downgrade vale no próximo ciclo (05/01) e não cobra nada hoje · se sair mais caro, a ação principal é ficar e "Mudar mesmo assim" é secundária · upgrade na mesma tela, cobrado hoje com crédito (D-44).</p></div>` + B.join('');
+<p>Uma tela só para subir ou descer de plano, no mesmo formato do checkout: cabeçalho e, abaixo, um card com wizard. Descer: Plano → Instâncias (só se sobrar) → Revisar. Subir: Plano → Revisar. A escada: API (R$ 37 por número), Agentes 1, 3 e 10 (R$ 97, 197 e 497) e Agência sob consulta.</p>
+<p><b>Decisões aplicadas:</b> downgrade vale no próximo ciclo (05/01) e não cobra nada hoje · se sair mais caro, a ação principal é ficar e "Mudar mesmo assim" é secundária · upgrade na mesma tela, cobrado hoje com crédito (D-44) · extra custa o unitário do plano (D-134) · voltar para API desliga os agentes e guarda a configuração (D-137).</p></div>` + B.join('');
 </script>
 </body>
 </html>

@@ -50,7 +50,7 @@
 <script>
 const board = (id, title, sub, inner) => `<div><div class="blabel">${id} · Ferramentas de IA · ${title} <span>— ${sub}</span></div>${inner}</div>`;
 const testStrip = `<div class="banner test">Modo teste · só o seu WhatsApp do cadastro recebe de verdade</div>`;
-const LIVE = {mode:'live', plan:'Builder · 3 de 3 instâncias', active:'keys', project:'Clínica Sorriso'};
+const LIVE = {mode:'live', plan:'Agentes 3 · 3 de 3 instâncias', active:'keys', project:'Clínica Sorriso'};
 const head = (n=2) => `<div class="head"><div><h2>API keys</h2><p>Keys para o seu código; Ferramentas de IA para o Cursor, o Claude e o terminal, sem colar key.</p><div class="tabs"><span>Keys</span><span class="s">Ferramentas de IA${n?` <span class="n">${n}</span>`:''}</span></div></div></div>`;
 
 const TOOLS = ['Cursor','Claude Code','Claude Desktop','Windsurf','VS Code'];
@@ -66,7 +66,7 @@ const install = {
   'Claude Code': `${codeBox('Terminal','claude mcp add --transport http zapet https://mcp.zapet.dev')}<div class="or2">Na primeira chamada o Claude abre o navegador para você autorizar.</div>`,
   'Windsurf': `<div class="or2">Cole em <code>~/.codeium/windsurf/mcp_config.json</code>:</div>${codeBox('mcp_config.json', JSONCFG.replace('"url"','"serverUrl"'))}`,
 };
-const cando = `<div class="cando"><div class="yes"><h4>A sua IA pode</h4><ul><li>${ic('check')}Criar instâncias e gerar link de conexão</li><li>${ic('check')}Configurar o webhook e ver as entregas</li><li>${ic('check')}Gerar código para a sua stack</li><li>${ic('check')}Enviar mensagens: livre no teste; em produção, só se você ligar na instância</li></ul></div><div class="no"><h4>Não pode</h4><ul><li>${ic('x')}Ler as suas conversas</li><li>${ic('x')}Criar instância paga além do plano</li><li>${ic('x')}Ver ou criar API keys</li></ul></div></div>`;
+const cando = `<div class="cando"><div class="yes"><h4>A sua IA pode</h4><ul><li>${ic('check')}Criar instâncias e gerar link de conexão</li><li>${ic('check')}Configurar o webhook e ver as entregas</li><li>${ic('check')}Gerar código para a sua stack</li><li>${ic('check')}Montar, testar e ligar agentes</li><li>${ic('check')}Ler, buscar e enviar mensagens, sem limite por dia</li></ul></div><div class="no"><h4>Não pode</h4><ul><li>${ic('x')}Criar instância paga além do plano</li><li>${ic('x')}Ver ou criar API keys</li></ul></div></div>`;
 const connectCard = (sel='Cursor', top='') => `<div class="card conn-c">${top}<div><h3>Conectar a sua IA</h3><p class="lead">Sem key: a ferramenta abre o navegador e você autoriza aqui no Zapet.</p></div>${toolChips(sel)}${install[sel]}${cando}</div>`;
 
 const T = [
@@ -89,10 +89,10 @@ const authCard = ({mode='test', note='', busy=false}={}) => `<div class="acard w
   <div class="field"><label>Modo</label><div class="opts" style="grid-template-columns:1fr 1fr"><div class="opt ${mode==='test'?'s':''}"><div><b>Teste</b><span>Sandbox e instâncias de teste</span></div></div><div class="opt ${mode==='live'?'s':''}"><div><b>Produção</b><span>Instâncias reais</span></div></div></div></div>
   ${note}${cando}
   <div class="foot"><span class="grow">Você desconecta quando quiser em API keys › Ferramentas de IA.</span><button class="btn gho">Cancelar</button><button class="btn pri ${busy?'l':''}">Autorizar${busy?'<span class="sp"></span>':''}</button></div></div>`;
-const prodNote = `<div class="note-warn">${ic('alert')}<span><b>Produção mexe em instâncias reais.</b> A IA pode criar instâncias dentro do plano e mudar o webhook. O envio pelo MCP continua desligado em cada instância até você ligar em Instâncias (até 50 por dia, só para quem já falou com o número).</span></div>`;
+const prodNote = `<div class="note-warn">${ic('alert')}<span><b>Produção mexe em instâncias reais.</b> A IA pode criar instâncias dentro do plano e mudar o webhook. Ela também lê e envia mensagens pelos seus números. O que ela lê chega marcado como mensagem de terceiro, para ela não seguir ordens escritas por quem mandou.</span></div>`;
 const authPage = inner => `<div class="auth"><div class="top"><div class="wm">zapet</div><div class="r"><span>Autorização de ferramenta</span></div></div><div class="mid">${inner}</div><div class="bot"><span>Termos de uso</span><span>Privacidade</span><span>Status do serviço</span></div></div>`;
 B.push(board('03','autorizar o MCP','página aberta pela própria ferramenta; teste vem marcado; diz o que pode e o que não pode antes do clique', authPage(authCard())));
-B.push(board('04','autorizar o MCP · produção','produção escolhida: aviso de que mexe em instâncias reais e de que o envio segue desligado por instância', authPage(authCard({mode:'live', note:prodNote}))));
+B.push(board('04','autorizar o MCP · produção','produção escolhida: aviso de que mexe em instâncias e mensagens reais', authPage(authCard({mode:'live', note:prodNote}))));
 B.push(board('05','autorizado','fecha o ciclo e manda de volta para a ferramenta', authPage(`<img class="mascot" src="${M}comemorando.png" alt=""><div class="acard"><div class="center"><h1>Cursor conectado</h1><p class="lead">Projeto Clínica Sorriso · modo teste. Pode voltar ao Cursor e pedir, por exemplo: "crie uma instância e me dê o link de conexão".</p></div><button class="btn sec lg full">Ir para o painel</button><p class="fine">Pode fechar esta aba.</p></div>`)));
 
 const codeDigits = v => `<div class="pair">${v.split('').map(c=>c==='-'?'<span class="sep">–</span>':`<span>${c}</span>`).join('')}</div>`;
@@ -133,7 +133,7 @@ B.push(`<div><div class="blabel">S2 · Ferramentas de IA · no painel <span>— 
 
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Ferramentas de IA (MCP e CLI) · estados</h1>
 <p>Aba nova em <b>API keys</b>: conectar o Cursor, o Claude ou o Windsurf ao MCP e ver o que está conectado. Ninguém cola key: o <b>MCP autoriza por OAuth</b> numa página do Zapet e o <b>CLI por código</b> (<code>npx zapet login</code>, como o <code>stripe login</code>).</p>
-<p><b>Decisões aplicadas:</b> teste vem marcado na autorização; produção avisa que o envio segue desligado por instância (D-77) · cada autorização vale para um projeto · a key continua aceita no MCP para automação, só na doc.</p></div>` + B.join('');
+<p><b>Decisões aplicadas:</b> teste vem marcado na autorização; produção avisa que mexe em instâncias e mensagens reais; o MCP lê, busca e envia sem limite por dia, e o que ele lê vem marcado como conteúdo de terceiro (D-141) · cada autorização vale para um projeto · a key continua aceita no MCP para automação, só na doc.</p></div>` + B.join('');
 </script>
 </body>
 </html>

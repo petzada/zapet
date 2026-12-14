@@ -55,19 +55,20 @@ uma confirmação pelo WhatsApp com a Zapet.
 Use zapet.messages.send e a key do .env.
 Docs: docs.zapet.dev/llms.txt</pre></div>`;
 const H1 = `Seu app <span class="pill2"><img src="${M}comemorando.png" alt="">conversando</span> no WhatsApp em 5 minutos`;
-const hero = (form = wl()) => `<div class="shero"><span class="eb2"><i></i>Beta fechado em breve</span><h1>${H1}</h1><div class="srow">${form}<p>Uma API simples para mandar e receber mensagens. Cole um prompt no Lovable e a sua IA escreve o código.</p></div></div>`;
+const hero = (form = wl()) => `<div class="shero"><span class="eb2"><i></i>Beta fechado em breve</span><h1>${H1}</h1><div class="srow">${form}<p>Uma API simples para mandar e receber mensagens, e um agente de IA que responde por você. Cole um prompt no Lovable e a sua IA escreve o código.</p></div></div>`;
 const bento = () => `<div class="bento" id="como">
   <div class="bk ink w2 h2"><div><span class="eb3">Como funciona</span><b style="font-size:32px;line-height:38px;margin-top:8px">Cole isto na sua IA.<br>Pronto.</b><div class="steps" style="margin-top:12px"><span><i>1</i>Crie a instância</span><span><i>2</i>Conecte pelo QR</span><span><i>3</i>Cole o prompt</span></div></div>${CODE}</div>
   <div class="bk car w2"><b>Link de conexão</b><p>Seu cliente conecta o número dele<br>pelo celular, sem você estar junto.</p><img class="peek" src="${M}espiando.png" alt=""></div>
   <div class="bk soft"><b>MCP</b><p>"Manda um oi pro meu WhatsApp", direto do Claude ou do Cursor.</p></div>
   <div class="bk"><b>Webhook</b><p>Cada resposta chega no seu app. Se falhar, tentamos de novo.</p></div>
-  <div class="bk w2"><span class="big">R$ 37<small> /mês por número</small></span><p>7 dias de teste com 1 número. Pix ou cartão, cancela em 1 clique. <a style="font-weight:700;text-decoration:underline;text-underline-offset:3px">Ver planos ↓</a></p></div>
-  <div class="bk soft w2"><b>Tudo em todos os planos</b><p>API, webhook, MCP, Inbox e Playground. Sem versão "lite": o plano muda só quantos números você conecta.</p></div>
+  <div class="bk w2"><span class="big">R$ 37<small> /mês por número</small></span><p>Toda a API, sem agente. 7 dias de teste com 1 número. Pix ou cartão, cancela em 1 clique. <a style="font-weight:700;text-decoration:underline;text-underline-offset:3px">Ver planos ↓</a></p></div>
+  <div class="bk soft w2"><b>Agente de IA no seu WhatsApp</b><p>Responde dúvidas com os seus arquivos, marca horário na sua agenda e chama você quando precisa. A partir de R$ 97/mês.</p></div>
 </div>`;
 const WHO = {
-  Vibecoder: ['Seu app no Lovable ou no Bolt avisa os clientes no WhatsApp. Um prompt e pronto.', 'Solo · 1 número · R$ 37/mês'],
-  Freelancer: ['Entregue sistemas para clínicas e conecte o WhatsApp de cada uma por link, sem pedir o celular emprestado.', 'Builder · 3 números · R$ 97/mês'],
-  'Agência': ['Um projeto por cliente, keys separadas e uma fatura só, do 1º ao 10º número.', 'Constructor · 10 números · R$ 247/mês'],
+  Vibecoder: ['Seu app no Lovable ou no Bolt avisa os clientes no WhatsApp. Um prompt e pronto.', 'API · 1 número · R$ 37/mês'],
+  Freelancer: ['Entregue sistemas para clínicas e conecte o WhatsApp de cada uma por link, sem pedir o celular emprestado.', 'API · 3 números · R$ 111/mês'],
+  'Agência': ['Um agente por cliente, um projeto por cliente e uma fatura só, do 1º ao 10º número.', 'Agentes 10 · 10 números · R$ 497/mês'],
+  Empresa: ['Um agente atende o seu WhatsApp, marca horário e chama você quando precisa.', 'Agentes 1 · 1 número · R$ 97/mês'],
 };
 const who = (sel='Freelancer') => `<div class="swho"><div><span class="eb3">Para quem é</span><h2>Feito para quem constrói com IA</h2><div class="seg3">${Object.keys(WHO).map(k=>`<span class="${k===sel?'s':''}">${k}</span>`).join('')}</div></div><p class="use">${WHO[sel][0]}<small>${WHO[sel][1]}</small></p></div>`;
 const FAQ = [
@@ -82,65 +83,72 @@ const closing = () => `<div class="sclose"><h2>Quer ser dos primeiros a usar?</h
 const foot = () => `<div class="sfoot"><span class="wm">zapet</span><span>© 2026 Zapet · Dados hospedados no Brasil</span><div class="r"><span>Termos de uso</span><span>Privacidade</span><span>Contato</span></div></div>`;
 const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',').replace(',00', '');
 
-// ── recomendador (D-10): extra a R$ 39,90 empurra para o plano de cima ──
-function recommend(n) {
-  if (n >= 50) return { plan:'Agência', text:`Com <b>${n}+ números</b>, o plano é o <b>Agência</b>, com preço combinado por volume. Fale com a gente pelo chat.`, cta:'<button class="btn pri lg">Falar com a gente</button>' };
-  const opts = [['Solo',37,1],['Builder',97,3],['Constructor',247,10]].map(([p,price,inc]) => { const ex = Math.max(0, n-inc); return {p, inc, ex, total: price + ex*39.9}; });
+// ── recomendador: o extra custa o unitário do plano (D-134), então o de cima vence quando os extras passam do preço dele ──
+// A escada (D-133): com agente, compara Agentes 1, 3 e 10 com extras ao unitário do plano (D-134); sem agente, API por número.
+function recommend(n, agent=true) {
+  if (n >= 16) return { plan:'Agência', text:`Com <b>${n}+ números</b>, o plano é o <b>Agência</b>, com preço combinado por volume e o modelo de ponta nos agentes. Fale com a gente pelo chat.`, cta:'<button class="btn pri lg">Falar com a gente</button>' };
+  if (!agent) return { plan:'API', text:`<b>API · ${n} número${n>1?'s':''}: ${brl(n*37)}/mês</b>, R$ 37 por número. Com um agente respondendo, a partir de R$ 97.` };
+  const opts = [['Agentes 1',97,1,97],['Agentes 3',197,3,65.67],['Agentes 10',497,10,49.7]].map(([p,price,inc,unit]) => { const ex = Math.max(0, n-inc); return {p, inc, ex, total: price + ex*unit}; }).filter(o => o.ex <= 5);
   opts.sort((a,b) => a.total - b.total);
   const best = opts[0];
   const per = brl(best.total/n);
   const exTxt = best.ex ? ` + ${best.ex} número${best.ex>1?'s':''} extra${best.ex>1?'s':''}` : '';
   let tail = '';
-  if (best.p==='Builder' && best.ex) { const c = opts.find(o=>o.p==='Constructor'); tail = ` Sai ${brl(c.total-best.total)} mais barato que o Constructor.`; }
-  if (best.p==='Constructor' && n<10) { const b = opts.find(o=>o.p==='Builder'); tail = ` O Builder com extras daria ${brl(b.total)}; aqui sobram ${10-n} vagas.`; }
-  if (best.p==='Constructor' && n>10) tail = ` Acima de 10, vale conversar sobre o Agência.`;
-  if (best.p==='Solo' && best.ex) tail = ` O Builder custa R$ 97 e já vem com 3.`;
-  if (best.p==='Builder' && !best.ex && n<3) tail = ` Sobra${3-n>1?'m':''} ${3-n} vaga${3-n>1?'s':''} para crescer.`;
-  return { plan: best.p, ex: best.ex, text:`<b>${best.p}${exTxt}: ${brl(best.total)}/mês</b>, ${per} por número.${tail}` };
+  const next = opts.find(o => o.p !== best.p && o.inc > best.inc);
+  if (best.ex && next) tail = ` Sai ${brl(next.total-best.total)} mais barato que o ${next.p}.`;
+  if (!best.ex && n < best.inc) tail = ` Sobra${best.inc-n>1?'m':''} ${best.inc-n} vaga${best.inc-n>1?'s':''} para crescer.`;
+  if (best.p==='Agentes 10' && n>10) tail = ` Acima de 15, é o Agência.`;
+  return { plan: best.p, ex: best.ex, text:`<b>${best.p}${exTxt}: ${brl(best.total)}/mês</b>, ${per} por número, com agente.${tail}` };
 }
-const reco = n => { const r = recommend(n); return `<div class="reco"><span class="lb">Quantos números você vai conectar?</span><span class="stepper"><button class="btn gho sm icon ${n<=1?'d':''}" aria-label="Menos">−</button><span class="v">${n>=50?'50+':n}</span><button class="btn gho sm icon ${n>=50?'d':''}" aria-label="Mais">${ic('plus','width:15px;height:15px')}</button></span><span class="out">${r.text}</span>${r.cta||''}</div>`; };
+const reco = (n, agent=true) => { const r = recommend(n, agent); return `<div class="reco"><span class="lb">Quantos números você vai conectar?</span><span class="stepper"><button class="btn gho sm icon ${n<=1?'d':''}" aria-label="Menos">−</button><span class="v">${n>=16?'16+':n}</span><button class="btn gho sm icon ${n>=16?'d':''}" aria-label="Mais">${ic('plus','width:15px;height:15px')}</button></span><span class="sw ${agent?'on':''}" style="white-space:nowrap">Com agente<i></i></span><span class="out">${r.text}</span>${r.cta||''}</div>`; };
 
-const F_ALL = ['Toda a API, webhook, MCP e Playground','Inbox com 90 dias de conversas','Keys separadas por projeto','Link de conexão com a marca Zapet'];
 const li = t => `<li>${ic('check')}<span>${t}</span></li>`;
 const soon = t => `<li class="soon">${ic('clock')}<span>${t}<em>em breve</em></span></li>`;
 const PLANS = [
-  { k:'Solo', fr:'1 número', pr:'R$ 37', per:'R$ 37 por número', f:F_ALL.map(li).join('') },
-  { k:'Builder', fr:'3 números', pr:'R$ 97', per:'R$ 32,33 por número', f:F_ALL.map(li).join('') },
-  { k:'Constructor', fr:'10 números', pr:'R$ 247', per:'R$ 24,70 por número', f:li('Tudo do Builder') + soon('Link de conexão com a sua marca') + soon('Membros de time') },
-  { k:'Agência', fr:'quantos números precisar', pr:'Sob medida', unit:' ', per:'preço combinado por volume', f:li('Tudo do Constructor') + soon('Painel do cliente com a sua marca') + li('Conversa direta com o fundador') },
+  { k:'Agentes 1', fr:'1 número com agente', pr:'R$ 97', per:'1.000 clientes atendidos por mês', f:li('Toda a API, webhook, MCP e Inbox') + li('Agente com a sua base de conhecimento') + li('Passa para você quando precisa') },
+  { k:'Agentes 3', fr:'3 números com agente', pr:'R$ 197', per:'R$ 65,67 por número · 3.000 clientes atendidos', f:li('Tudo do Agentes 1') + li('Consulta o seu sistema') + li('Google Agenda, leads e etiquetas') + li('Vários agentes no mesmo número') + soon('Link de conexão com a sua marca') },
+  { k:'Agentes 10', fr:'10 números com agente', pr:'R$ 497', per:'R$ 49,70 por número · 8.000 clientes atendidos', f:li('Tudo do Agentes 3') + soon('Membros de time') },
+  { k:'Agência', fr:'quantos números precisar', pr:'Sob medida', unit:' ', per:'preço combinado por volume', f:li('Tudo do Agentes 10') + li('Agentes com o modelo de ponta') + soon('Painel do cliente com a sua marca') + li('Conversa direta com o fundador') },
 ];
-function plans(rec='Builder', ex=0) {
+function plans(rec='Agentes 3', ex=0) {
   return `<div class="plans">${PLANS.map(p => { const r = p.k===rec; const badge = r ? `<span class="badge2">${ex?`Recomendado + ${ex} extra${ex>1?'s':''}`:'Recomendado para você'}</span>` : '';
     const price = `<div class="pr">${p.pr}<small> ${p.unit||'/mês'}</small></div>`;
     const btn = p.k==='Agência' ? `<button class="btn sec lg">Falar com a gente</button>` : `<button class="btn ${r?'pri':'sec'} lg">Entrar na lista</button>`;
     return `<div class="plan ${r?'rec':''}">${badge}<h3>${p.k}</h3><div class="fr">${p.fr}</div>${price}<div class="per">${p.per}</div><ul>${p.f}</ul>${btn}</div>`; }).join('')}</div>`;
 }
-const allin = () => `<div class="allin">${ic('plus','width:16px;height:16px')}<span><b>Passou do plano?</b> Cada número extra custa R$ 39,90/mês, proporcional aos dias. Sem fidelidade e sem plano anual por enquanto.</span></div>`;
+// Só a API: faixa acima dos cards de Agentes, para quem já tem o próprio bot.
+const apiband = () => `<div class="plan" style="margin-top:var(--space-8);flex-direction:row;align-items:center;gap:var(--space-6)"><div style="flex:1 1 0;min-width:0"><h3 style="margin:0">Só a API</h3><div class="per" style="margin-top:4px">API, webhook, MCP, Inbox e Playground, sem agente. Para quem já tem o próprio bot ou só quer mandar avisos.</div></div><div class="pr" style="white-space:nowrap;flex:none">R$ 37<small> /mês por número</small></div><button class="btn sec lg" style="width:auto;flex:none;margin:0">Entrar na lista</button></div>`;
+const allin = () => `<div class="allin">${ic('plus','width:16px;height:16px')}<span><b>Passou do plano?</b> O número extra custa o mesmo que um número do seu plano, proporcional aos dias. Até 5 extras, é só somar. Sem fidelidade e sem plano anual por enquanto.</span></div>`;
 
 const Y = `<span class="ok">${ic('check')}</span>`, N = `<span class="no">—</span>`, SN = `<span class="sn">em breve</span>`;
-const cmp = () => `<table class="cmp"><thead><tr><th></th><th>Solo</th><th>Builder</th><th>Constructor</th><th>Agência</th></tr></thead><tbody>
-  <tr><td>Números incluídos</td><td>1</td><td>3</td><td>10</td><td>sob medida</td></tr>
-  <tr><td>Preço por número</td><td>R$ 37</td><td>R$ 32,33</td><td>R$ 24,70</td><td>combinado</td></tr>
-  <tr><td>Número extra</td><td>R$ 39,90</td><td>R$ 39,90</td><td>R$ 39,90</td><td>combinado</td></tr>
-  <tr><td>API, webhook, MCP, Playground e Inbox</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
-  <tr><td>Keys separadas por projeto</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
-  <tr><td>Link de conexão com a marca Zapet</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
-  <tr><td>Link de conexão com a sua marca</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td></tr>
-  <tr><td>Membros de time</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td></tr>
-  <tr><td>Painel do cliente final com a sua marca</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${SN}</td></tr>
+const cmp = () => `<table class="cmp"><thead><tr><th></th><th>API</th><th>Agentes 1</th><th>Agentes 3</th><th>Agentes 10</th><th>Agência</th></tr></thead><tbody>
+  <tr><td>Números incluídos</td><td>quantos quiser</td><td>1</td><td>3</td><td>10</td><td>sob medida</td></tr>
+  <tr><td>Preço por número e número extra</td><td>R$ 37</td><td>R$ 97</td><td>R$ 65,67</td><td>R$ 49,70</td><td>combinado</td></tr>
+  <tr><td>Clientes atendidos pelo agente por mês</td><td>${N}</td><td>1.000</td><td>3.000</td><td>8.000</td><td>combinado</td></tr>
+  <tr><td>API, webhook, MCP, Playground e Inbox</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Histórico das conversas</td><td>7 dias</td><td>7 dias</td><td>7 dias</td><td>7 dias</td><td>7 dias</td></tr>
+  <tr><td>Histórico de 30 ou 90 dias (R$ 9,90 ou R$ 19,90)</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Agente com base de conhecimento</td><td>${N}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Agente consulta seu sistema, agenda, leads e etiquetas</td><td>${N}</td><td>${N}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Vários agentes no mesmo número</td><td>${N}</td><td>${N}</td><td>${Y}</td><td>${Y}</td><td>${Y}</td></tr>
+  <tr><td>Link de conexão com a sua marca</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td><td>${SN}</td></tr>
+  <tr><td>Membros de time</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${SN}</td><td>${SN}</td></tr>
+  <tr><td>Modelo de ponta nos agentes</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${Y}</td></tr>
+  <tr><td>Painel do cliente final com a sua marca</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${N}</td><td>${SN}</td></tr>
 </tbody></table>`;
 
 const FAQP = [
-  ['Como funciona o teste de 7 dias?', 'Você cadastra Pix ou cartão e usa 1 número completo por 7 dias. Avisamos por e-mail e WhatsApp dois dias antes de cobrar. Cancelou antes, não paga nada.', true],
+  ['Como funciona o teste de 7 dias?', 'Você cadastra Pix ou cartão e usa 1 número completo por 7 dias, com agente se o plano tiver. Avisamos por e-mail dois dias antes de cobrar. Cancelou antes, não paga nada.', true],
+  ['O que é um cliente atendido?', 'Cada pessoa com quem o agente conversou no mês conta 1, não importa quantas mensagens. Passou da franquia, ainda há uma folga de 20%; depois disso o agente para até o mês virar, e o número e a API seguem funcionando.'],
+  ['Por quanto tempo as conversas ficam guardadas?', '7 dias em todos os planos, texto e mídia. Dá para guardar por 30 dias (R$ 9,90/mês) ou 90 dias (R$ 19,90/mês), valendo para todos os seus números.'],
   ['Aceitam Pix?', 'Sim, Pix ou cartão de crédito. A cobrança é mensal.'],
   ['Posso cancelar quando quiser?', 'Pode, com 1 clique no painel. Sem multa e sem fidelidade.'],
-  ['E se eu me arrepender?', 'Devolvemos a primeira cobrança inteira se você pedir em até 7 dias.'],
-  ['O que acontece se eu passar do plano?', 'Você pode somar números extras por R$ 39,90 cada ou trocar de plano. O painel mostra o que sai mais barato.'],
+  ['O que acontece se eu passar do plano?', 'Cada número extra custa o mesmo que um número do seu plano, ou você troca de plano. O painel mostra o que sai mais barato.'],
 ];
 const faqp = (items=FAQP) => `<div class="sfaq" style="padding-top:0"><div><span class="eb3">Cobrança</span><h2>Perguntas sobre pagamento</h2></div><div class="faq">${items.map(([q,a,o])=>`<div class="qa ${o?'o':''}"><div class="qh">${q}${ic('chev','width:18px;height:18px')}</div>${o?`<p>${a}</p>`:''}</div>`).join('')}</div></div>`;
 
 const PL = (k, fr, pr, items, o=false) => `<div class="pl"><div class="qh">${k} · ${pr}${ic('chev','width:18px;height:18px')}</div>${o?`<ul>${items}</ul>`:`<div style="font-size:var(--text-caption);color:var(--color-text-muted)">${fr}</div>`}</div>`;
-const pricing = (n=3, rec='Builder', ex=0) => `<div class="sprice" id="precos"><span class="eb3">Preços</span><h2>Preço por número, sem surpresa</h2><p class="lede2">Toda a API em todos os planos. O que muda é quantos números de WhatsApp você conecta. Teste 7 dias com 1 número.</p>${reco(n)}${plans(rec, ex)}${allin()}<h3 class="cmph">Compare os planos</h3>${cmp()}</div>`;
+const pricing = (n=3, rec='Agentes 3', ex=0) => `<div class="sprice" id="precos"><span class="eb3">Preços</span><h2>Preço por número, com ou sem agente</h2><p class="lede2">Toda a API em todos os planos. Nos planos Agentes, um agente de IA responde o seu WhatsApp por você. Teste 7 dias com 1 número, completo.</p>${reco(n)}${apiband()}${plans(rec, ex)}${allin()}<h3 class="cmph">Compare os planos</h3>${cmp()}</div>`;
 const landing = (heroForm, extra='') => `<div class="site">${nav()}${hero(heroForm)}${bento()}${who()}${sfaq()}${pricing()}${faqp()}${closing()}${foot()}${extra}</div>`;
 
 // ── chat vendedor ──
@@ -152,9 +160,9 @@ const vcomp = (val='', dis=false) => `<div class="comp"><div class="box"><span c
 const vsup = (msgs, cls='float', compose=vcomp(), head=vsh()) => `<aside class="sup ${cls}">${head}<div class="msgs">${msgs}</div>${compose}</aside>`;
 const SUGS = `<div class="sugs"><span class="sug">${ic('spark')}Qual plano é para mim?</span><span class="sug">${ic('phone')}Posso usar meu número atual?</span><span class="sug">${ic('monitor')}Funciona com o Lovable?</span><span class="sug">${ic('list')}Sou agência, como funciona?</span></div>`;
 const vOpen = () => ai(`<p>Oi! Sou a IA do Zapet. Posso explicar como funciona, ajudar a escolher um plano ou tirar dúvidas da sua ferramenta.</p>${SUGS}`);
-const recc = (name='Builder', price='R$ 97', items=['3 números de WhatsApp','R$ 32,33 por número','Teste de 7 dias com 1 número']) => `<div class="recc"><div class="rh"><b>${name}</b><span>${price}<small style="font-weight:600;color:var(--color-text-muted);font-size:12px">/mês</small></span></div><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul><button class="btn pri sm">Entrar na lista</button></div>`;
+const recc = (name='API', price='R$ 111', items=['3 números de WhatsApp','R$ 37 por número','Teste de 7 dias com 1 número']) => `<div class="recc"><div class="rh"><b>${name}</b><span>${price}<small style="font-weight:600;color:var(--color-text-muted);font-size:12px">/mês</small></span></div><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul><button class="btn pri sm">Entrar na lista</button></div>`;
 const vRec = () => me('Sou freelancer, tenho 3 clientes de clínica e cada um tem um WhatsApp')
-  + ai(`<p>Para 3 clientes com 1 número cada, o <b>Builder</b> encaixa certinho. Você cria um projeto por clínica, com keys separadas, e paga uma fatura só.</p>${recc()}<p>Se entrar um 4º cliente, dá para somar um número por R$ 39,90. A partir do 7º, o Constructor sai mais barato.</p>`);
+  + ai(`<p>Para 3 clientes com 1 número cada, a <b>API</b> com 3 números encaixa: R$ 37 por número. Você cria um projeto por clínica, com keys separadas, e paga uma fatura só.</p>${recc()}<p>Se as clínicas quiserem um agente respondendo o WhatsApp, o <b>Agentes 3</b> sai R$ 197 pelos 3 números. Cada novo cliente é só mais um número.</p>`);
 
 const vLead = () => me('Somos uma agência com uns 60 clientes')
   + ai(`<p>Com esse volume, o plano é o <b>Agência</b>, com preço combinado com o fundador. Me passa um contato que ele responde em até 1 dia útil.</p>
@@ -182,16 +190,17 @@ B.push(board('05','Landing · celular','375 px: título menor com o mascote na p
 </div>`));
 
 // preços dentro da landing
-const priceCrop = (n, rec, ex) => `<div class="crop" style="height:1080px"><div class="site">${pricing(n, rec, ex)}</div></div>`;
-B.push(board('06','Preços · 4 números','seção de preços da landing: Builder + 1 extra sai mais barato que o Constructor; destaque e selo mudam, nada pula (D-10)', priceCrop(4,'Builder',1)));
+const priceCrop = (n, rec, ex) => `<div class="crop" style="height:1260px"><div class="site">${pricing(n, rec, ex)}</div></div>`;
+B.push(board('06','Preços · 4 números','seção de preços da landing: Agentes 3 + 1 extra (R$ 262,67) sai mais barato que o Agentes 10; destaque e selo mudam, nada pula', priceCrop(4,'Agentes 3',1)));
 B.push(board('07','Preços · celular','375 px: recomendador, planos empilhados e a tabela vira uma lista por plano', `<div class="phs">
-  <div><div class="sph site"><div class="sprice" style="padding:var(--space-8) var(--space-5)"><span class="eb3">Preços</span><h2 style="font-size:32px;line-height:36px">Preço por número, sem surpresa</h2><p class="lede2" style="font-size:16px;line-height:24px">Toda a API em todos os planos. Teste 7 dias com 1 número.</p>${reco(3)}</div></div><div class="ptag">Recomendador</div></div>
-  <div><div class="sph site"><div class="sprice" style="padding:var(--space-5)">${plans('Builder').replace('<div class="plans">','<div class="plans" style="margin-top:var(--space-3)">')}</div></div><div class="ptag">Planos empilhados</div></div>
+  <div><div class="sph site"><div class="sprice" style="padding:var(--space-8) var(--space-5)"><span class="eb3">Preços</span><h2 style="font-size:32px;line-height:36px">Preço por número, com ou sem agente</h2><p class="lede2" style="font-size:16px;line-height:24px">Toda a API em todos os planos. Teste 7 dias com 1 número, completo.</p>${reco(3)}</div></div><div class="ptag">Recomendador</div></div>
+  <div><div class="sph site"><div class="sprice" style="padding:var(--space-5)">${plans('Agentes 3').replace('<div class="plans">','<div class="plans" style="margin-top:var(--space-3)">')}</div></div><div class="ptag">Planos empilhados</div></div>
   <div><div class="sph site"><div class="sprice" style="padding:var(--space-6) var(--space-5)"><h3 class="cmph" style="margin-top:0">Compare os planos</h3><div class="plist">
-    ${PL('Solo','1 número · R$ 37 por número','R$ 37','')}
-    ${PL('Builder','3 números','R$ 97', li('3 números · R$ 32,33 cada')+li('Número extra R$ 39,90')+F_ALL.map(li).join(''), true)}
-    ${PL('Constructor','10 números · R$ 24,70 por número','R$ 247','')}
-    ${PL('Agência','preço combinado por volume','sob medida','')}
+    ${PL('API','sem agente · R$ 37 por número','R$ 37','')}
+    ${PL('Agentes 1','1 número com agente · 1.000 clientes','R$ 97','')}
+    ${PL('Agentes 3','3 números','R$ 197', li('3 números com agente · R$ 65,67 cada')+li('3.000 clientes atendidos por mês')+li('Número extra R$ 65,67')+li('Consulta o seu sistema, agenda, leads e etiquetas')+li('Histórico de 7 dias; 30 ou 90 como adicional'), true)}
+    ${PL('Agentes 10','10 números · R$ 49,70 por número','R$ 497','')}
+    ${PL('Agência','modelo de ponta · preço combinado','sob medida','')}
   </div></div>${askb()}</div><div class="ptag">Tabela vira lista</div></div>
 </div>`));
 // S1 · formulário
@@ -231,16 +240,17 @@ B.push(`<div><div class="blabel">S3 · Site · CTA por fase <span>— a mesma p�
 // S4 · recomendador
 B.push(`<div><div class="blabel">S4 · Site · recomendador de plano <span>— a conta é sempre o total do mês; o destaque vai para o plano que sai mais barato</span></div><div class="sheet">
   ${S('1 número','O mínimo. O botão de menos fica desligado.', reco(1))}
-  ${S('2 números','Solo + 1 extra ainda sai mais barato que o Builder. A partir de 3, o Builder vence.', reco(2))}
-  ${S('4 números','Builder + 1 extra. Mostra quanto economiza frente ao Constructor.', reco(4))}
-  ${S('7 números','A virada: o Constructor passa a sair mais barato que o Builder com extras.', reco(7))}
-  ${S('12 números','Constructor + extras, e o convite para conversar sobre o Agência.', reco(12))}
-  ${S('50+ números','Agência. O botão abre o chat vendedor no modo lead (como no quadro 04).', reco(50))}
+  ${S('2 números','Agentes 1 + 1 extra (R$ 194) ainda sai mais barato que o Agentes 3 (R$ 197). A partir de 3, o Agentes 3 vence.', reco(2))}
+  ${S('4 números','Agentes 3 + 1 extra. Mostra quanto economiza frente ao Agentes 10.', reco(4))}
+  ${S('8 números','A virada: o Agentes 10 (R$ 497) passa a sair mais barato que o Agentes 3 com 5 extras.', reco(8))}
+  ${S('12 números','Agentes 10 + 2 extras.', reco(12))}
+  ${S('Sem agente','Desligou "Com agente": a conta vira API por número, com a lembrança do agente.', reco(3, false))}
+  ${S('16+ números','Agência. O botão abre o chat vendedor no modo lead (como no quadro 04).', reco(16))}
 </div></div>`);
 
 document.getElementById('boards').innerHTML = `<div class="cover"><h1>Site · landing, lista de espera e preços</h1>
 <p>Fase 1 do lançamento (D-66): o site existe para encher a lista de espera. Sem logo do WhatsApp e sem promessa de disparo em massa (D-64). O chat vendedor é o painel do suporte sem ferramentas de conta (D-41).</p>
-<p><b>Direção C, bento editorial (2026-12-10):</b> fundo branco, título gigante com o mascote dentro, blocos de cor no lugar das grades de cards, faixa preta para o público e faixa caramelo no fechamento. A paleta (<code>--site-*</code>) vale só para o site.</p><p><b>Uma página só:</b> hero, bento, para quem é, perguntas, preços com comparativo, perguntas de cobrança, fechamento e rodapé. "Preços" no menu rola até a seção.</p><p><b>Decisões aplicadas:</b> só o e-mail no hero; ao enviar, o campo vira a mensagem de sucesso sem mover nada · tabela de planos da D-09, extra da D-10, extras de agência "em breve" (D-68) · o chat responde com honestidade se perguntarem se é a API oficial · aceite de e-mail obrigatório e desmarcado.</p></div>` + B.join('');
+<p><b>Direção C, bento editorial (2026-12-10):</b> fundo branco, título gigante com o mascote dentro, blocos de cor no lugar das grades de cards, faixa preta para o público e faixa caramelo no fechamento. A paleta (<code>--site-*</code>) vale só para o site.</p><p><b>Uma página só:</b> hero, bento, para quem é, perguntas, preços com comparativo, perguntas de cobrança, fechamento e rodapé. "Preços" no menu rola até a seção.</p><p><b>Decisões aplicadas:</b> só o e-mail no hero; ao enviar, o campo vira a mensagem de sucesso sem mover nada · escada da D-133 (API por número; Agentes 1, 3 e 10; Agência sob consulta), extra ao unitário do plano (D-134), recursos por degrau (D-135), franquia de clientes atendidos (D-136), histórico de 7 dias com adicionais (D-140), extras de agência "em breve" (D-68) · o chat responde com honestidade se perguntarem se é a API oficial · aceite de e-mail obrigatório e desmarcado.</p></div>` + B.join('');
 </script>
 </body>
 </html>

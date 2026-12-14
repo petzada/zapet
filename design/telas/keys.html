@@ -53,7 +53,7 @@ const head = (btn=`<button class="btn pri">${ic('plus')}Nova key</button>`, p='C
 const more = `<button class="btn gho sm icon" aria-label="Ações da key">${ic('more')}</button>`;
 const k = ({nm, sub, pre, type='live', used, cls=''}) => `<div class="k ${cls}"><div style="min-width:0"><div class="nm">${nm}</div><div class="sub">${sub}</div></div><code>${pre}…</code><div class="used">${used}</div>${cls.includes('off')?'<span></span>':more}</div>`;
 const warn = t => `<span class="warn">${ic('alert')}${t}</span>`;
-const LIVE = side({project:'Todos os projetos', active:'keys', mode:'live', plan:'Constructor · 12 instâncias'});
+const LIVE = side({project:'Todos os projetos', active:'keys', mode:'live', plan:'Agentes 10 · 12 instâncias'});
 const B = [];
 
 const LOJA = [
@@ -90,7 +90,7 @@ B.push(board('03','key recém-criada','revelação única em modal; fechar pede 
   <div class="foot"><span style="flex:1"></span><button class="btn pri">Já copiei</button></div></div></div></div>`));
 
 // 04 sem key de produção (trial)
-B.push(board('04','sem key de produção','no trial, a lista de produção começa vazia e explica a diferença', `<div class="app">${side({active:'keys', mode:'live', plan:'Solo · trial até 16/12'})}<div class="main">${head(`<button class="btn sec">${ic('plus')}Nova key</button>`)}
+B.push(board('04','sem key de produção','no trial, a lista de produção começa vazia e explica a diferença', `<div class="app">${side({active:'keys', mode:'live', plan:'API · trial até 16/12'})}<div class="main">${head(`<button class="btn sec">${ic('plus')}Nova key</button>`)}
   <div class="card" style="flex:1;display:grid;place-items:center"><div class="empty" style="box-shadow:none"><img class="sm" src="../mascote/espiando.png" alt=""><h3>Crie sua primeira key de produção</h3><p>Ela funciona com a instância real "Meu WhatsApp". A key de teste continua valendo no modo Teste.</p><div class="acts"><button class="btn pri">${ic('plus')}Criar key de produção</button></div></div></div></div></div>`));
 
 // 05 carregando

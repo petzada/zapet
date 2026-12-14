@@ -121,7 +121,7 @@ const events = `
   <div class="ev"><span class="t">14:29:40</span><span class="n"><code>message.received</code>Atendimento Delivery · João: "Quero 2 pizzas"</span><span class="r err">500</span></div>
   <div class="ev"><span class="t">14:29:02</span><span class="n"><code>message.sent</code>Cobrança Automática → +55 41 99654-3210</span><span class="r ok">200</span></div>
   <div class="ev"><span class="t">14:28:47</span><span class="n"><code>message.received</code>Loja Centro · +55 11 94444-2222: [imagem]</span><span class="r ok">200</span></div>`;
-const dayView = (banner='') => `<div class="app">${side({project:'Todos os projetos', mode:'live', plan:'Constructor · 12 de 10 instâncias', badge:2})}<div class="main">${banner}
+const dayView = (banner='') => `<div class="app">${side({project:'Todos os projetos', mode:'live', plan:'Agentes 10 · 12 de 10 instâncias', badge:2})}<div class="main">${banner}
   <div class="head"><div><h2>Boa tarde, Rafaela</h2><p>2 instâncias precisam de você. As outras 10 estão de pé.</p></div><div class="ha"><button class="btn pri">${ic('plus')}Nova instância</button></div></div>
   <div class="metrics">
     <div class="metric"><div class="ml">Enviadas hoje</div><div class="mv">1.604</div><div class="md">+18% que ontem</div></div>
@@ -136,7 +136,7 @@ const dayView = (banner='') => `<div class="app">${side({project:'Todos os proje
 B.push(board('05','visão do dia','onboarding concluído, produção, 12 instâncias (2 extras), estados mistos e nomes longos', dayView()));
 
 // 06 suspensa
-B.push(board('06','conta suspensa','D2 da régua (D-42): API pausada, instâncias seguem conectadas; a ação é pagar', dayView(`<div class="banner err"><span class="bt"><b>API pausada por falta de pagamento.</b> Seu app recebe 402 e os webhooks estão parados. Os números seguem conectados até 14/12.</span><span class="ba"><button class="btn dan sm">Pagar R$ 326,80</button></span></div>`)
+B.push(board('06','conta suspensa','D2 da régua (D-42): API pausada, instâncias seguem conectadas; a ação é pagar', dayView(`<div class="banner err"><span class="bt"><b>API pausada por falta de pagamento.</b> Seu app recebe 402 e os webhooks estão parados. Os números seguem conectados até 14/12.</span><span class="ba"><button class="btn dan sm">Pagar R$ 606,30</button></span></div>`)
   .replace('<button class="btn pri">'+ic('plus')+'Nova instância</button>','<button class="btn sec d">'+ic('plus')+'Nova instância</button>')
   .replace('2 instâncias precisam de você. As outras 10 estão de pé.','Pague para voltar a enviar e receber. Nada foi apagado.')));
 
