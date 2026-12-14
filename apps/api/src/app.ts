@@ -6,7 +6,14 @@ import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/f
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { routePath } from 'hono/route';
+import {
+  BENCH_WINDOW_BUCKET,
+  BENCH_WINDOW_POLICY,
+  parseBenchInput,
+  runBench,
+} from './agents/bancada/bench.js';
 import { agentsRoutes } from './agents/routes.js';
+import { type AgentModel, anthropicModelFromEnv } from './agents/runtime/model.js';
 import { CALENDAR_CALLBACK_PATH } from './agents/tools/calendar.js';
 import { type AgentToolsOptions, calendarCallbackRoutes } from './agents/tools/routes.js';
 import { type AuthDeps, authRoutes } from './auth/routes.js';
@@ -44,6 +51,7 @@ import { blockBrowserRequests } from './middleware/browser-block.js';
 import { panelCors } from './middleware/panel-cors.js';
 import { siteCors } from './middleware/site-cors.js';
 import { projectsRoutes } from './projects/routes.js';
+import { rateLimitFromEnv } from './ratelimit/client.js';
 import { generateRequestId } from './request-id.js';
 import { type ErrorReporter, sentryReporter } from './sentry.js';
 import { brandRoutes } from './team/brand-routes.js';
@@ -101,6 +109,12 @@ export interface AppDeps {
   readonly agentTools?: AgentToolsOptions;
   /** Membros de time e marca do link (F7-02): envio do convite e Cloudflare, falsos nos testes. */
   readonly team?: TeamRoutesOptions & TeamInviteRoutesOptions;
+  /** Bancada de custo do agente (F8-10): nos testes, o modelo falso no lugar da API real. */
+  readonly agentBench?: {
+    readonly model?: (env: Env) => AgentModel | null;
+    /** Teto por janela. Padrão: o binding `RATE_LIMIT`; sem ele (testes de rota), não limita. */
+    readonly rateLimit?: RateLimiter | null;
+  };
 }
 
 /** Rota interna da lista de espera, chamada pelo site direto do navegador (F1-03). */
@@ -344,12 +358,36 @@ export function createApp(
   // Sem `DEBUG_TOKEN` configurado, ou com o token errado, é indistinguível de uma rota que
   // não existe.
   app.get('/_debug/sentry', async (c) => {
-    const token = c.env?.DEBUG_TOKEN?.trim();
-    const authorization = c.req.header('Authorization') ?? '';
-    if (!token || !(await safeEqual(authorization, `Bearer ${token}`))) {
-      throw routeNotFound(c.req.method, c.req.path);
-    }
+    await requireDebugToken(c.env, c.req.header('Authorization'), c.req.method, c.req.path);
     throw new Error(DEBUG_ERROR_MESSAGE);
+  });
+
+  // Rota interna, fora do contrato público: bancada de custo do agente (F8-10, D-136). Roda
+  // conversas sintéticas contra o modelo real (a chave só existe aqui, como secret do Worker),
+  // com teto duro de chamadas por requisição. Mesmo portão da `/_debug/sentry`.
+  app.post('/_debug/agent-bench', async (c) => {
+    await requireDebugToken(c.env, c.req.header('Authorization'), c.req.method, c.req.path);
+    const input = parseBenchInput(await c.req.text());
+    const env = c.env ?? {};
+    const limiter =
+      deps.agentBench?.rateLimit !== undefined
+        ? deps.agentBench.rateLimit
+        : rateLimitFromEnv(c.env);
+    await limitBenchWindow(limiter);
+    const modelId =
+      input.tier === 'premium' ? env.AGENT_PREMIUM_MODEL?.trim() : env.AGENT_MODEL?.trim();
+    const model = deps.agentBench?.model ? deps.agentBench.model(env) : anthropicModelFromEnv(env);
+    if (!modelId || !model) {
+      throw new ApiError('invalid_request', {
+        detail:
+          input.tier === 'premium'
+            ? 'O modelo de ponta não está configurado neste Worker.'
+            : 'A chave da Anthropic ou o modelo da linha Agentes não está configurado neste Worker.',
+      });
+    }
+    const result = await runBench(model, modelId, input);
+    c.header('Cache-Control', 'no-store');
+    return c.json(result);
   });
 
   app.notFound((c) => {
@@ -441,6 +479,42 @@ function routeNotFound(method: string, path: string): ApiError {
 /** Se o middleware nem chegou a rodar, o erro ainda sai com um `request_id` válido. */
 function requestIdOf(value: string | undefined): string {
   return value ?? generateRequestId();
+}
+
+/**
+ * Teto por janela da bancada (um balde global). Ao contrário das rotas públicas, fecha se o DO
+ * falhar: aqui cada requisição gasta dinheiro de verdade.
+ */
+async function limitBenchWindow(limiter: RateLimiter | null): Promise<void> {
+  if (!limiter) return;
+  let allowed = false;
+  let retryAfter = 60;
+  try {
+    const decision = await limiter.consume(BENCH_WINDOW_BUCKET, BENCH_WINDOW_POLICY);
+    allowed = decision.allowed;
+    retryAfter = decision.retryAfter ?? retryAfter;
+  } catch {
+    allowed = false;
+  }
+  if (allowed) return;
+  throw new ApiError('rate_limited', {
+    detail: 'A bancada chegou ao teto de requisições por hora.',
+    hint: 'Espere o tempo do header Retry-After e tente de novo.',
+    retryAfter,
+  });
+}
+
+/** Portão das rotas `/_debug/*`: sem `DEBUG_TOKEN` ou com o token errado, é um 404 comum. */
+async function requireDebugToken(
+  env: Env | undefined,
+  authorization: string | undefined,
+  method: string,
+  path: string,
+): Promise<void> {
+  const token = env?.DEBUG_TOKEN?.trim();
+  if (!token || !(await safeEqual(authorization ?? '', `Bearer ${token}`))) {
+    throw routeNotFound(method, path);
+  }
 }
 
 /** Compara dois segredos em tempo constante (compara os SHA-256, que têm o mesmo tamanho). */
