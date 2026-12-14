@@ -171,9 +171,21 @@ export function scrubText(text: string): string {
     .map((part, i) => {
       // O host de uma URL (`https://host/...`) fica: não é dado do cliente.
       const isHost = i >= 2 && parts[i - 1] === '' && /:$/.test(parts[i - 2] ?? '');
-      return !isHost && isSecretLike(part) ? REDACTED : part;
+      if (isHost) return part;
+      return isSecretLike(part) || isShortToken(part, parts[i - 1]) ? REDACTED : part;
     })
     .join('/');
+}
+
+/**
+ * Rotas conhecidas cujo trecho seguinte é um segredo curto que o teste de forma não pega
+ * (ex.: o código do CLI, 8 consoantes, em `/dashboard/cli-login/:code`). Vale para o path
+ * real; o padrão da rota (`:code`) fica.
+ */
+const SHORT_TOKEN_AFTER = new Set(['cli-login']);
+
+function isShortToken(part: string, previous: string | undefined): boolean {
+  return part.length > 0 && !part.startsWith(':') && SHORT_TOKEN_AFTER.has(previous ?? '');
 }
 
 function isSecretLike(part: string): boolean {

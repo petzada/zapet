@@ -225,6 +225,20 @@ describe('scrubSpan', () => {
     );
   });
 
+  it('código curto do CLI no path vira :redacted; o padrão da rota fica', () => {
+    const scrubbed = scrubSpan(
+      span({
+        name: 'POST /dashboard/cli-login/BCDFGHJK/approve',
+        attributes: { 'url.path': '/dashboard/cli-login/BCDF-GHJK' },
+      }),
+    );
+    expect(scrubbed.name).toBe(`POST /dashboard/cli-login/${REDACTED}/approve`);
+    expect(scrubbed.attributes).toMatchObject({ 'url.path': `/dashboard/cli-login/${REDACTED}` });
+    expect(scrubSpan(span({ name: 'GET /dashboard/cli-login/:code' })).name).toBe(
+      'GET /dashboard/cli-login/:code',
+    );
+  });
+
   it('tira corpo, headers fora da lista, usuário, IP e consulta de banco', () => {
     const scrubbed = scrubSpan(
       span({
