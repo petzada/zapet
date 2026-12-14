@@ -571,7 +571,8 @@ describe('agente: ferramentas (F8-05)', { timeout: 120_000 }, () => {
 
     const logText = JSON.stringify(logs);
     expect(logText).not.toContain(CUSTOMER_TOKEN);
-    expect(logText).not.toContain('4821');
+    // Com o espaço: ids aleatórios do log (base62) nunca têm, então '4821' sozinho dava falso positivo.
+    expect(logText).not.toContain('pedido 4821');
     expect(logText).not.toContain(CONTACT_DIGITS);
   });
 
