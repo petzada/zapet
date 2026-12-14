@@ -10,7 +10,7 @@ interface ImportMetaEnv {
   readonly VITE_PRIVACY_URL?: string;
   /** Sitekey pública do Cloudflare Turnstile (D-101). Obrigatória fora do modo com dados falsos. */
   readonly VITE_TURNSTILE_SITE_KEY?: string;
-  /** Só em desenvolvimento: `sandbox` ou `live` abre a casca com dados falsos; `entrada`, a Entrada; `primeiro-acesso`, as duas perguntas. */
+  /** Só em desenvolvimento: `sandbox` ou `live` abre a casca com dados falsos; `entrada`, a Entrada; `primeiro-acesso`, as duas perguntas; `membro-removido`, o aceite recusado no beta fechado. */
   readonly VITE_FAKE_SESSION?: string;
   /** Só com `VITE_FAKE_SESSION`: `producao` abre o Início no passo 5 (número real já conectado). */
   readonly VITE_FAKE_INICIO?: string;

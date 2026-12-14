@@ -244,7 +244,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
   - Tabelas de alto volume (`messages`, `webhook_deliveries`, `events`) **particionadas por mês**. A retenção vira `DROP PARTITION`.
   - **RLS por `tenant_id`** como segunda barreira, além do filtro na aplicação. *(D-121: via `SET LOCAL` dentro de transação, com role que não é dona das tabelas.)*
   - ~~Branching do PlanetScale para migrations seguras.~~ *(10/12/2026: a branch nasce vazia e não faz merge de schema; migrations rodam por script no CI, D-109.)*
-- **D-57 · Auth: Better Auth** (adapter Postgres), Google + link mágico (D-30), organizações/membros para os planos Constructor+ (D-16). API keys (`zp_live_`/`zp_test_`) gravadas como hash, com prefixo visível.
+- **D-57 · Auth: Better Auth** (adapter Postgres), Google + link mágico (D-30), organizações/membros para os planos Constructor+ (D-16). API keys (`zp_live_`/`zp_test_`) gravadas como hash, com prefixo visível. O cookie da sessão é host-only em `api.zapet.dev` (sem `Domain`): o painel chama a API com credenciais e não precisa dele, e com `Domain=zapet.dev` ele iria para os endereços das agências em `<slug>.zapet.dev` (D-14). O secret `AUTH_COOKIE_DOMAIN` ficou só para apagar o cookie antigo de domínio na transição.
 - **D-58 · Frontend: Vite + React na Cloudflare (Workers Static Assets).**
   - **Painel** (`app.zapet.dev`): SPA Vite + React.
   - **Site + doc** (`zapet.dev`, `docs.zapet.dev`): **React Router v7 com prerender** (HTML completo para SEO e crawlers de IA). Fumadocs roda sobre ele, e a referência da API sai do Scalar.
@@ -353,7 +353,7 @@ zapet/
 
 - **D-95 · Avisos só por e-mail no MVP:** trial (D5/D6), cobrança (D0/D2/D5/D25) e avisos da D-83 vão só por e-mail e banner. Corrige a D-08 e a D-42. As versões de WhatsApp desenhadas em `emails.html` ficam guardadas para depois. Motivo: uma regra só, e o número de founder (D-82) não fica exposto a volume.
 - **D-96 · E-mail transacional: MillionSend.** Remetente `avisos@zapet.dev` (DESIGN.md). O adapter fica em `packages/emails`, atrás de uma interface, com fake nos testes.
-- **D-97 · Beta fechado por convite por e-mail:** o fundador escolhe as pessoas da lista no admin; cada uma recebe um link de cadastro válido só para aquele e-mail. O cadastro fica fechado para os demais; "Pedir convite" grava na mesma lista. No lançamento aberto, o cadastro abre.
+- **D-97 · Beta fechado por convite por e-mail:** o fundador escolhe as pessoas da lista no admin; cada uma recebe um link de cadastro válido só para aquele e-mail. O cadastro fica fechado para os demais; "Pedir convite" grava na mesma lista. No lançamento aberto, o cadastro abre. O convite de time (F7-02) só dá entrada na conta de quem convidou: conta própria no beta exige convite do beta, então quem foi removido do time (ou não aceitou o convite) não cria conta sozinho.
 - **D-98 · Sem mês grátis de Fundador:** o beta usa o trial normal de 7 dias com cartão ou Pix (D-08). Substitui o bônus da D-66. O site e o checkout não falam em bônus nem em cupom.
 - **D-99 · Lista de espera só com e-mail:** as perguntas "o que está construindo" e "com qual ferramenta" ficam no 1º acesso do painel (D-32), sem dado duplicado.
 - **D-100 · Chat vendedor do site depois:** a lista de espera vai ao ar só com o formulário; o chat vendedor (D-41) entra com o agente de suporte (fase F6 do plano). O botão "Dúvidas? Pergunte" fica escondido até lá.

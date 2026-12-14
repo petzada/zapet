@@ -39,6 +39,8 @@ interface FakeUser {
   readonly email: string;
   name: string;
   accepted: { version: string; at: string } | null;
+  /** Identidade sem convite do beta (ex.: removida do time): não ganha conta própria. */
+  noBetaInvite?: boolean;
 }
 
 interface FakeLink {
@@ -86,6 +88,11 @@ export interface FakeAuthServerOptions {
   }[];
   /** E-mails que já têm conta (com os termos aceitos). */
   readonly accounts?: readonly string[];
+  /**
+   * E-mails com identidade de login, mas sem conta e sem convite do beta (ex.: removidos do time,
+   * F7-02): com o cadastro fechado, `POST /auth/terms` recusa com `invite_required`.
+   */
+  readonly identities?: readonly string[];
   /** E-mails que já estão na lista de espera, com a data de entrada. */
   readonly waitlist?: Readonly<Record<string, string>>;
   /** `GET /auth/signup/status` responde 500. */
@@ -171,6 +178,16 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
       email,
       name: '',
       accepted: { version: FAKE_TERMS_VERSION, at: '2026-12-01T12:00:00.000Z' },
+    });
+  }
+
+  for (const email of options.identities ?? []) {
+    users.set(email, {
+      id: `usr_fake_identidade_${users.size + 1}`,
+      email,
+      name: '',
+      accepted: null,
+      noBetaInvite: true,
     });
   }
 
@@ -324,6 +341,10 @@ export function createFakeAuthServer(options: FakeAuthServerOptions = {}): FakeA
       if (options.termsFail) return problem(500, 'internal_error', 'Falha simulada.');
       if (body?.terms_accepted !== true || body.terms_version !== FAKE_TERMS_VERSION) {
         return problem(422, 'validation_failed', 'É preciso aceitar os termos de uso.');
+      }
+      // Mesma trava do `provisionGatedAccount` da API: sem conta e sem convite do beta.
+      if (!signupOpen && !session.accepted && session.noBetaInvite && !openInvite(session.email)) {
+        return signupRefused('invite_required');
       }
       if (session.accepted?.version !== FAKE_TERMS_VERSION) {
         session.accepted = { version: FAKE_TERMS_VERSION, at: new Date().toISOString() };

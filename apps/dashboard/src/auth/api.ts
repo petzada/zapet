@@ -113,6 +113,17 @@ export class AuthRequestError extends Error {
   }
 }
 
+/**
+ * O aceite dos termos não virou conta: no beta fechado, quem não tem convite do beta (ex.: foi
+ * removido do time) não ganha conta própria (`invite_required` no `Zapet-Signup-Error`).
+ */
+export class NoAccountError extends Error {
+  constructor() {
+    super('Sem convite do beta para criar conta própria.');
+    this.name = 'NoAccountError';
+  }
+}
+
 /** Espera padrão quando a API não diz quanto falta. */
 const DEFAULT_RETRY_AFTER_SECONDS = 60;
 
@@ -166,6 +177,7 @@ export function createAuthApi(options: AuthApiOptions): AuthApi {
         terms_accepted: true,
         terms_version: termsVersion,
       });
+      if (signupRefusal(response)?.reason === 'invite_required') throw new NoAccountError();
       if (!response.ok) throw new AuthRequestError(response.status);
       return (await response.json()) as Me;
     },

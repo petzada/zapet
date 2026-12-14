@@ -23,7 +23,7 @@ import {
   paths,
   type SessionApi,
 } from '../shell';
-import type { AuthApi, CallbackUrls, SignupStatus } from './api';
+import { type AuthApi, type CallbackUrls, NoAccountError, type SignupStatus } from './api';
 import { ClosedCard, type ClosedReason, type InviteRequestOutcome, RequestedCard } from './beta';
 import {
   type CardProblem,
@@ -322,7 +322,16 @@ export function Entrada({ services }: { readonly services: EntradaServices }) {
     }
     let updated = me;
     if (!me.account || me.terms.needs_acceptance) {
-      updated = await services.auth.acceptTerms(me.terms.current_version);
+      try {
+        updated = await services.auth.acceptTerms(me.terms.current_version);
+      } catch (error) {
+        // Beta fechado: identidade sem conta e sem convite do beta (ex.: removida do time).
+        if (error instanceof NoAccountError) {
+          setView({ kind: 'closed', reason: 'no_account', email: me.user.email });
+          return;
+        }
+        throw error;
+      }
       if (!updated.account || updated.terms.needs_acceptance) {
         throw new Error('O aceite dos termos não foi gravado.');
       }

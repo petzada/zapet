@@ -12,7 +12,10 @@
 //   wrangler secret put TURNSTILE_SECRET_KEY  (obrigatório: secret do widget do cadastro)
 //   wrangler secret put BETTER_AUTH_URL       (origem pública da API; sem ele, a da requisição)
 //   wrangler secret put AUTH_TRUSTED_ORIGINS  (origens do painel, separadas por vírgula)
-//   wrangler secret put AUTH_COOKIE_DOMAIN    (opcional: cookie dividido com o painel)
+//   wrangler secret put AUTH_COOKIE_DOMAIN    (transição: o cookie da sessão é host-only na API e
+//                                              não vai para <slug>.zapet.dev; com ele, entrar,
+//                                              sair e GET /auth/me apagam o cookie velho de
+//                                              Domain=<valor>. Apagar 30 dias após o deploy)
 //   wrangler secret put GOOGLE_CLIENT_ID      (opcional: com o de baixo, liga o Google)
 //   wrangler secret put GOOGLE_CLIENT_SECRET
 //

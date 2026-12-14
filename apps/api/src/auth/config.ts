@@ -14,8 +14,11 @@ export interface AuthConfig {
   readonly trustedOrigins: readonly string[];
   readonly turnstileSecret: string;
   readonly connectionString: string;
-  /** Domínio do cookie de sessão, para dividir entre `api.` e o painel. Opcional. */
-  readonly cookieDomain: string | undefined;
+  /**
+   * Domínio do cookie de sessão antigo (`AUTH_COOKIE_DOMAIN`), só para apagá-lo na transição: o
+   * cookie novo é host-only na API (`legacy-cookies.ts`). Opcional.
+   */
+  readonly legacyCookieDomain: string | undefined;
   /** Página de autorização do MCP (F5-03), se `MCP_AUTHORIZE_URL` vier configurado. */
   readonly mcpAuthorizeUrl: string | undefined;
   /** Google só liga com os dois secrets. */
@@ -46,7 +49,7 @@ export function authConfigFromEnv(env: Env | undefined, requestUrl: string): Aut
     trustedOrigins: [baseURL, ...splitList(env.AUTH_TRUSTED_ORIGINS)],
     turnstileSecret,
     connectionString,
-    cookieDomain: env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
+    legacyCookieDomain: env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
     mcpAuthorizeUrl: env.MCP_AUTHORIZE_URL?.trim() || undefined,
     google:
       googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret } : undefined,

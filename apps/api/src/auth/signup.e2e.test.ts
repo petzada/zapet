@@ -407,6 +407,111 @@ describe('E2E: cadastro por link mágico (F2-01)', () => {
     expect(body.terms.accepted_version).toBe(CURRENT_TERMS_VERSION);
   });
 
+  it('cookie da sessão é host-only; com AUTH_COOKIE_DOMAIN, entrar, /auth/me e sair apagam o velho', async () => {
+    const legacyEnv: Env = { ...env, AUTH_COOKIE_DOMAIN: 'zapet.test' };
+    const expiresLegacy = (cookies: string[], name: string) =>
+      cookies.some(
+        (c) =>
+          c.startsWith(`${name}=;`) && c.includes('Domain=zapet.test') && c.includes('Max-Age=0'),
+      );
+    const email = 'cookie@exemplo.test';
+    expect((await signup(validSignup(email), legacyEnv)).status).toBe(202);
+    const message = mailer.outbox.findLast((m) => m.to === email);
+    const link = new URL(String(message?.url));
+
+    // Entrar: o cookie novo não tem `Domain` (não vai para <slug>.zapet.dev) e o velho expira.
+    const verified = await request(
+      `${link.pathname}${link.search}`,
+      { redirect: 'manual' },
+      legacyEnv,
+    );
+    expect(verified.status).toBe(302);
+    const loginCookies = verified.headers.getSetCookie();
+    const sessionCookie = loginCookies.find(
+      (c) => c.startsWith('better-auth.session_token=') && !c.includes('Max-Age=0'),
+    );
+    expect(sessionCookie).toBeDefined();
+    expect(sessionCookie).not.toMatch(/domain=/i);
+    expect(expiresLegacy(loginCookies, 'better-auth.session_token')).toBe(true);
+    const session = String(sessionCookie).split(';')[0] ?? '';
+    const value = session.slice(session.indexOf('=') + 1);
+
+    // Quem ainda tem o cookie velho (mesmo nome, de domínio) e abre o painel: `/auth/me` regrava a
+    // sessão como host-only, com o mesmo valor, e expira a de domínio. O navegador manda o mais
+    // antigo primeiro, e é ele que vale (para o Better Auth e para a regravação).
+    const migrated = await request(
+      '/auth/me',
+      { headers: { Cookie: `${session}; better-auth.session_token=outro` } },
+      legacyEnv,
+    );
+    expect(migrated.status).toBe(200);
+    const meCookies = migrated.headers.getSetCookie();
+    const rewritten = meCookies.find(
+      (c) => c.startsWith('better-auth.session_token=') && !c.includes('Max-Age=0'),
+    );
+    expect(rewritten?.split(';')[0]).toBe(session);
+    expect(rewritten).not.toMatch(/domain=/i);
+    expect(rewritten).toContain('HttpOnly');
+    expect(Number(/Max-Age=(\d+)/.exec(String(rewritten))?.[1])).toBeGreaterThan(0);
+    expect(expiresLegacy(meCookies, 'better-auth.session_token')).toBe(true);
+    expect(expiresLegacy(meCookies, 'zapet_signup_consent')).toBe(true);
+    expect(value).not.toBe('');
+
+    // Sem o secret, `/auth/me` não mexe em cookie nenhum.
+    const plain = await request('/auth/me', { headers: { Cookie: session } });
+    expect(plain.headers.getSetCookie()).toEqual([]);
+
+    // Sair: expira o host-only (Better Auth) e o velho de domínio.
+    const signedOut = await request(
+      '/auth/sign-out',
+      {
+        method: 'POST',
+        headers: { Cookie: session, Origin: BASE, 'Content-Type': 'application/json' },
+        body: '{}',
+      },
+      legacyEnv,
+    );
+    expect(signedOut.status).toBe(200);
+    const outCookies = signedOut.headers.getSetCookie();
+    expect(
+      outCookies.some(
+        (c) =>
+          c.startsWith('better-auth.session_token=') &&
+          c.includes('Max-Age=0') &&
+          !/domain=/i.test(c),
+      ),
+    ).toBe(true);
+    for (const name of [
+      'better-auth.session_token',
+      'better-auth.session_data',
+      'better-auth.dont_remember',
+    ]) {
+      expect(expiresLegacy(outCookies, name)).toBe(true);
+    }
+    expect((await request('/auth/me', { headers: { Cookie: session } })).status).toBe(401);
+
+    // O cookie do aceite (Google) também nasce host-only.
+    const google = await request(
+      '/auth/signup/google',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: BASE },
+        body: JSON.stringify({ ...validSignup('g@exemplo.test'), email: undefined }),
+      },
+      {
+        ...legacyEnv,
+        GOOGLE_CLIENT_ID: 'id-de-teste.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'segredo-de-teste',
+      },
+    );
+    expect(google.status).toBe(200);
+    const consent = google.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('zapet_signup_consent=') && !c.includes('Max-Age=0'));
+    expect(consent).toBeDefined();
+    expect(consent).not.toMatch(/domain=/i);
+  });
+
   it('limite de tentativas por IP vale mesmo com a instância criada por requisição', async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 7; i++) {

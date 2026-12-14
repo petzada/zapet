@@ -8,7 +8,7 @@ import { emailProblem } from './onboarding';
 import { CardBanner, Ext, InlineError, legalLinks, Mascot } from './parts';
 
 /** Por que a pessoa não pode criar conta agora. */
-export type ClosedReason = 'invite_required' | 'invite_invalid';
+export type ClosedReason = 'invite_required' | 'invite_invalid' | 'no_account';
 
 /** Resultado do "Pedir convite"; `offline` quando a chamada nem chegou na API. */
 export type InviteRequestOutcome = RequestInviteResult | { readonly status: 'offline' };
@@ -21,6 +21,10 @@ const closedText: Record<ClosedReason, { readonly title: string; readonly lead: 
   invite_invalid: {
     title: 'Este convite não vale mais',
     lead: 'Ele expirou, já foi usado ou foi trocado por um mais novo. Abra o convite mais recente ou peça outro.',
+  },
+  no_account: {
+    title: 'Você não faz parte de um time no Zapet',
+    lead: 'Seu acesso ao time foi removido ou o convite não foi aceito. Peça um convite novo a quem administra o time, ou peça o seu convite do beta para ter uma conta própria.',
   },
 };
 
