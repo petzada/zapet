@@ -17,6 +17,7 @@ import { CURRENT_TERMS_VERSION } from '../auth/terms.js';
 import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.js';
 import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnstile.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url).href);
 
@@ -140,6 +141,7 @@ describe('E2E no Worker local: status ao vivo da página de conexão (F3-05)', (
     worker = await unstable_dev(`${ROOT}src/live/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       vars: {
