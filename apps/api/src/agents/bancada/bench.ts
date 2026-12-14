@@ -10,6 +10,7 @@
 // Repositório público (D-133): o id do modelo de ponta nunca sai na resposta nem em log.
 import type Anthropic from '@anthropic-ai/sdk';
 import { ApiError } from '../../errors.js';
+import type { RateLimitPolicy } from '../../ratelimit/bucket.js';
 import type { AgentModel, ModelRequest } from '../runtime/model.js';
 import { buildRequest, type HistoryMessage } from '../runtime/prompt.js';
 import { emptyTokens, runModelLoop, type TokenCount } from '../runtime/run.js';
@@ -19,6 +20,14 @@ import { SCENARIO_IDS, SCENARIOS, type ScenarioId, syntheticKnowledge } from './
 
 /** Chamadas ao modelo por requisição, somando todos os cenários (inclui idas e voltas de ferramenta). */
 export const BENCH_MAX_CALLS = 40;
+/**
+ * Teto por janela, somando todas as requisições (um balde global no DO `RATE_LIMIT`): até 30
+ * requisições de uma vez (uma rodada padrão do script tem 25) e reposição de 30 por hora. Com o
+ * teto de chamadas, são no máximo 1.200 chamadas ao modelo por hora, mesmo com o token vazado.
+ */
+export const BENCH_WINDOW_POLICY: RateLimitPolicy = { rate: 30 / 3600, burst: 30 };
+/** Nome do balde global da bancada. */
+export const BENCH_WINDOW_BUCKET = 'ratelimit:debug:agent-bench';
 /** Tamanho máximo do corpo da requisição. */
 export const BENCH_MAX_BODY_BYTES = 1024;
 

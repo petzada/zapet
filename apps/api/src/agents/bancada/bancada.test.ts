@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../../app.js';
 import type { Env } from '../../env.js';
 import type { AgentModel, ModelRequest } from '../runtime/model.js';
-import { BENCH_MAX_BODY_BYTES, BENCH_MAX_CALLS, type BenchResult, runBench } from './bench.js';
+import {
+  BENCH_MAX_BODY_BYTES,
+  BENCH_MAX_CALLS,
+  BENCH_WINDOW_BUCKET,
+  BENCH_WINDOW_POLICY,
+  type BenchResult,
+  runBench,
+} from './bench.js';
 import { DEFAULT_PLANS, renderReport, stat } from './report.js';
 import { SCENARIOS } from './scenarios.js';
 
@@ -176,6 +183,72 @@ describe('POST /_debug/agent-bench (F8-10)', () => {
     const response = await bench({ scenarios: ['curta'], tier: 'premium' });
     expect(response.status).toBe(400);
     expect(model.requests).toHaveLength(0);
+  });
+
+  it('sem ANTHROPIC_API_KEY: 400 com texto claro, sem stack nem id de modelo', async () => {
+    const app = createApp({
+      reporter: { bindRequest: () => {}, capture: () => {} },
+      logger: () => {},
+    });
+    const response = await app.request(
+      '/_debug/agent-bench',
+      { method: 'POST', headers: { Authorization: `Bearer ${DEBUG_TOKEN}` } },
+      ENV,
+    );
+    const text = await response.text();
+    expect(response.status).toBe(400);
+    expect(JSON.parse(text)).toMatchObject({ code: 'invalid_request' });
+    expect(text).toContain('chave da Anthropic');
+    expect(text).not.toMatch(/at \w+ \(|\.ts:\d+/);
+    expect(text).not.toContain(PREMIUM);
+  });
+
+  it('teto por janela: balde global; recusado ou DO fora do ar, 429 sem chamar o modelo', async () => {
+    const model = new FakeModel();
+    const calls: { name: string; policy: unknown }[] = [];
+    let mode: 'allow' | 'deny' | 'throw' = 'allow';
+    const app = createApp({
+      reporter: { bindRequest: () => {}, capture: () => {} },
+      logger: () => {},
+      agentBench: {
+        model: () => model,
+        rateLimit: {
+          consume: async (name, policy) => {
+            calls.push({ name, policy });
+            if (mode === 'throw') throw new Error('DO fora do ar');
+            const allowed = mode === 'allow';
+            return {
+              allowed,
+              limit: 30,
+              remaining: 0,
+              reset: 120,
+              ...(!allowed && { retryAfter: 120 }),
+            };
+          },
+        },
+      },
+    });
+    const post = () =>
+      app.request(
+        '/_debug/agent-bench',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${DEBUG_TOKEN}` },
+          body: JSON.stringify({ scenarios: ['curta'] }),
+        },
+        ENV,
+      );
+    expect((await post()).status).toBe(200);
+    expect(calls[0]).toEqual({ name: BENCH_WINDOW_BUCKET, policy: BENCH_WINDOW_POLICY });
+    const before = model.requests.length;
+    for (const m of ['deny', 'throw'] as const) {
+      mode = m;
+      const response = await post();
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).not.toBeNull();
+      expect(((await response.json()) as { code: string }).code).toBe('rate_limited');
+    }
+    expect(model.requests).toHaveLength(before);
   });
 
   it('limites do corpo: tamanho, campos, cenários desconhecidos ou repetidos', async () => {
