@@ -4,7 +4,7 @@ import { Landing } from '../site/Landing.tsx';
 
 const TITLE = 'Zapet · Seu app conversando no WhatsApp em 5 minutos';
 const DESCRIPTION =
-  'Uma API simples para o seu app mandar e receber mensagens no WhatsApp. Cole um prompt no Lovable, Bolt, Cursor ou Claude Code e a sua IA escreve o código. Entre na lista de espera do beta.';
+  'Uma API simples para o seu app mandar e receber mensagens no WhatsApp, e um agente de IA que responde por você. Cole um prompt no Lovable, Bolt, Cursor ou Claude Code e a sua IA escreve o código. Entre na lista de espera do beta.';
 const URL = `${SITE.siteUrl}/`;
 
 export const meta: MetaFunction = () => [

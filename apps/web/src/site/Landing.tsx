@@ -3,10 +3,15 @@ import comemorando from '@zapet/ui/mascote/comemorando.webp';
 import espiando from '@zapet/ui/mascote/espiando.webp';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AGENT_TILE,
+  API_PRICE,
+  AUDIENCE_PAGE_LIST,
+  AUDIENCE_PAGES,
   AUDIENCES,
   BILLING_FAQ,
   DEFAULT_AUDIENCE,
   FAQ,
+  HERO_TEXT,
   PROMPT,
   PROMPT_TAB,
   type Question,
@@ -19,8 +24,9 @@ import { WaitlistForm } from './WaitlistForm.tsx';
 import { WaitlistLink } from './WaitlistLink.tsx';
 
 /**
- * Landing do site (domínio em `config.ts`) na fase lista de espera (D-66): uma página só, na ordem do
- * quadro 01 de site.html. O botão "Dúvidas? Pergunte" e o chat vendedor entram na F6-04.
+ * Landing do site (domínio em `config.ts`) na fase lista de espera (D-66), na ordem do quadro 01 de
+ * site.html. As páginas por público (D-144) reaproveitam as peças daqui (`AudiencePage.tsx`).
+ * O botão "Dúvidas? Pergunte" e o chat vendedor entram na F6-04.
  */
 export function Landing() {
   return (
@@ -32,12 +38,7 @@ export function Landing() {
         <Audience />
         <FaqSection eyebrow="Perguntas frequentes" title="Antes de entrar na lista" items={FAQ} />
         <Pricing />
-        <FaqSection
-          eyebrow="Cobrança"
-          title="Perguntas sobre pagamento"
-          items={BILLING_FAQ}
-          flush
-        />
+        <BillingFaq />
         <Closing />
       </main>
       <Footer />
@@ -46,18 +47,19 @@ export function Landing() {
 }
 
 /** Link quando o destino existe; texto quando a página ainda não foi feita. */
-function MaybeLink({ href, children }: { href: string | undefined; children: ReactNode }) {
+export function MaybeLink({ href, children }: { href: string | undefined; children: ReactNode }) {
   return href === undefined ? <span>{children}</span> : <a href={href}>{children}</a>;
 }
 
-function Nav() {
+/** Menu do topo. Fora da landing, "Como funciona" leva para a seção da página inicial. */
+export function Nav({ home = true }: { home?: boolean }) {
   return (
     <header className="snav">
       <a className="wm" href="/" aria-label="Zapet, início">
         zapet
       </a>
       <nav className="lk" aria-label="Seções do site">
-        <a href={LINKS.how}>Como funciona</a>
+        <a href={home ? LINKS.how : `/${LINKS.how}`}>Como funciona</a>
         <a href={LINKS.pricing}>Preços</a>
         <MaybeLink href={LINKS.docs}>Documentação</MaybeLink>
       </nav>
@@ -94,16 +96,13 @@ function Hero() {
       </h1>
       <div className="srow">
         <WaitlistForm id={WAITLIST_ID} />
-        <p>
-          Uma API simples para mandar e receber mensagens. Cole um prompt no Lovable e a sua IA
-          escreve o código.
-        </p>
+        <p>{HERO_TEXT}</p>
       </div>
     </section>
   );
 }
 
-function PromptCode() {
+export function PromptCode() {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -182,21 +181,19 @@ function Bento() {
       </div>
       <div className="bk w2">
         <span className="big">
-          R$ 37<small> /mês por número</small>
+          {API_PRICE}
+          <small> /mês por número</small>
         </span>
         <p>
-          7 dias de teste com 1 número. Pix ou cartão, cancela em 1 clique.{' '}
+          Toda a API, sem agente. 7 dias de teste com 1 número. Pix ou cartão, cancela em 1 clique.{' '}
           <a className="bk-more" href={LINKS.pricing}>
             Ver planos ↓
           </a>
         </p>
       </div>
       <div className="bk soft w2">
-        <b>Tudo em todos os planos</b>
-        <p>
-          API, webhook, MCP, Inbox e Playground. Sem versão "lite": o plano muda só quantos números
-          você conecta.
-        </p>
+        <b>{AGENT_TILE.title}</b>
+        <p>{AGENT_TILE.text}</p>
       </div>
     </section>
   );
@@ -227,13 +224,23 @@ function Audience() {
       </div>
       <p className="use" aria-live="polite">
         {current?.use}
-        <small>{current?.plan}</small>
+        <small>
+          {current?.plan}
+          {current === undefined ? null : (
+            <>
+              {' · '}
+              <a href={AUDIENCE_PAGES[current.page].path}>
+                Ver a página {AUDIENCE_PAGES[current.page].short.toLowerCase()}
+              </a>
+            </>
+          )}
+        </small>
       </p>
     </section>
   );
 }
 
-function FaqSection({
+export function FaqSection({
   eyebrow,
   title,
   items,
@@ -266,11 +273,21 @@ function FaqSection({
   );
 }
 
-function Closing() {
+/** Perguntas de cobrança, logo depois dos preços. */
+export function BillingFaq() {
+  return (
+    <FaqSection eyebrow="Cobrança" title="Perguntas sobre pagamento" items={BILLING_FAQ} flush />
+  );
+}
+
+export function Closing() {
   return (
     <section className="sclose">
       <h2>Quer ser dos primeiros a usar?</h2>
-      <p>Chamamos a lista em turmas. Depois, 7 dias de teste e a partir de R$ 37/mês por número.</p>
+      <p>
+        Chamamos a lista em turmas. Depois, 7 dias de teste e a partir de {API_PRICE}/mês por
+        número.
+      </p>
       <WaitlistForm id={`${WAITLIST_ID}-fim`} />
       <img
         className="peek"
@@ -284,12 +301,17 @@ function Closing() {
   );
 }
 
-function Footer() {
+export function Footer() {
   return (
     <footer className="sfoot">
       <span className="wm">zapet</span>
       <span>© 2026 Zapet · Dados hospedados no Brasil</span>
       <div className="r">
+        {AUDIENCE_PAGE_LIST.map((page) => (
+          <a key={page.id} href={page.path}>
+            {page.short}
+          </a>
+        ))}
         <MaybeLink href={LINKS.terms}>Termos de uso</MaybeLink>
         <MaybeLink href={LINKS.privacy}>Privacidade</MaybeLink>
         <MaybeLink href={LINKS.contact}>Contato</MaybeLink>
