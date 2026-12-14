@@ -292,6 +292,8 @@ function Footer() {
       <div className="r">
         <MaybeLink href={LINKS.terms}>Termos de uso</MaybeLink>
         <MaybeLink href={LINKS.privacy}>Privacidade</MaybeLink>
+        <MaybeLink href={LINKS.dpa}>DPA</MaybeLink>
+        <MaybeLink href={LINKS.refund}>Reembolso</MaybeLink>
         <MaybeLink href={LINKS.contact}>Contato</MaybeLink>
       </div>
     </footer>

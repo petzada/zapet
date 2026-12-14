@@ -6,5 +6,5 @@ export default {
   appDirectory: 'src',
   buildDirectory: 'dist',
   ssr: false,
-  prerender: ['/', '/privacidade'],
+  prerender: ['/', '/privacidade', '/termos', '/dpa', '/reembolso'],
 } satisfies Config;

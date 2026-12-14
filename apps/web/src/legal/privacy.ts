@@ -3,44 +3,31 @@
 // o texto leva um marcador visível `[PREENCHER: ...]`; a página destaca o marcador e o teste
 // lista todos eles, para nenhum ir ao ar esquecido.
 //
-// A versão muda por PR junto com o texto. A lista de espera e o cadastro gravam a versão
-// aceita (D-60, D-93.16).
+// A versão mora em `@zapet/contracts` (`LEGAL_DOCUMENTS`) e muda por PR junto com o texto. O
+// cadastro grava a versão dos termos, que incorporam esta política (D-60, D-93.16).
 //
 // Os endereços (site, painel, página de conexão) vêm do domínio de `site/config.ts`.
 
+import { LEGAL_DOCUMENTS } from '@zapet/contracts';
 import { SITE } from '../site/config.ts';
+import {
+  type Block,
+  docLink,
+  documentPendingFields,
+  documentText,
+  type LegalDocument,
+  type Section,
+  versionLabel,
+} from './document.ts';
 
-/** Versão vigente da política (data do texto, no mesmo formato da versão dos termos). */
-export const PRIVACY_POLICY_VERSION = '2026-12-10';
+export type { Block, Inline, Section } from './document.ts';
+export { PLACEHOLDER } from './document.ts';
+
+/** Versão vigente da política (data do texto), lida de `@zapet/contracts`. */
+export const PRIVACY_POLICY_VERSION: string = LEGAL_DOCUMENTS.privacy.version;
 
 /** Data da versão, por extenso, para o topo da página. */
-export const PRIVACY_POLICY_DATE_LABEL = '10 de dezembro de 2026';
-
-/** Trecho de texto ou link. */
-export type Inline = string | { readonly text: string; readonly href: string };
-
-/** Parágrafo (texto ou trechos com link), lista, tabela ou subtítulo. */
-export type Block =
-  | string
-  | readonly Inline[]
-  | { readonly list: readonly (string | readonly Inline[])[] }
-  | {
-      readonly table: {
-        readonly head: readonly string[];
-        readonly rows: readonly (readonly string[])[];
-      };
-    }
-  | { readonly h3: string };
-
-export interface Section {
-  /** Âncora do título (`#id`). */
-  readonly id: string;
-  readonly title: string;
-  readonly blocks: readonly Block[];
-}
-
-/** Marcador de dado que só o fundador pode dar. */
-export const PLACEHOLDER = /\[PREENCHER: [^\]]+\]/g;
+export const PRIVACY_POLICY_DATE_LABEL = versionLabel(PRIVACY_POLICY_VERSION);
 
 const TURNSTILE_ADDENDUM = {
   text: 'Turnstile Privacy Addendum',
@@ -75,7 +62,13 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
       {
         list: [
           'Controlador: para os dados sobre você, que visita o site, entra na lista de espera ou tem uma conta. Nós decidimos como esses dados são usados, e esta política explica como.',
-          'Operador: para as mensagens, os contatos e as mídias que passam pelos números que você conecta. Quem decide sobre esses dados é você, cliente do Zapet, e nós tratamos só para entregar o serviço, conforme os termos de uso e o anexo de tratamento de dados (DPA). A seção 4 explica o que fazemos com eles.',
+          [
+            'Operador: para as mensagens, os contatos e as mídias que passam pelos números que você conecta. Quem decide sobre esses dados é você, cliente do Zapet, e nós tratamos só para entregar o serviço, conforme os ',
+            docLink('terms', 'termos de uso'),
+            ' e o ',
+            docLink('dpa', 'anexo de tratamento de dados (DPA)'),
+            '. A seção 4 explica o que fazemos com eles.',
+          ],
         ],
       },
     ],
@@ -338,33 +331,21 @@ export const PRIVACY_SECTIONS: readonly Section[] = [
   },
 ];
 
+/** A política no modelo comum das páginas legais. */
+export const PRIVACY_DOCUMENT: LegalDocument = {
+  id: 'privacy',
+  description:
+    'Quais dados pessoais o Zapet trata, para quê, com quem compartilha, por quanto tempo guarda e como você exerce os seus direitos pela LGPD.',
+  intro: PRIVACY_INTRO,
+  sections: PRIVACY_SECTIONS,
+};
+
 /** Todos os textos da política, na ordem, para busca e testes. */
 export function privacyText(): string {
-  const parts: string[] = [];
-  const inline = (item: Inline) => (typeof item === 'string' ? item : item.text);
-  const paragraph = (value: string | readonly Inline[]) =>
-    typeof value === 'string' ? value : value.map(inline).join('');
-  const block = (value: Block) => {
-    if (typeof value === 'string' || Array.isArray(value)) {
-      parts.push(paragraph(value as string | readonly Inline[]));
-    } else if ('list' in value) {
-      for (const item of value.list) parts.push(paragraph(item));
-    } else if ('table' in value) {
-      parts.push(value.table.head.join(' '));
-      for (const row of value.table.rows) parts.push(row.join(' '));
-    } else if ('h3' in value) {
-      parts.push(value.h3);
-    }
-  };
-  for (const item of PRIVACY_INTRO) block(item);
-  for (const section of PRIVACY_SECTIONS) {
-    parts.push(section.title);
-    for (const item of section.blocks) block(item);
-  }
-  return parts.join('\n');
+  return documentText(PRIVACY_DOCUMENT);
 }
 
 /** Marcadores `[PREENCHER: ...]` ainda no texto, sem repetição, na ordem em que aparecem. */
 export function pendingFields(): string[] {
-  return [...new Set(privacyText().match(PLACEHOLDER) ?? [])];
+  return documentPendingFields(PRIVACY_DOCUMENT);
 }
