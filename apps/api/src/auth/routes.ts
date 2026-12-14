@@ -18,7 +18,6 @@ import {
   createDb,
   type Db,
   loadAccount,
-  provisionAccount,
   recordTermsAcceptance,
 } from '@zapet/db';
 import { magicLinkSenderFromEnv } from '@zapet/emails';
@@ -30,6 +29,7 @@ import { toPublicId } from '../ids.js';
 import {
   checkSignup,
   isSignupOpen,
+  provisionGatedAccount,
   type SignupFlagDefinitions,
   signupRefused,
 } from '../invites/gate.js';
@@ -42,6 +42,7 @@ import {
   readCookie,
 } from './better-auth.js';
 import { type AuthConfig, authConfigFromEnv } from './config.js';
+import { legacyExpirationsOnSessionChange, migrateLegacySessionCookie } from './legacy-cookies.js';
 import { type MagicLinkMailer, unconfiguredMailer } from './mailer.js';
 import { CURRENT_TERMS_VERSION, SIGNUP_CONSENT_TTL_SECONDS } from './terms.js';
 import { type FetchLike, verifyTurnstile } from './turnstile.js';
@@ -122,6 +123,16 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
     );
     try {
       await next();
+      // Transição do cookie de domínio para host-only: entrar, renovar ou sair apaga o velho.
+      const expirations = await legacyExpirationsOnSessionChange(c.get('auth'), c.res, {
+        legacyDomain: config.legacyCookieDomain,
+        path: c.req.path,
+      });
+      if (expirations.length > 0) {
+        // Cópia com headers mutáveis (o redirect do verify pode vir com headers imutáveis).
+        c.res = new Response(c.res.body, c.res);
+        for (const cookie of expirations) c.res.headers.append('Set-Cookie', cookie);
+      }
     } finally {
       const closing = db.end();
       const ctx = executionContext(c);
@@ -197,7 +208,7 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
     const { url } = (await response.json()) as { url?: string };
     const out = c.json({ url }, 200);
     for (const cookie of response.headers.getSetCookie()) out.headers.append('Set-Cookie', cookie);
-    out.headers.append('Set-Cookie', consentCookie(consentId, c.req.url, config.cookieDomain));
+    out.headers.append('Set-Cookie', consentCookie(consentId, c.req.url));
     return out;
   });
 
@@ -227,16 +238,21 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
 
   app.get('/me', async (c) => {
     const session = await requireSession(c.get('auth'), c.req.raw);
-    const result = await provisionAccount(c.get('db'), {
+    // Beta fechado: conta própria só com convite do beta (não basta a identidade de login).
+    const result = await provisionGatedAccount(c.get('sql'), c.get('db'), c.get('signupOpen'), {
       authUserId: session.user.id,
       email: session.user.email,
       emailVerified: session.user.emailVerified,
       name: session.user.name,
       consentId: readCookie(c.req.header('Cookie') ?? null, CONSENT_COOKIE),
     });
-    const account = result.status === 'needs_terms' ? null : result.account;
+    const account = 'account' in result ? result.account : null;
     c.header('Cache-Control', 'no-store');
-    return c.json(meBody(session.user, account));
+    return migrateLegacySessionCookie(c.get('auth'), c.json(meBody(session.user, account)), {
+      legacyDomain: c.get('authConfig').legacyCookieDomain,
+      cookieHeader: c.req.header('Cookie') ?? null,
+      expiresAt: session.session.expiresAt,
+    });
   });
 
   app.post('/terms', async (c) => {
@@ -245,14 +261,16 @@ export function authRoutes(deps: AuthDeps): Hono<AuthEnv> {
     const db = c.get('db');
     let account = await loadAccount(db, session.user.id);
     if (!account) {
-      const result = await provisionAccount(db, {
+      const result = await provisionGatedAccount(c.get('sql'), db, c.get('signupOpen'), {
         authUserId: session.user.id,
         email: session.user.email,
         emailVerified: session.user.emailVerified,
         name: session.user.name,
         acceptNow: { termsVersion },
       });
-      account = result.status === 'needs_terms' ? null : result.account;
+      // Sem convite do beta (ex.: membro removido do time): não vira conta nova sozinha.
+      if (result.status === 'not_invited') throw signupRefused('invite_required');
+      account = 'account' in result ? result.account : null;
     } else if (account.termsVersion !== termsVersion) {
       await recordTermsAcceptance(db, account, termsVersion, 'reacceptance');
       account = await loadAccount(db, session.user.id);
@@ -293,7 +311,10 @@ function meBody(user: SessionUser, account: AccountSummary | null) {
   };
 }
 
-async function requireSession(auth: Auth, request: Request): Promise<{ user: SessionUser }> {
+async function requireSession(
+  auth: Auth,
+  request: Request,
+): Promise<{ user: SessionUser; session: { expiresAt: Date } }> {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) {
     throw new ApiError('invalid_api_key', {
@@ -387,7 +408,8 @@ function forward(auth: Auth, original: Request, path: string, body: unknown): Pr
   return auth.handler(new Request(url, { method: 'POST', headers, body: JSON.stringify(body) }));
 }
 
-function consentCookie(id: string, requestUrl: string, domain: string | undefined): string {
+/** Cookie do aceite: host-only na API, como o da sessão (só `/auth/*` lê). */
+function consentCookie(id: string, requestUrl: string): string {
   const secure = new URL(requestUrl).protocol === 'https:';
   return [
     `${CONSENT_COOKIE}=${encodeURIComponent(id)}`,
@@ -396,7 +418,6 @@ function consentCookie(id: string, requestUrl: string, domain: string | undefine
     'HttpOnly',
     'SameSite=Lax',
     ...(secure ? ['Secure'] : []),
-    ...(domain ? [`Domain=${domain}`] : []),
   ].join('; ');
 }
 

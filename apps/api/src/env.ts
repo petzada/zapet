@@ -108,7 +108,10 @@ export interface Env extends EmailEnv {
   readonly BETTER_AUTH_URL?: string;
   /** Origens do painel aceitas no login e nos redirects, separadas por vírgula. */
   readonly AUTH_TRUSTED_ORIGINS?: string;
-  /** Domínio do cookie de sessão compartilhado com o painel (ex.: `zapet.dev`). */
+  /**
+   * Domínio do cookie de sessão antigo (ex.: `zapet.dev`), só para apagá-lo na transição para o
+   * cookie host-only da API. Apagar o secret 30 dias depois do deploy.
+   */
   readonly AUTH_COOKIE_DOMAIN?: string;
   /** OAuth do Google (secrets). Sem os dois, o Google fica desligado. */
   readonly GOOGLE_CLIENT_ID?: string;

@@ -12,7 +12,14 @@ import {
   type TeamInviteCreatedBody,
   type TeamInvitePreviewBody,
 } from '@zapet/contracts';
-import { changePlan, createDb, createSubscription, type Db } from '@zapet/db';
+import {
+  changePlan,
+  createDb,
+  createSubscription,
+  type Db,
+  issueBetaInvite,
+  openSql,
+} from '@zapet/db';
 import { delegateOperations, FakeProvider, type Provider } from '@zapet/provider';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
@@ -90,6 +97,7 @@ describe('extras de agência (F7-02)', () => {
   let local: LocalDatabase;
   let env: Env;
   let db: Db;
+  let sql: ReturnType<typeof openSql>;
   const mailer = createMemoryMailer();
   const invites: TeamInviteMessage[] = [];
   const bucket = new MemoryBucket();
@@ -279,6 +287,7 @@ describe('extras de agência (F7-02)', () => {
       MEDIA_BUCKET: bucket as unknown as Env['MEDIA_BUCKET'],
     } as Env;
     db = createDb({ connectionString: local.url, max: 1 });
+    sql = openSql(local.url, 1);
     ana = await signUp('ana@agencia.test');
     bia = await signUp('bia@outra.test');
     rui = await signUp('rui@pequeno.test');
@@ -288,6 +297,7 @@ describe('extras de agência (F7-02)', () => {
   }, 120_000);
 
   afterAll(async () => {
+    await sql?.end();
     await db?.end();
     await local?.stop();
   });
@@ -588,6 +598,133 @@ describe('extras de agência (F7-02)', () => {
         404,
         'not_found',
       );
+    });
+
+    it('beta fechado: removido do time (ou convidado que não aceitou) não cria conta própria', async () => {
+      /** Login comum no app de cadastro fechado, do envio do link ao verify. */
+      async function signInClosed(email: string): Promise<string> {
+        const sent = await request(
+          '/auth/sign-in/magic-link',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: BASE,
+              'X-Turnstile-Token': TURNSTILE_TEST_TOKEN,
+            },
+            body: JSON.stringify({ email, callbackURL: `${BASE}/painel` }),
+          },
+          closedApp,
+        );
+        expect(sent.status).toBe(200);
+        const message = mailer.outbox.findLast((m) => m.to === email);
+        if (!message) throw new Error(`nenhum e-mail para ${email}`);
+        const link = new URL(message.url);
+        const verified = await request(
+          `${link.pathname}${link.search}`,
+          { redirect: 'manual' },
+          closedApp,
+        );
+        const cookie = verified.headers
+          .getSetCookie()
+          .map((c) => c.split(';')[0])
+          .find((c) => c?.includes('session_token=') && !c.endsWith('='));
+        if (!cookie) throw new Error('login sem cookie de sessão');
+        return cookie;
+      }
+      const closedMe = async (cookie: string) => {
+        const response = await request('/auth/me', { headers: { Cookie: cookie } }, closedApp);
+        expect(response.status).toBe(200);
+        return (await response.json()) as { account: { tenant_id: string; role: string } | null };
+      };
+      const acceptTerms = (cookie: string) =>
+        request(
+          '/auth/terms',
+          {
+            method: 'POST',
+            headers: { Cookie: cookie, Origin: BASE, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ terms_accepted: true, terms_version: CURRENT_TERMS_VERSION }),
+          },
+          closedApp,
+        );
+      const expectInviteRequired = async (response: Response) => {
+        await expectProblem(response, 422, 'validation_failed');
+        expect(response.headers.get('Zapet-Signup-Error')).toBe('invite_required');
+      };
+
+      // Membro removido entra de novo (a identidade de login segue existindo).
+      const created = await invite(ana, 'fabi@agencia.test', 'member');
+      const fabiFirst = await signInClosed('fabi@agencia.test');
+      expect((await accept(fabiFirst, tokenOf(created))).status).toBe(200);
+      const team = (await (await call(ana, 'GET', '/dashboard/team')).json()) as TeamBody;
+      const fabiId = team.members.find((m) => m.email === 'fabi@agencia.test')?.id ?? '';
+      expect((await call(ana, 'DELETE', `/dashboard/team/members/${fabiId}`)).status).toBe(204);
+
+      const fabi = await signInClosed('fabi@agencia.test');
+      expect((await closedMe(fabi)).account).toBeNull();
+      // Aceitar os termos já logada não cria conta própria sem convite do beta.
+      await expectInviteRequired(await acceptTerms(fabi));
+      expect((await closedMe(fabi)).account).toBeNull();
+      // O convite de time usado não vale de novo, e não sobra convite em aberto para o e-mail.
+      await expectProblem(await accept(fabi, tokenOf(created)), 404, 'not_found');
+      const [open] = await sql.unsafe('SELECT app.has_open_team_invite($1) AS ok', [
+        'fabi@agencia.test',
+      ]);
+      expect(open?.ok).toBe(false);
+      // Nem cadastro novo pelo mesmo e-mail: sem convite do beta, recusa.
+      const signup = await request(
+        '/auth/signup/magic-link',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: BASE },
+          body: JSON.stringify({
+            email: 'fabi@agencia.test',
+            terms_accepted: true,
+            terms_version: CURRENT_TERMS_VERSION,
+            turnstile_token: TURNSTILE_TEST_TOKEN,
+          }),
+        },
+        closedApp,
+      );
+      await expectInviteRequired(signup);
+
+      // Convidada ao time que ainda não aceitou também não vira dona de conta pelos termos.
+      const pending = await invite(ana, 'gil@agencia.test', 'member');
+      const gil = await signInClosed('gil@agencia.test');
+      await expectInviteRequired(await acceptTerms(gil));
+      expect((await accept(gil, tokenOf(pending))).status).toBe(200);
+      expect((await closedMe(gil)).account?.tenant_id).toBe(ana.tenantId);
+
+      // Com convite do beta para o e-mail, a removida ganha conta própria (e o convite é usado).
+      await issueBetaInvite(sql, { email: 'fabi@agencia.test' });
+      const own = await acceptTerms(fabi);
+      expect(own.status).toBe(200);
+      const ownAccount = (await closedMe(fabi)).account;
+      expect(ownAccount?.role).toBe('owner');
+      expect(ownAccount?.tenant_id).not.toBe(ana.tenantId);
+      const [stillOpen] = await sql.unsafe('SELECT app.has_open_beta_invite($1) AS ok', [
+        'fabi@agencia.test',
+      ]);
+      expect(stillOpen?.ok).toBe(false);
+    });
+
+    it('convite de time de conta suspensa não abre o login no beta fechado', async () => {
+      const created = await invite(bia, 'hel@outra.test', 'member');
+      expect(created.status).toBe('pending');
+      const ok = async () =>
+        (await sql.unsafe('SELECT app.has_open_team_invite($1) AS ok', ['hel@outra.test']))[0]?.ok;
+      expect(await ok()).toBe(true);
+      const setStatus = (status: string) =>
+        db.withTenant(bia.tenantId, (tx) =>
+          tx.query('UPDATE tenants SET status = $2 WHERE id = $1', [bia.tenantId, status]),
+        );
+      await setStatus('suspended');
+      try {
+        expect(await ok()).toBe(false);
+      } finally {
+        await setStatus('active');
+      }
+      await call(bia, 'POST', `/dashboard/team/invites/${created.id}/revoke`);
     });
 
     it('tenant B não vê nem mexe no time de A', async () => {

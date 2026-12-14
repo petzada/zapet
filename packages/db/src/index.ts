@@ -49,6 +49,7 @@ export {
   BETA_INVITE_TTL_SECONDS,
   checkBetaInvite,
   generateInviteToken,
+  hasAcceptedBetaInvite,
   hashInviteToken,
   hasOpenBetaInvite,
   issueBetaInvite,

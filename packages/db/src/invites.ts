@@ -83,6 +83,15 @@ export async function hasOpenBetaInvite(sql: InviteSql, email: string): Promise<
   return row?.ok === true;
 }
 
+/**
+ * A identidade de login já usou um convite do beta? É a trava da conta própria (o 1º login cria
+ * o tenant): quem entrou só por convite de time não ganha conta própria no beta fechado.
+ */
+export async function hasAcceptedBetaInvite(sql: InviteSql, authUserId: string): Promise<boolean> {
+  const [row] = await sql.unsafe('SELECT app.has_accepted_beta_invite($1) AS ok', [authUserId]);
+  return row?.ok === true;
+}
+
 /** Marca como usado o convite em aberto do e-mail. `false` se não havia convite. */
 export async function acceptBetaInvite(
   sql: InviteSql,

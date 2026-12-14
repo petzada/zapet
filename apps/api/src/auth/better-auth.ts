@@ -3,14 +3,14 @@
 // ALINHAMENTO): nada de conexão aberta no escopo do módulo do Worker.
 //
 // As tabelas ficam no schema `auth` (migration 0002_auth), com colunas em snake_case.
-import { acceptBetaInvite, type Db, provisionAccount } from '@zapet/db';
+import { acceptBetaInvite, type Db } from '@zapet/db';
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import type postgres from 'postgres';
-import { canCreateUser } from '../invites/gate.js';
+import { canCreateUser, provisionGatedAccount } from '../invites/gate.js';
 import { MCP_DISABLED_PATHS, mcpOAuthPlugins } from '../mcp/oauth.js';
 import type { AuthConfig } from './config.js';
 import type { MagicLinkMailer } from './mailer.js';
@@ -104,9 +104,10 @@ export function createAuth(input: CreateAuthInput) {
     advanced: {
       database: { generateId: 'uuid', validateSchema: input.validateSchema ?? false },
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
-      ...(config.cookieDomain && {
-        crossSubDomainCookies: { enabled: true, domain: config.cookieDomain },
-      }),
+      // Cookie da sessão só no host da API (host-only, sem `Domain`): o painel chama a API com
+      // `credentials: 'include'` e não precisa dele no próprio host. Com `Domain=zapet.dev`, ele
+      // iria também para os endereços das agências (`<slug>.zapet.dev`, F7-02b). Os cookies velhos
+      // de domínio são apagados na transição (`legacy-cookies.ts`).
     },
     ...(config.google && {
       socialProviders: {
@@ -162,7 +163,8 @@ export function createAuth(input: CreateAuthInput) {
       },
       session: {
         create: {
-          // 1º login: cria tenant, projeto padrão e grava o aceite do cadastro (D-80, D-93.16).
+          // 1º login: cria tenant, projeto padrão e grava o aceite do cadastro (D-80, D-93.16),
+          // só para quem pode ter conta própria no beta (convite do beta, não só de time).
           // Falha aqui não derruba o login: o `GET /auth/me` tenta de novo.
           after: async (session, ctx) => {
             try {
@@ -172,7 +174,7 @@ export function createAuth(input: CreateAuthInput) {
               );
               if (!user) return;
               const headers = ctx?.request?.headers ?? ctx?.headers;
-              await provisionAccount(db, {
+              await provisionGatedAccount(input.sql, db, input.signupOpen === true, {
                 authUserId: session.userId,
                 email: String(user.email),
                 emailVerified: user.email_verified === true,
