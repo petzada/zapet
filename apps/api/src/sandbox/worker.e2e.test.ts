@@ -6,6 +6,7 @@ import type { WebhookEvent } from '@zapet/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
 import { schema } from '../test/openapi.js';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 import { READ_AFTER_MS, type SandboxTarget } from './engine.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url).href);
@@ -50,6 +51,7 @@ describe('E2E no Worker local: sandbox em Durable Object (F2-06)', () => {
     worker = await unstable_dev(`${ROOT}src/sandbox/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       experimental: { disableExperimentalWarning: true },

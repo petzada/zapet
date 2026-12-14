@@ -4,6 +4,7 @@
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Unstable_DevWorker, unstable_dev } from 'wrangler';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url).href);
 
@@ -28,6 +29,7 @@ describe('E2E no Worker local: idempotência em Durable Object (F2-08)', () => {
     worker = await unstable_dev(`${ROOT}src/messages/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       experimental: { disableExperimentalWarning: true },

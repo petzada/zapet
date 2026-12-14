@@ -19,17 +19,21 @@ interface Captured {
 function setup(env: Env = {}) {
   const captured: Captured[] = [];
   const bound: string[] = [];
+  const routes: string[] = [];
   const logs: LogEntry[] = [];
   const deps: AppDeps = {
     reporter: {
-      bindRequest: (requestId) => bound.push(requestId),
+      bindRequest: (requestId, method, route) => {
+        bound.push(requestId);
+        routes.push(`${method} ${route}`);
+      },
       capture: (error, report) => captured.push({ error, report }),
     },
     logger: (entry) => logs.push(entry),
   };
   const app = createApp(deps);
   const request = (path: string, init?: RequestInit) => app.request(path, init, env);
-  return { app, request, captured, bound, logs };
+  return { app, request, captured, bound, routes, logs };
 }
 
 async function expectProblem(response: Response, status: number, code: string): Promise<Problem> {
@@ -71,6 +75,15 @@ describe('GET /v1/health', () => {
       expect(declared.contentType).toBe(PROBLEM_CONTENT_TYPE);
       expect(declared.schemaRef).toBe('Problem');
     }
+  });
+});
+
+describe('nome do span da requisição', () => {
+  it('é o padrão da rota, nunca o path com token nem a query string', async () => {
+    const { request, routes } = setup();
+    await request('/connect/um-token-qualquer?x=1');
+    await request('/v1/health?token=abc');
+    expect(routes).toEqual(['GET /connect/:token', 'GET /v1/health']);
   });
 });
 

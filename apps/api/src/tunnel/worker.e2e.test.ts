@@ -21,6 +21,7 @@ import { fromPublicId } from '../ids.js';
 import { sandboxPhone } from '../instances/store.js';
 import type { SandboxTarget } from '../sandbox/engine.js';
 import { schema } from '../test/openapi.js';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url).href);
 const validateEvent = schema('WebhookEvent');
@@ -153,6 +154,7 @@ describe('E2E no Worker local: npx zapet login e listen --forward (F5-02)', () =
     worker = await unstable_dev(`${ROOT}src/live/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       vars: {

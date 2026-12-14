@@ -16,6 +16,7 @@ import { type LocalDatabase, startLocalDatabase } from '../auth/testing/harness.
 import { sandboxPhone } from '../instances/store.js';
 import type { SandboxTarget } from '../sandbox/engine.js';
 import { schema } from '../test/openapi.js';
+import { e2ePersistDir } from '../testing/e2e-persist.js';
 import { RETRY_DELAYS_SECONDS } from './queue.js';
 import { createEndpoint } from './store.js';
 
@@ -107,6 +108,7 @@ describe('E2E no Worker local: webhook do sandbox pela Queue (F2-10)', () => {
     worker = await unstable_dev(`${ROOT}src/webhooks/testing/e2e-worker.ts`, {
       config: `${ROOT}wrangler.jsonc`,
       local: true,
+      persistTo: e2ePersistDir(),
       ip: '127.0.0.1',
       logLevel: 'error',
       vars: {

@@ -5,6 +5,7 @@ import { buildProblem, type ErrorCode, type HealthResponse, type Problem } from 
 import { createFlags, type FlagName, type Flags, parseTenantIds } from '@zapet/flags';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { routePath } from 'hono/route';
 import {
   BENCH_WINDOW_BUCKET,
   BENCH_WINDOW_POLICY,
@@ -134,7 +135,8 @@ export function createApp(
     const requestId = generateRequestId();
     c.set('requestId', requestId);
     c.set('flags', createFlags({ internalTenantIds: parseTenantIds(c.env?.INTERNAL_TENANT_IDS) }));
-    deps.reporter.bindRequest(requestId);
+    // Padrão da rota que vai responder (`/connect/:token`), não o path com o token.
+    deps.reporter.bindRequest(requestId, c.req.method, routePath(c, -1));
     await next();
   });
 
