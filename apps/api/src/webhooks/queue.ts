@@ -7,6 +7,8 @@
 //   atrasada (a Queue é at-least-once) não bate com o banco e vira no-op.
 // - `pump`: lê os eventos guardados no sandbox de uma instância de teste (F2-06) e enfileira os
 //   que ainda não têm entrega. Repetir é inofensivo: a entrega é única por (endpoint, evento).
+// - `echo_check`: 65 s depois de um envio de produção, vê se o WhatsApp confirmou; sem o eco, sai
+//   `message.failed`. Repetir é inofensivo: só a primeira muda o estado.
 import type { WebhookEvent } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
 import type { Env } from '../env.js';
@@ -29,6 +31,9 @@ export const RETRY_DELAYS_SECONDS = [60, 300, 1_800, 3_600, 7_200, 21_600, 43_20
  */
 export const SANDBOX_PUMP_DELAYS_SECONDS = [0, 2, 5] as const;
 
+/** Um pouco depois dos 60 s do eco (`ECHO_TIMEOUT_MS`), para o prazo já ter vencido. */
+export const ECHO_CHECK_DELAY_SECONDS = 65;
+
 export interface DeliverMessage {
   readonly v: 1;
   readonly kind: 'deliver';
@@ -47,7 +52,17 @@ export interface PumpMessage {
   readonly instance_id: string;
 }
 
-export type WebhookQueueMessage = DeliverMessage | PumpMessage;
+/** Conferência de um envio de produção depois do prazo do eco (D-122.3). */
+export interface EchoCheckMessage {
+  readonly v: 1;
+  readonly kind: 'echo_check';
+  readonly tenant_id: string;
+  /** Uuid interno da instância de produção. */
+  readonly instance_id: string;
+  readonly provider_message_id: string;
+}
+
+export type WebhookQueueMessage = DeliverMessage | PumpMessage | EchoCheckMessage;
 
 /** O que o código usa do binding `Queue` (e o fake dos testes). */
 export interface WebhookQueue {
@@ -84,6 +99,25 @@ export async function requestSandboxPump(
   const body: PumpMessage = { v: 1, kind: 'pump', tenant_id: tenantId, instance_id: instanceId };
   await queue.sendBatch(
     SANDBOX_PUMP_DELAYS_SECONDS.map((delaySeconds) => ({ body, delaySeconds })),
+  );
+}
+
+/** Agenda a conferência do eco de um envio de produção: chame depois do aceite do fornecedor. */
+export async function requestEchoCheck(
+  queue: WebhookQueue,
+  tenantId: string,
+  instanceId: string,
+  providerMessageId: string,
+): Promise<void> {
+  await queue.send(
+    {
+      v: 1,
+      kind: 'echo_check',
+      tenant_id: tenantId,
+      instance_id: instanceId,
+      provider_message_id: providerMessageId,
+    },
+    { delaySeconds: ECHO_CHECK_DELAY_SECONDS },
   );
 }
 

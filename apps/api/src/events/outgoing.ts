@@ -5,9 +5,11 @@
 // ao fornecedor (ele não tem idempotência).
 import type { WebhookEvent, WebhookEventSource } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
+import type { OutgoingContent } from '@zapet/provider';
 import { toPublicId } from '../ids.js';
+import { recordOutgoingContent } from '../inbox/record.js';
 import { findChat, type InstanceContext } from './chats.js';
-import { eventIdFor } from './ids.js';
+import { eventIdFor, messageIdFor } from './ids.js';
 import type { EventSink } from './sink.js';
 import { EVENTS_API_VERSION } from './translate.js';
 
@@ -66,8 +68,8 @@ export async function registerOutgoing(
 }
 
 /**
- * O `LiveSender.registerOutgoing` do envio de produção (F2-07): grava o envio aceito numa
- * transação do tenant da key. `db` é uma função porque o envio lento termina depois da resposta
+ * O `LiveSender.registerOutgoing` do envio de produção (F2-07): grava o envio aceito e o conteúdo
+ * dele na Inbox (o eco chega sem o conteúdo) numa transação do tenant da key. `db` é uma função porque o envio lento termina depois da resposta
  * `202` (`waitUntil`), quando o banco da requisição pode já ter sido fechado.
  */
 export function outgoingRecorder(db: () => Db) {
@@ -76,6 +78,7 @@ export function outgoingRecorder(db: () => Db) {
     instance: { readonly id: string; readonly projectId: string; readonly mode: 'test' | 'live' },
     registration: Omit<OutgoingRegistration, 'source'> & {
       readonly source?: OutgoingRegistration['source'];
+      readonly content?: OutgoingContent;
     },
   ): Promise<void> => {
     const ctx: InstanceContext = {
@@ -84,9 +87,20 @@ export function outgoingRecorder(db: () => Db) {
       projectId: instance.projectId,
       mode: instance.mode,
     };
-    await db().withTenant(ctx.tenantId, (tx) =>
-      registerOutgoing(tx, ctx, { ...registration, source: registration.source ?? 'api' }),
-    );
+    const { content, ...rest } = registration;
+    const source = rest.source ?? 'api';
+    await db().withTenant(ctx.tenantId, async (tx) => {
+      const { echoed } = await registerOutgoing(tx, ctx, { ...rest, source });
+      if (!content) return;
+      await recordOutgoingContent(tx, ctx, {
+        messageId: rest.messageId,
+        chatId: rest.chatId,
+        source,
+        content,
+        // O eco chegou antes e foi gravado como mensagem do celular, com o id derivado.
+        echoedAs: echoed ? await messageIdFor(ctx.instanceId, rest.providerMessageId) : null,
+      });
+    });
   };
 }
 
@@ -94,10 +108,8 @@ export function outgoingRecorder(db: () => Db) {
  * Confere um envio depois do prazo: ainda sem eco → `failed` + `message.failed`. Idempotente
  * (o evento tem id derivado do envio). Devolve `true` se publicou a falha.
  *
- * Ainda sem agendamento: o envio de produção (`LiveSender`) não está ligado no app (a rota
- * responde `503 provider_unavailable`), então nada fica `pending_echo` em produção. Quem ligar o
- * `LiveSender` com `outgoingRecorder` liga junto a conferência (mensagem com `delaySeconds` na
- * fila ou varredura no Cron), senão o envio sem eco nunca vira `message.failed`.
+ * Agendada pela mensagem `echo_check` da fila de webhooks (`requestEchoCheck`), que o envio de
+ * produção manda com atraso logo depois do aceite (`messages/live.ts`).
  */
 export async function failIfNoEcho(
   db: Db,

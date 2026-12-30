@@ -54,6 +54,8 @@ export interface LiveSender {
       providerMessageId: string;
       chatId: string;
       source?: SendSource;
+      /** O que foi enviado (`reaction` com o `msg_...` público), para a Inbox. */
+      content?: OutgoingContent;
     },
   ): Promise<void>;
 }
@@ -262,6 +264,7 @@ async function startLive(
           providerMessageId: result.providerMessageId,
           chatId: chat.chat_id,
           source: input.source ?? 'api',
+          content: input.content,
         }).catch(() => undefined);
       }
       return { status: 'sent' };

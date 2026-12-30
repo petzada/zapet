@@ -19,6 +19,7 @@
 // Só `message.deleted` ainda vale, para tirar o conteúdo do que ficou guardado de antes.
 import type { WebhookEvent, WebhookEventSource } from '@zapet/contracts';
 import type { TenantTx } from '@zapet/db';
+import type { OutgoingContent } from '@zapet/provider';
 import { fromPublicId } from '../ids.js';
 
 /**
@@ -86,6 +87,10 @@ export async function recordInbox(
         const type = stringOr(content?.type) ?? stringOr(data.type);
         const status: SentStatus | null = fromMe ? 'sent' : null;
         if (await updateExisting(tx, at, messageId, { status, content })) {
+          // Conversa nova iniciada pela API: a linha em `chats` só nasce com o eco.
+          if (!Number.isNaN(Date.parse(event.created_at))) {
+            await raiseChat(tx, at, chatId, event.created_at);
+          }
           updated += 1;
           continue;
         }
@@ -114,13 +119,7 @@ export async function recordInbox(
             event.created_at,
           ],
         );
-        // A conversa sobe na lista (`GET .../chats`), nunca desce por evento atrasado.
-        await tx.query(
-          `UPDATE chats
-              SET last_message_at = GREATEST(COALESCE(last_message_at, $4::timestamptz), $4::timestamptz)
-            WHERE tenant_id = $1 AND instance_id = $2 AND id = $3`,
-          [tenantId, instanceId, chatId, event.created_at],
-        );
+        await raiseChat(tx, at, chatId, event.created_at);
         stored += 1;
         break;
       }
@@ -165,6 +164,93 @@ export async function recordInbox(
     }
   }
   return { stored, updated };
+}
+
+/** A conversa sobe na lista (`GET .../chats`), nunca desce por evento atrasado. */
+async function raiseChat(
+  tx: TenantTx,
+  at: { tenantId: string; instanceId: string },
+  chatId: string,
+  createdAt: string,
+): Promise<void> {
+  await tx.query(
+    `UPDATE chats
+        SET last_message_at = GREATEST(COALESCE(last_message_at, $4::timestamptz), $4::timestamptz)
+      WHERE tenant_id = $1 AND instance_id = $2 AND id = $3`,
+    [at.tenantId, at.instanceId, chatId, createdAt],
+  );
+}
+
+/**
+ * Grava o conteúdo de um envio aceito pelo fornecedor, à espera do eco (`queued`): o eco chega só
+ * com o id. `echoedAs` é o `msg_...` derivado quando o eco chegou antes: a linha que ele gravou
+ * passa a usar o id e a origem do envio. Inbox desligada: nada é gravado.
+ */
+export async function recordOutgoingContent(
+  tx: TenantTx,
+  at: { readonly tenantId: string; readonly instanceId: string },
+  sent: {
+    readonly messageId: string;
+    readonly chatId: string;
+    readonly source: WebhookEventSource;
+    readonly content: OutgoingContent;
+    readonly echoedAs: string | null;
+  },
+  now: Date = new Date(),
+): Promise<void> {
+  if (!(await instanceInbox(tx, at.tenantId, at.instanceId)).enabled) return;
+  const content = JSON.stringify(outgoingContentOf(sent.content));
+  if (sent.echoedAs !== null) {
+    const renamed = await tx.query(
+      `UPDATE inbox_messages
+          SET id = $4, source = $5, content = COALESCE(content, $6::text::jsonb), updated_at = now()
+        WHERE tenant_id = $1 AND instance_id = $2 AND id = $3
+        RETURNING id`,
+      [at.tenantId, at.instanceId, sent.echoedAs, sent.messageId, sent.source, content],
+    );
+    if (renamed.length > 0) return;
+  }
+  const createdAt = now.toISOString();
+  await tx.query(
+    `INSERT INTO inbox_messages
+       (tenant_id, instance_id, id, chat_id, from_me, source, type, status, content, created_at)
+     VALUES ($1, $2, $3, $4, true, $5, $6, $7, $8::text::jsonb, $9)
+     ON CONFLICT (instance_id, id, created_at) DO NOTHING`,
+    [
+      at.tenantId,
+      at.instanceId,
+      sent.messageId,
+      sent.chatId,
+      sent.source,
+      sent.content.type,
+      sent.echoedAs === null ? 'queued' : 'sent',
+      content,
+      createdAt,
+    ],
+  );
+  await raiseChat(tx, at, sent.chatId, createdAt);
+}
+
+/** O conteúdo enviado no formato do `message` dos eventos. Sem a URL da mídia, que expira. */
+function outgoingContentOf(content: OutgoingContent): Record<string, unknown> {
+  switch (content.type) {
+    case 'text':
+      return { type: 'text', text: content.text };
+    case 'reaction':
+      return {
+        type: 'reaction',
+        reaction: { message_id: content.messageId, emoji: content.emoji },
+      };
+    case 'location':
+    case 'contact': {
+      const { type, ...fields } = content;
+      return { type, [type]: fields };
+    }
+    default: {
+      const { type, media: _media, ...fields } = content;
+      return { type, [type]: fields };
+    }
+  }
 }
 
 interface InstanceInbox {
