@@ -584,6 +584,8 @@ curl -X POST https://api.whatsmiau.dev/v2/chat/whatsappNumbers/Marketing01 \
   "numbers": ["5511999998888"]
 }'
 ```
+[Prova real, 30/12/2026] A resposta é `{ "response": "<JSON em texto>" }`, com `exists` por número.
+
 Respostas: **não documentadas**. A doc não mostra o formato do retorno (exists/jid/lid), o tratamento do 9º dígito nem o limite de números por chamada.
 
 ### 3.5 Editar Mensagem *(marcado "novo" no menu)*

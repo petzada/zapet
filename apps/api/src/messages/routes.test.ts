@@ -223,7 +223,8 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
     LIVE,
     messagesRoutes({
       live: { provider: () => live.provider, registerOutgoing: outgoingRecorder(() => db) },
-      waitMs: FAST_WAIT_MS,
+      // Inclui gravar a conversa e o envio no banco: com 30 ms, falhava com a máquina ocupada.
+      waitMs: 400,
       onLateFailure: (failure) => late.push(failure),
     }),
   );
@@ -790,11 +791,16 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
           ),
         );
         const lastMessageAt = await db.withTenant(ana.tenantId, async (tx) => {
-          await tx.query(
-            `INSERT INTO chats (tenant_id, instance_id, id, type, phone, address)
-             VALUES ($1, $2, $3, 'user', '+5511955554444', 'opaco')`,
-            [ana.tenantId, uuid, body.chat.chat_id],
+          const [created] = await tx.query<{ id: string; phone: string; listed: boolean }>(
+            `SELECT id, phone, last_message_at IS NOT NULL AS listed FROM chats
+              WHERE tenant_id = $1 AND instance_id = $2`,
+            [ana.tenantId, uuid],
           );
+          expect(created).toEqual({
+            id: body.chat.chat_id,
+            phone: '+5511955554444',
+            listed: true,
+          });
           await recordInbox(tx, ana.tenantId, [
             {
               type: 'message.sent',
@@ -817,7 +823,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         });
       });
 
-      it('sem eco: a conferência marca failed uma vez, e antes do prazo não faz nada', async () => {
+      it('sem eco: a conferência marca sent (número conectado) uma vez, e antes do prazo não faz nada', async () => {
         const instanceId = await addLiveInstance(ana);
         const body = await wired(async () =>
           expectMessage(
@@ -832,7 +838,7 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         expect(await checkEcho(deps, { ...check, tenant_id: bia.tenantId }, later)).toBe(false);
         expect(await checkEcho(deps, check, later)).toBe(true);
         expect(await checkEcho(deps, check, later)).toBe(false);
-        expect((await inboxRow(instanceId, body.id))?.status).toBe('failed');
+        expect((await inboxRow(instanceId, body.id))?.status).toBe('sent');
       });
 
       it('chat_id de grupo vai para o endereço guardado; chat de outra conta é 404', async () => {

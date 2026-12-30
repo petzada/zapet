@@ -168,6 +168,10 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
       // O fornecedor só aceita URL https pública (W2) e exige https para mandar headers.
       throw new TypeError('URL do ingress precisa ser https.');
     }
+    if (new URL(options.ingressUrl).pathname === '/') {
+      // Sem o caminho, o ingress responde 404 e todo evento se perde em silêncio.
+      throw new TypeError('URL do ingress precisa do caminho do webhook.');
+    }
     if (options.ingressSecret.length < MIN_INGRESS_SECRET_LENGTH) {
       throw new TypeError(
         `Segredo do ingress precisa de ao menos ${MIN_INGRESS_SECRET_LENGTH} caracteres.`,
@@ -192,13 +196,7 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
         instanceName: ref,
         // Inbox sem histórico anterior (D-118): só pode ser definido aqui (W13).
         syncFullHistory: false,
-        webhook: {
-          enabled: true,
-          url: this.#ingressUrl,
-          headers: { [INGRESS_SECRET_HEADER]: this.#ingressSecret },
-          events: [...WHATSMIAU_WEBHOOK_EVENTS],
-          base64: false,
-        },
+        webhook: this.#webhook(),
       },
     });
     const body = await readJson(response, 'create');
@@ -212,6 +210,7 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
       throw new ProviderError('invalid_phone', 'Número do pareamento fora do formato E.164.');
     }
     const name = instanceName(ref);
+    await this.#syncWebhook(name);
     const query = options.phone === undefined ? '' : `?number=${options.phone.slice(1)}`;
     const response = await this.#request('connect', 'GET', `/instance/connect/${name}${query}`);
     const body = await readJson(response, 'connect');
@@ -392,9 +391,12 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
       body: { numbers: phones.map((phone) => phone.slice(1)) },
     });
     const body: unknown = await response.json().catch(() => null);
-    const list = Array.isArray(body) ? body : asJson(body)?.data;
-    if (!Array.isArray(list)) {
-      throw new ProviderError('provider_unavailable', 'Verificação de números sem lista.');
+    const list = numberListOf(body);
+    if (list === null) {
+      throw new ProviderError(
+        'provider_unavailable',
+        `Verificação de números sem lista: ${shapeOf(body)}.`,
+      );
     }
     const items = list.map(asJson);
     return phones.map((phone, index) => {
@@ -756,6 +758,31 @@ export class WhatsMiauProvider implements Provider, GroupProvider {
 
   // ---- HTTP ----
 
+  #webhook(): Json {
+    return {
+      enabled: true,
+      url: this.#ingressUrl,
+      headers: { [INGRESS_SECRET_HEADER]: this.#ingressSecret },
+      events: [...WHATSMIAU_WEBHOOK_EVENTS],
+      base64: false,
+    };
+  }
+
+  /**
+   * Regrava o webhook da instância antes de conectar: quem foi criada com URL ou segredo antigo
+   * volta a entregar eventos sem precisar ser recriada. A criação já grava o webhook, então uma
+   * falha aqui não impede a conexão (se o fornecedor estiver fora, o `connect` seguinte falha).
+   */
+  async #syncWebhook(name: string): Promise<void> {
+    try {
+      await this.#request('connect', 'POST', `/webhook/set/${name}`, {
+        body: { webhook: this.#webhook() },
+      });
+    } catch (error) {
+      if (!(error instanceof ProviderError)) throw error;
+    }
+  }
+
   async #request(
     operation: ProviderOperation,
     method: Method,
@@ -959,6 +986,57 @@ function phoneFrom(source: Json): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Itens da checagem de números. A doc não mostra o formato (§3.4); em produção vem dentro de
+ * `response`. Vale a lista em qualquer nível, o item solto ou um mapa por número. Só conta o que
+ * traz `exists` booleano: sem ele, `null`, para nunca responder "não tem WhatsApp" por engano.
+ */
+function numberListOf(body: unknown, depth = 0): unknown[] | null {
+  if (typeof body === 'string' && depth <= 3 && /^\s*[[{]/.test(body)) {
+    // JSON dentro de um campo de texto.
+    try {
+      return numberListOf(JSON.parse(body), depth + 1);
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(body)) {
+    const readable = body.length > 0 && body.every((i) => typeof asJson(i)?.exists === 'boolean');
+    return readable ? body : null;
+  }
+  const json = asJson(body);
+  if (json === null || depth > 3) return null;
+  if (typeof json.exists === 'boolean') return [json];
+  const entries = Object.entries(json);
+  if (entries.length > 0 && entries.every(([key]) => /^\d{8,15}(?:@\S+)?$/.test(key))) {
+    return numberListOf(
+      entries.map(([number, value]) =>
+        typeof value === 'boolean' ? { number, exists: value } : { number, ...asJson(value) },
+      ),
+    );
+  }
+  for (const [, value] of entries) {
+    const list = numberListOf(value, depth + 1);
+    if (list !== null) return list;
+  }
+  return null;
+}
+
+/** Só nomes de campo e tipos de uma resposta inesperada, para o log. Nunca valores. */
+function shapeOf(body: unknown, depth = 0): string {
+  if (Array.isArray(body)) return `[${body.length > 0 ? shapeOf(body[0], depth + 1) : ''}]`;
+  const json = asJson(body);
+  if (json === null) return body === null ? 'null' : typeof body;
+  if (depth > 3) return 'objeto';
+  const fields = Object.entries(json)
+    .slice(0, 12)
+    .map(([name, value]) => {
+      const safe = /^[A-Za-z_]{1,32}$/.test(name) ? name : '?';
+      return `${safe}: ${shapeOf(value, depth + 1)}`;
+    });
+  return `(${fields.join(', ')})`;
 }
 
 function messageIdFrom(body: Json): string | null {

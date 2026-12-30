@@ -27,7 +27,7 @@ import type { TenantTx } from '@zapet/db';
 import type { InboundContent, InboundEvent, InboundParty } from '@zapet/provider';
 import { toPublicId } from '../ids.js';
 import { registerReceivedMedia } from '../media/store.js';
-import { type InstanceContext, type PublicChat, resolveChat } from './chats.js';
+import { findChat, type InstanceContext, type PublicChat, resolveChat } from './chats.js';
 import { eventIdFor, messageIdFor } from './ids.js';
 
 export const EVENTS_API_VERSION = 'v1';
@@ -193,11 +193,29 @@ class Translator {
   // -------------------------------------------------------------------------------------------
   // Mensagens
 
+  /**
+   * Conversa do evento. Se ele trouxe só o LID e a mensagem saiu daqui para um telefone, os dois
+   * são o mesmo contato (mesmo id de mensagem): a conversa ganha o LID em vez de se dividir.
+   */
+  async #chatOf(party: InboundParty, row: MessageRow | null | undefined) {
+    if (row?.from_me && party.kind === 'user' && !party.phone) {
+      const sent = await findChat(this.#tx, this.#ctx, row.chat_id);
+      if (sent?.chat.type === 'user' && sent.chat.phone) {
+        return resolveChat(this.#tx, this.#ctx, {
+          ...party,
+          phone: sent.chat.phone,
+          address: sent.address,
+        });
+      }
+    }
+    return resolveChat(this.#tx, this.#ctx, party);
+  }
+
   async #message(event: Extract<InboundEvent, { kind: 'message' }>): Promise<void> {
-    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    const existing = await this.#row(event.messageId);
+    const chat = await this.#chatOf(event.chat, existing);
     if (!chat) return;
     const sender = await this.#sender(event.sender);
-    const existing = await this.#row(event.messageId);
     const createdAt = event.timestamp ?? this.#receivedAt;
 
     if (!event.fromMe) {
@@ -279,7 +297,7 @@ class Translator {
     if (!event.fromMe) return;
     const row = await this.#row(event.messageId);
     if (!row?.from_me) return;
-    const chat = await resolveChat(this.#tx, this.#ctx, event.chat);
+    const chat = await this.#chatOf(event.chat, row);
     if (!chat) return;
 
     if (row.state === 'pending_echo' || row.state === 'failed') {

@@ -8,7 +8,7 @@
 // - `pump`: lê os eventos guardados no sandbox de uma instância de teste (F2-06) e enfileira os
 //   que ainda não têm entrega. Repetir é inofensivo: a entrega é única por (endpoint, evento).
 // - `echo_check`: 65 s depois de um envio de produção, vê se o WhatsApp confirmou; sem o eco, sai
-//   `message.failed`. Repetir é inofensivo: só a primeira muda o estado.
+//   `message.sent` ou `message.failed`, conforme o número. Repetir é inofensivo: só a primeira muda o estado.
 import type { WebhookEvent } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
 import type { Env } from '../env.js';

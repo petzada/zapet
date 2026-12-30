@@ -17,7 +17,12 @@ import { findChat, type InstanceContext } from './chats.js';
 import { type ConsumerDeps, handleIngressBatch, processIngressEvent } from './consumer.js';
 import { chatIdForPhone } from './ids.js';
 import type { EventsLogEntry } from './log.js';
-import { ECHO_TIMEOUT_MS, failIfNoEcho, registerOutgoing } from './outgoing.js';
+import {
+  ECHO_TIMEOUT_MS,
+  outgoingRecorder,
+  registerOutgoing,
+  settleWithoutEcho,
+} from './outgoing.js';
 import { type EventSink, webhookSink } from './sink.js';
 
 const FIXTURES = fileURLToPath(
@@ -389,6 +394,55 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
       ]);
     });
 
+    it('status só com o LID fica na conversa do telefone para onde o envio foi', async () => {
+      const seed = await newInstance(tenantA);
+      const phoneChat = await chatIdForPhone(seed.ctx.instanceId, '+5511900001111');
+      await outgoingRecorder(() => db)(
+        { tenantId: seed.ctx.tenantId },
+        { id: seed.ctx.instanceId, projectId: seed.ctx.projectId, mode: 'live' },
+        {
+          messageId: 'msg_EnvioDaApi000000000009',
+          providerMessageId: '3EB0EXEMPLOENVIADA0001',
+          chatId: phoneChat,
+          phone: '+5511900001111',
+        },
+      );
+      const payload = fixture('messages.update.delivered') as { data: Record<string, unknown> };
+      const sink = new MemorySink();
+      await processIngressEvent(
+        deps(sink),
+        ingress(seed.ref, '', {
+          ...payload,
+          data: { ...payload.data, remoteJid: '100000000000002@lid' },
+        }),
+      );
+      expect(sink.delivered.map(({ event }) => [event.type, event.data.chat])).toEqual([
+        ['message.sent', expect.objectContaining({ chat_id: phoneChat, phone: '+5511900001111' })],
+        ['message.status', expect.objectContaining({ chat_id: phoneChat })],
+      ]);
+      const chats = await db.withTenant(seed.ctx.tenantId, (tx) =>
+        tx.query('SELECT lid FROM chats WHERE tenant_id = $1 AND instance_id = $2', [
+          seed.ctx.tenantId,
+          seed.ctx.instanceId,
+        ]),
+      );
+      expect(chats).toEqual([{ lid: '100000000000002@lid' }]);
+    });
+
+    it('status desconhecido não publica e deixa só o nome dele no log', async () => {
+      const seed = await newInstance(tenantA);
+      const payload = fixture('messages.update.delivered') as { data: Record<string, unknown> };
+      const sink = new MemorySink();
+      await processIngressEvent(
+        deps(sink),
+        ingress(seed.ref, '', { ...payload, data: { ...payload.data, status: 'SERVER_ACK' } }),
+      );
+      expect(sink.delivered).toHaveLength(0);
+      const entry = logs.at(-1);
+      expect(entry?.status_hint).toContain('status=SERVER_ACK');
+      expect(JSON.stringify(entry)).not.toMatch(/5511|3EB0|@/);
+    });
+
     it('eco sem envio registrado: mensagem do celular, source phone, com o conteúdo', async () => {
       const seed = await newInstance(tenantA);
       const [event] = await run(seed, 'messages.upsert.from-phone');
@@ -400,7 +454,7 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
       });
     });
 
-    it('sem eco em 60 s: message.failed uma vez; eco atrasado ainda confirma o sent', async () => {
+    it('sem eco em 60 s e número fora: message.failed uma vez; eco atrasado ainda confirma o sent', async () => {
       const seed = await newInstance(tenantA);
       const chatId = await chatIdForPhone(seed.ctx.instanceId, '+5511900001111');
       await run(seed, 'messages.upsert.text');
@@ -412,12 +466,22 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
           source: 'api',
         }),
       );
+      await db.withTenant(seed.ctx.tenantId, (tx) =>
+        tx.query(`UPDATE instances SET status = 'disconnected' WHERE tenant_id = $1 AND id = $2`, [
+          seed.ctx.tenantId,
+          seed.ctx.instanceId,
+        ]),
+      );
       const sink = new MemorySink();
-      const early = await failIfNoEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001');
+      const early = await settleWithoutEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001');
       expect(early).toBe(false);
       const later = new Date(Date.now() + ECHO_TIMEOUT_MS + 1_000);
-      expect(await failIfNoEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001', later)).toBe(true);
-      expect(await failIfNoEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001', later)).toBe(false);
+      expect(await settleWithoutEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001', later)).toBe(
+        true,
+      );
+      expect(await settleWithoutEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001', later)).toBe(
+        false,
+      );
       const failed = sink.delivered[0]?.event;
       expect(validateEvent(failed), JSON.stringify(validateEvent.errors)).toBe(true);
       expect(failed).toMatchObject({
@@ -433,6 +497,41 @@ describe('eventos do fornecedor → eventos Zapet (F3-03)', () => {
 
       const [late] = await run(seed, 'messages.upsert.from-me');
       expect(late).toMatchObject({ type: 'message.sent', source: 'api' });
+    });
+
+    it('sem eco em 60 s com o número conectado: message.sent, e a entrega chega depois', async () => {
+      const seed = await newInstance(tenantA);
+      const chatId = await chatIdForPhone(seed.ctx.instanceId, '+5511900001111');
+      await run(seed, 'messages.upsert.text');
+      await db.withTenant(seed.ctx.tenantId, (tx) =>
+        registerOutgoing(tx, seed.ctx, {
+          messageId: 'msg_EnvioSemEco00000000002',
+          providerMessageId: '3EB0EXEMPLOENVIADA0001',
+          chatId,
+          source: 'api',
+        }),
+      );
+      const sink = new MemorySink();
+      const later = new Date(Date.now() + ECHO_TIMEOUT_MS + 1_000);
+      expect(await settleWithoutEcho(db, sink, seed.ctx, '3EB0EXEMPLOENVIADA0001', later)).toBe(
+        true,
+      );
+      const sent = sink.delivered[0]?.event;
+      expect(validateEvent(sent), JSON.stringify(validateEvent.errors)).toBe(true);
+      expect(sent).toMatchObject({
+        type: 'message.sent',
+        data: { message_id: 'msg_EnvioSemEco00000000002', status: 'sent' },
+      });
+      expect(sent?.data.error).toBeUndefined();
+
+      // O corpo real da entrega vem sem `fromMe`.
+      const payload = fixture('messages.update.delivered') as { data: Record<string, unknown> };
+      const { fromMe: _absent, ...data } = payload.data;
+      const after = new MemorySink();
+      await processIngressEvent(deps(after), ingress(seed.ref, '', { ...payload, data }));
+      expect(after.delivered.map(({ event }) => [event.type, event.data.status])).toEqual([
+        ['message.status', 'delivered'],
+      ]);
     });
   });
 

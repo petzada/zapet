@@ -1,14 +1,14 @@
 // Envio de produção e o eco `fromMe` (D-122.3): o 2xx do fornecedor ainda não é `sent`. O envio
 // (F2-07) registra aqui o `msg_...` que devolveu ao cliente junto do id do fornecedor; o eco em
 // `messages.upsert` confirma e vira `message.sent` com o mesmo `msg_...` e a mesma `source`
-// (`translate.ts`). Sem eco em 60 s, `failIfNoEcho` publica `message.failed`. Nunca há reenvio
+// (`translate.ts`). Sem eco em 60 s, `settleWithoutEcho` decide pelo estado do número. Nunca há reenvio
 // ao fornecedor (ele não tem idempotência).
 import type { WebhookEvent, WebhookEventSource } from '@zapet/contracts';
 import type { Db, TenantTx } from '@zapet/db';
-import type { OutgoingContent } from '@zapet/provider';
+import { type OutgoingContent, partyFromPhone } from '@zapet/provider';
 import { toPublicId } from '../ids.js';
 import { recordOutgoingContent } from '../inbox/record.js';
-import { findChat, type InstanceContext } from './chats.js';
+import { findChat, type InstanceContext, resolveChat } from './chats.js';
 import { eventIdFor, messageIdFor } from './ids.js';
 import type { EventSink } from './sink.js';
 import { EVENTS_API_VERSION } from './translate.js';
@@ -79,6 +79,8 @@ export function outgoingRecorder(db: () => Db) {
     registration: Omit<OutgoingRegistration, 'source'> & {
       readonly source?: OutgoingRegistration['source'];
       readonly content?: OutgoingContent;
+      /** Destino em E.164, quando o envio foi para um número: cria a conversa se for nova. */
+      readonly phone?: string;
     },
   ): Promise<void> => {
     const ctx: InstanceContext = {
@@ -87,9 +89,13 @@ export function outgoingRecorder(db: () => Db) {
       projectId: instance.projectId,
       mode: instance.mode,
     };
-    const { content, ...rest } = registration;
-    const source = rest.source ?? 'api';
+    const { content, phone, ...registered } = registration;
+    const source = registered.source ?? 'api';
     await db().withTenant(ctx.tenantId, async (tx) => {
+      // A conversa nasce aqui: o eco e os status podem demorar ou trazer só o LID do contato.
+      const party = phone === undefined ? null : partyFromPhone(phone);
+      const chat = party && (await resolveChat(tx, ctx, party));
+      const rest = { ...registered, chatId: chat?.chat_id ?? registered.chatId };
       const { echoed } = await registerOutgoing(tx, ctx, { ...rest, source });
       if (!content) return;
       await recordOutgoingContent(tx, ctx, {
@@ -105,13 +111,14 @@ export function outgoingRecorder(db: () => Db) {
 }
 
 /**
- * Confere um envio depois do prazo: ainda sem eco → `failed` + `message.failed`. Idempotente
- * (o evento tem id derivado do envio). Devolve `true` se publicou a falha.
+ * Confere um envio depois do prazo, ainda sem confirmação: número conectado → `message.sent`;
+ * número fora → `message.failed`. Idempotente (o evento tem id derivado do envio). Devolve
+ * `true` se publicou o resultado.
  *
  * Agendada pela mensagem `echo_check` da fila de webhooks (`requestEchoCheck`), que o envio de
  * produção manda com atraso logo depois do aceite (`messages/live.ts`).
  */
-export async function failIfNoEcho(
+export async function settleWithoutEcho(
   db: Db,
   sink: EventSink,
   ctx: InstanceContext,
@@ -134,10 +141,23 @@ export async function failIfNoEcho(
     if (!row) return false;
     if (now.getTime() - new Date(row.created_at).getTime() < ECHO_TIMEOUT_MS) return false;
 
+    // O fornecedor aceitou e devolveu o id da mensagem, mas em produção ele não manda o eco dos
+    // envios da API: só o `messages.update` da entrega, que não vem com o celular do contato
+    // desligado. Com o número conectado, sem eco não é falha; dizer que falhou faria o cliente
+    // reenviar e duplicar a mensagem. Só é falha se o número caiu.
+    const [instance] = await tx.query<{ online: boolean }>(
+      `SELECT i.status = 'connected' AND i.down_since IS NULL AND NOT EXISTS (
+                SELECT 1 FROM instance_connections c
+                 WHERE c.tenant_id = i.tenant_id AND c.instance_id = i.id AND NOT c.connected
+              ) AS online
+         FROM instances i WHERE i.tenant_id = $1 AND i.id = $2`,
+      [ctx.tenantId, ctx.instanceId],
+    );
+    const status = instance?.online ? 'sent' : 'failed';
     await tx.query(
-      `UPDATE provider_messages SET state = 'failed', updated_at = now()
+      `UPDATE provider_messages SET state = $4, updated_at = now()
         WHERE tenant_id = $1 AND instance_id = $2 AND provider_message_id = $3`,
-      [ctx.tenantId, ctx.instanceId, providerMessageId],
+      [ctx.tenantId, ctx.instanceId, providerMessageId, status],
     );
     const chat = await findChat(tx, ctx, row.chat_id);
     const [connection] = await tx.query<{ connected: boolean; phone: string | null }>(
@@ -147,7 +167,7 @@ export async function failIfNoEcho(
     );
     const event: WebhookEvent = {
       id: await eventIdFor(`echo-timeout:${ctx.instanceId}:${providerMessageId}`),
-      type: 'message.failed',
+      type: status === 'sent' ? 'message.sent' : 'message.failed',
       created_at: now.toISOString(),
       livemode: ctx.mode === 'live',
       project_id: toPublicId('proj', ctx.projectId),
@@ -159,12 +179,15 @@ export async function failIfNoEcho(
       redelivered: false,
       data: {
         message_id: row.message_id,
-        status: 'failed',
+        status,
         ...(chat && { chat: chat.chat }),
-        error: {
-          code: 'provider_unavailable',
-          detail: 'O WhatsApp não confirmou o envio em 60 segundos. A mensagem não foi reenviada.',
-        },
+        ...(status === 'failed' && {
+          error: {
+            code: 'provider_unavailable',
+            detail:
+              'O WhatsApp não confirmou o envio em 60 segundos. A mensagem não foi reenviada.',
+          },
+        }),
       },
     };
     await sink.deliver(tx, ctx.tenantId, [event]);

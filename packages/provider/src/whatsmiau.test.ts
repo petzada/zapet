@@ -86,6 +86,10 @@ describe('WhatsMiauProvider: criação', () => {
       TypeError,
     );
     expect(() => new WhatsMiauProvider({ ...base, ingressSecret: 'curto' })).toThrow(TypeError);
+    // URL só com o domínio: o ingress responderia 404 e todo evento se perderia.
+    for (const ingressUrl of ['https://ingress.zapet.test', 'https://ingress.zapet.test/']) {
+      expect(() => new WhatsMiauProvider({ ...base, ingressUrl })).toThrow(TypeError);
+    }
   });
 
   it('whatsMiauFromEnv lê só os nomes documentados e falha fechado sem eles', () => {
@@ -100,6 +104,23 @@ describe('WhatsMiauProvider: criação', () => {
 });
 
 describe('WhatsMiauProvider: conexão', () => {
+  it('connect regrava o webhook, e uma falha nisso não impede a conexão', async () => {
+    const { sim, provider } = setup();
+    const { ref } = await provider.create();
+    expect(sim.webhookOf(ref)).toBeUndefined();
+    await provider.connect(ref);
+    expect(sim.webhookOf(ref)).toEqual({
+      enabled: true,
+      url: INGRESS_URL,
+      headers: { [INGRESS_SECRET_HEADER]: INGRESS_SECRET },
+      events: [...WHATSMIAU_WEBHOOK_EVENTS],
+      base64: false,
+    });
+
+    sim.respondOnce(/^POST \/webhook\/set/, () => new Response('{}', { status: 500 }));
+    expect((await provider.connect(ref)).state).toBe('awaiting_scan');
+  });
+
   it('código de pareamento pede o número sem o + e normaliza o formato', async () => {
     const { sim, provider } = setup();
     const { ref } = await provider.create();
@@ -515,6 +536,32 @@ describe('WhatsMiauProvider: operações além do envio (F3-11)', () => {
 
   it('verificar números sem lista na resposta é provider_unavailable', async () => {
     const { sim, provider, ref } = await online();
+    // A doc não mostra o formato: lista dentro de um campo e item solto também valem.
+    for (const wrap of [
+      (item: object) => ({ numbers: [item] }),
+      (item: object) => ({ data: { results: [item] } }),
+      // Produção (30/12/2026): JSON dentro de um texto.
+      (item: object) => ({ response: JSON.stringify([item]) }),
+      (item: object) => ({ response: [item] }),
+      (item: object) => ({ response: { '5511900001111': item } }),
+      (item: object) => item,
+    ]) {
+      sim.respondOnce(/^POST \/chat\/whatsappNumbers/, () =>
+        Response.json(wrap({ number: '5511900001111', exists: true })),
+      );
+      expect(await provider.checkNumbers(ref, ['+5511900001111'])).toEqual([
+        { phone: '+5511900001111', exists: true, whatsappPhone: '+5511900001111' },
+      ]);
+    }
+    // Item sem `exists`: erro com a estrutura, sem valores, e nunca "não tem WhatsApp".
+    sim.respondOnce(/^POST \/chat\/whatsappNumbers/, () =>
+      Response.json({ response: [{ number: '5511900001111', valid: true }] }),
+    );
+    const odd = await provider.checkNumbers(ref, ['+5511900001111']).catch((e: unknown) => e);
+    expect((odd as ProviderError).message).toContain(
+      '(response: [(number: string, valid: boolean)])',
+    );
+    expect((odd as ProviderError).message).not.toContain('5511');
     sim.respondOnce(/^POST \/chat\/whatsappNumbers/, () => Response.json({ ok: true }));
     await expectProviderError(
       provider.checkNumbers(ref, ['+5511988887777']),

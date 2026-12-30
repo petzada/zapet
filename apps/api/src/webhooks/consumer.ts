@@ -3,7 +3,7 @@
 // delas devolve só ela para a fila (`retry`), sem derrubar o lote.
 import { createDbFromEnv, type Db } from '@zapet/db';
 import type { Env } from '../env.js';
-import { failIfNoEcho } from '../events/outgoing.js';
+import { settleWithoutEcho } from '../events/outgoing.js';
 import { webhookSink } from '../events/sink.js';
 import { recordInbox } from '../inbox/record.js';
 import { sandboxPhone } from '../instances/store.js';
@@ -117,7 +117,7 @@ export async function pumpSandbox(
   return dispatchEvents(deps.db, deps.queue, message.tenant_id, events);
 }
 
-/** Envio de produção sem eco no prazo: `message.failed` para o cliente e `failed` na Inbox. */
+/** Envio de produção sem confirmação no prazo: resultado para o cliente e para a Inbox. */
 export async function checkEcho(
   deps: Pick<WebhookConsumerDeps, 'db' | 'queue'>,
   message: EchoCheckMessage,
@@ -131,7 +131,7 @@ export async function checkEcho(
   );
   if (!instance) return false;
   const webhooks = webhookSink(deps.queue);
-  return failIfNoEcho(
+  return settleWithoutEcho(
     deps.db,
     {
       async deliver(tx, tenantId, events) {

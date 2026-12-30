@@ -391,7 +391,7 @@ Conferência feita contra a doc oficial de WhatsMiau, AbacatePay, Woovi, Million
 - **D-122 · Ajustes técnicos sem escolha** (detalhe em ALINHAMENTO.md):
   1. `instanceName` = `zp_<ulid>`.
   2. O `apps/ingress` exige um segredo nosso, enviado pelo WhatsMiau em `webhook.headers`; toda instância nasce com a lista completa de eventos.
-  3. `sent` = 2xx do fornecedor confirmado pelo eco `fromMe` em `messages.upsert`; `message.failed` = erro síncrono ou timeout sem eco em 60 s; **nunca reenviar ao fornecedor sozinho** (ele não tem idempotência).
+  3. `sent` = 2xx do fornecedor confirmado pelo eco `fromMe` em `messages.upsert`; `message.failed` = erro síncrono ou timeout sem eco em 60 s; **nunca reenviar ao fornecedor sozinho** (ele não tem idempotência). *(ajustado em 30/12/2026, prova real: o fornecedor não manda o eco dos envios da API, só o `messages.update` da entrega. Sem confirmação em 60 s, o envio vira `message.sent` se o número está conectado e `message.failed` se caiu.)*
   4. Mídia recebida é copiada do `mediaUrl` do fornecedor para o R2 na chegada; para o cliente, servida por `media.zapet.dev` (Worker com token nosso), e um cron apaga o que venceu.
   5. 423 do fornecedor (conta mestre suspensa) = `503 provider_unavailable` + alerta crítico.
   6. No D5, o `delete` é repetido enquanto o fornecedor responder 502; 404 conta como feito.
