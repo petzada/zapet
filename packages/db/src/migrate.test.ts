@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main as migrateCli } from './cli/migrate.js';
-import { runMigrations } from './migrate.js';
+import { padLineComments, runMigrations } from './migrate.js';
 import { loadMigrations } from './migrations-fs.js';
 import { startTestDatabase, type TestDatabase } from './testing/pglite.js';
 
@@ -54,6 +54,18 @@ describe('migrations', () => {
     await expect(runMigrations(db.url, broken)).rejects.toThrow();
     const { rows } = await db.pg.query("SELECT to_regclass('public.x') AS t");
     expect(rows).toEqual([{ t: null }]);
+  });
+
+  it('nenhum comentário deixa letra acentuada nos 7 primeiros bytes de um comando', async () => {
+    expect(padLineComments('-- A mídia\nSELECT 1; -- fim')).toBe(
+      '--         A mídia\nSELECT 1; -- fim',
+    );
+    for (const m of await loadMigrations()) {
+      for (const line of padLineComments(m.sql).split('\n')) {
+        const text = line.trimStart();
+        if (text.startsWith('--')) expect(text.slice(0, 8), m.id).toMatch(/^[\x20-\x7e\r]*$/);
+      }
+    }
   });
 
   it('rejeita nome de migration fora do padrão', async () => {

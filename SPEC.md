@@ -240,7 +240,7 @@ Toda a operação depende de um único fornecedor e de uma única API key. Mitig
   - **Durable Objects:** rate limit por instância (D-49), dedupe de 10s (D-47), WebSockets do inspetor ao vivo e do túnel `zapet listen` (D-27), status ao vivo do link de conexão (D-14), sandbox simulado (D-26).
   - **R2:** uploads de 24h (D-23) e mídia da Inbox por 30 dias, com egress zero.
   - **Cron Triggers:** régua de cobrança, expurgo da Inbox, health check das instâncias no fornecedor.
-- **D-56 · Banco: PlanetScale Postgres (São Paulo, `aws-sa-east-1`) via Hyperdrive.** *(12/12/2026: em produção o banco é o **Neon Postgres** via Hyperdrive; o PlanetScale não é usado. O resto da D-56 vale igual.)*
+- **D-56 · Banco: PlanetScale Postgres (São Paulo, `aws-sa-east-1`) via Hyperdrive.** *(12/12/2026: em produção o banco é o **Neon Postgres** via Hyperdrive; o PlanetScale não é usado. O resto da D-56 vale igual.)* *(30/12/2026: volta a valer o **PlanetScale** (PS-5, Postgres 17, 1 nó, sem réplica). O Neon Free estourou a cota de computação e derrubou a API. O PS-5 aceita 25 conexões: o Hyperdrive fica limitado a 15.)*
   - Tabelas de alto volume (`messages`, `webhook_deliveries`, `events`) **particionadas por mês**. A retenção vira `DROP PARTITION`.
   - **RLS por `tenant_id`** como segunda barreira, além do filtro na aplicação. *(D-121: via `SET LOCAL` dentro de transação, com role que não é dona das tabelas.)*
   - ~~Branching do PlanetScale para migrations seguras.~~ *(10/12/2026: a branch nasce vazia e não faz merge de schema; migrations rodam por script no CI, D-109.)*

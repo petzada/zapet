@@ -21,6 +21,18 @@ async function sha256(text: string): Promise<string> {
 }
 
 /**
+ * Afasta o texto dos comentários de linha inteira (`--`) do começo do comando.
+ *
+ * O Postgres da PlanetScale corta os 7 primeiros bytes de cada comando e falha com XX000 ("end
+ * byte index 7 is not a char boundary") se o corte cair no meio de uma letra acentuada, como em
+ * `-- A mídia`. Com os espaços, os primeiros bytes são sempre ASCII. Só muda o texto enviado: o
+ * checksum continua sendo o do arquivo, então nenhuma migration publicada precisa ser editada.
+ */
+export function padLineComments(sql: string): string {
+  return sql.replace(/^([ \t]*--)(?=[^\r\n])/gm, '$1        ');
+}
+
+/**
  * Aplica, em ordem, as migrations que ainda não rodaram. Cada uma roda na sua transação,
  * com advisory lock. Uma migration já aplicada cujo conteúdo mudou interrompe tudo: migration
  * publicada não se edita, se escreve outra.
@@ -64,7 +76,7 @@ export async function runMigrations(
           return false;
         }
         // Protocolo simples (sem parâmetros): aceita vários comandos e blocos DO.
-        await tx.unsafe(m.sql);
+        await tx.unsafe(padLineComments(m.sql));
         await tx.unsafe('INSERT INTO public.schema_migrations (id, checksum) VALUES ($1, $2)', [
           m.id,
           checksum,

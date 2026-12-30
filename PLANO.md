@@ -51,7 +51,7 @@ Cada fatia é **uma tarefa para um agente, um PR, até ~1 dia de trabalho**, e t
 
 | Bloqueia | O que fazer | Ref |
 |---|---|---|
-| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), Neon Postgres (antes PlanetScale, D-56), Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.dev` no Cloudflare | D-55..58, D-110 |
+| F0 | Contas: Cloudflare (Workers, Queues, R2, DO, Access, Turnstile, Web Analytics), PlanetScale Postgres (D-56; Neon de 12/12 a 30/12/2026), Sentry, repositório **público** `petzada/zapet` no GitHub (D-131), domínio `zapet.dev` no Cloudflare | D-55..58, D-110 |
 | F1 | **MillionSend:** conta, domínio de envio verificado (SPF/DKIM) e chave de API | D-96 |
 | F3 | **Key do WhatsMiau** para o tenant interno + respostas por escrito (tolerância a disparo em massa, limite de instâncias). Cobrança da vaga e pareamento já decididos (D-128, D-130) | §5 SPEC |
 | F3 | Número de founder + número reserva (D-82) | D-82 |

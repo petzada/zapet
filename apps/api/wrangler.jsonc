@@ -117,10 +117,10 @@
   // automático de invocação fica desligado: ele grava a URL inteira, e a query string do
   // `GET /auth/magic-link/verify?token=...` e do callback do Google carrega credencial de uso único.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
-  // Banco (D-56): Hyperdrive `zapet-db` → role de login `zapet_api`, membro de `zapet_app` (RLS
+  // Banco (D-56): Hyperdrive `zapet-db-planetscale` → role de login `zapet_api`, membro de `zapet_app` (RLS
   // vale). O id não é segredo. No `wrangler dev`, a conexão local vem de
   // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "550c7cc9acbe43c2a930b8c33a8328bf" }],
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "8783fbb093704d62bcc105e2c3d58138" }],
   // Lista de espera (F1-03): até 10 envios por minuto por IP antes do Turnstile; acima disso,
   // 429. O `namespace_id` é só um número escolhido por nós, não é segredo. `period` tem de
   // bater com WAITLIST_RETRY_AFTER_SECONDS (waitlist/routes.ts).
