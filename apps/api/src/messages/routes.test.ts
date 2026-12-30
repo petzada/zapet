@@ -27,6 +27,7 @@ import { TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_TOKEN } from '../auth/turnst
 import type { Env } from '../env.js';
 import { outgoingRecorder } from '../events/outgoing.js';
 import { fromPublicId, toPublicId } from '../ids.js';
+import { recordInbox } from '../inbox/record.js';
 import { sandboxPhone } from '../instances/store.js';
 import { OPEN_SIGNUP_FLAGS } from '../invites/testing.js';
 import type { LogEntry } from '../log.js';
@@ -34,6 +35,8 @@ import { SandboxClient, type SandboxNamespace } from '../sandbox/client.js';
 import { MemorySandboxStorage, SandboxEngine, type SandboxTarget } from '../sandbox/engine.js';
 import { handleSandboxRequest } from '../sandbox/protocol.js';
 import { schema } from '../test/openapi.js';
+import { checkEcho } from '../webhooks/consumer.js';
+import type { EchoCheckMessage } from '../webhooks/queue.js';
 import {
   SANDBOX_PUMP_DELAYS_SECONDS,
   type WebhookQueue,
@@ -61,6 +64,8 @@ const IDEM = '/v1/_idem/instances';
 const IDEM_FAST = '/v1/_idem_fast/instances';
 /** Produção com o kill-switch de limiar baixo (F6-05): 2 números novos pausam. */
 const GUARDED = '/v1/_guarded/instances';
+/** Produção como no app publicado: `liveSenderFromEnv`, só com o fornecedor trocado pelo falso. */
+const WIRED = '/v1/_wired/instances';
 const FAST_WAIT_MS = 30;
 
 interface MessageBody {
@@ -218,8 +223,19 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
     LIVE,
     messagesRoutes({
       live: { provider: () => live.provider, registerOutgoing: outgoingRecorder(() => db) },
-      waitMs: FAST_WAIT_MS,
+      // Inclui gravar a conversa e o envio no banco: com 30 ms, falhava com a máquina ocupada.
+      waitMs: 400,
       onLateFailure: (failure) => late.push(failure),
+    }),
+  );
+
+  app.route(
+    WIRED,
+    messagesRoutes({
+      operations: { provider: () => live.provider },
+      webhookQueue: hooksQueue,
+      waitMs: 5_000,
+      killSwitch: null,
     }),
   );
 
@@ -703,6 +719,155 @@ describe('envio POST /v1/instances/{id}/messages (F2-07)', () => {
         503,
         'provider_unavailable',
       );
+    });
+
+    describe('ligado como no app (liveSenderFromEnv)', () => {
+      const wired = async <T>(fn: () => Promise<T>): Promise<T> => {
+        const saved = env;
+        env = { ...env, PILOT_TENANT_IDS: ana.tenantId };
+        try {
+          return await fn();
+        } finally {
+          env = saved;
+        }
+      };
+      const inboxRow = async (instanceId: string, messageId: string) => {
+        const [row] = await db.withTenant(ana.tenantId, (tx) =>
+          tx.query<{ status: string; content: unknown; type: string; source: string }>(
+            `SELECT status, content, type, source FROM inbox_messages
+              WHERE tenant_id = $1 AND instance_id = $2 AND id = $3`,
+            [ana.tenantId, fromPublicId('inst', instanceId), messageId],
+          ),
+        );
+        return row;
+      };
+      const echoCheckOf = (instanceId: string) =>
+        pumped.findLast(
+          (m) =>
+            m.body.kind === 'echo_check' && m.body.instance_id === fromPublicId('inst', instanceId),
+        );
+
+      it('conta sem a flag: 503 e nada chega ao fornecedor', async () => {
+        const instanceId = await addLiveInstance(ana);
+        await expectProblem(
+          await send(anaLive, instanceId, { to: '11 95555-4444', text: 'x' }, WIRED),
+          503,
+          'provider_unavailable',
+        );
+        expect(fake.outbox([...refs.values()].at(-1) ?? '')).toHaveLength(0);
+      });
+
+      it('conta do piloto: envia, guarda na Inbox e agenda a conferência do eco', async () => {
+        const instanceId = await addLiveInstance(ana);
+        const body = await wired(async () =>
+          expectMessage(
+            await send(anaLive, instanceId, { to: '11 95555-4444', text: 'Olá' }, WIRED),
+            201,
+          ),
+        );
+        expect(fake.outbox([...refs.values()].at(-1) ?? '').at(-1)?.message).toMatchObject({
+          to: { phone: '+5511955554444' },
+          content: { type: 'text', text: 'Olá' },
+        });
+        expect(await inboxRow(instanceId, body.id)).toEqual({
+          status: 'queued',
+          content: { type: 'text', text: 'Olá' },
+          type: 'text',
+          source: 'api',
+        });
+        const check = echoCheckOf(instanceId);
+        expect(check?.delaySeconds).toBe(65);
+        expect(JSON.stringify(check)).not.toContain('Olá');
+        expect(JSON.stringify(check)).not.toContain('5555');
+      });
+
+      it('eco confirma: status sent, sem perder o conteúdo, e a conversa nova entra na lista', async () => {
+        const instanceId = await addLiveInstance(ana);
+        const uuid = fromPublicId('inst', instanceId);
+        const body = await wired(async () =>
+          expectMessage(
+            await send(anaLive, instanceId, { to: '11 95555-4444', text: 'Olá' }, WIRED),
+            201,
+          ),
+        );
+        const lastMessageAt = await db.withTenant(ana.tenantId, async (tx) => {
+          const [created] = await tx.query<{ id: string; phone: string; listed: boolean }>(
+            `SELECT id, phone, last_message_at IS NOT NULL AS listed FROM chats
+              WHERE tenant_id = $1 AND instance_id = $2`,
+            [ana.tenantId, uuid],
+          );
+          expect(created).toEqual({
+            id: body.chat.chat_id,
+            phone: '+5511955554444',
+            listed: true,
+          });
+          await recordInbox(tx, ana.tenantId, [
+            {
+              type: 'message.sent',
+              created_at: new Date().toISOString(),
+              instance_id: instanceId,
+              source: 'api',
+              data: { message_id: body.id, status: 'sent', type: 'text', chat: body.chat },
+            } as unknown as WebhookEvent,
+          ]);
+          const [chat] = await tx.query<{ last_message_at: Date | null }>(
+            'SELECT last_message_at FROM chats WHERE tenant_id = $1 AND instance_id = $2',
+            [ana.tenantId, uuid],
+          );
+          return chat?.last_message_at;
+        });
+        expect(lastMessageAt).not.toBeNull();
+        expect(await inboxRow(instanceId, body.id)).toMatchObject({
+          status: 'sent',
+          content: { type: 'text', text: 'Olá' },
+        });
+      });
+
+      it('sem eco: a conferência marca sent (número conectado) uma vez, e antes do prazo não faz nada', async () => {
+        const instanceId = await addLiveInstance(ana);
+        const body = await wired(async () =>
+          expectMessage(
+            await send(anaLive, instanceId, { to: '11 95555-4444', text: 'Olá' }, WIRED),
+            201,
+          ),
+        );
+        const check = echoCheckOf(instanceId)?.body as EchoCheckMessage;
+        const deps = { db, queue: hooksQueue };
+        const later = new Date(Date.now() + 65_000);
+        expect(await checkEcho(deps, check)).toBe(false);
+        expect(await checkEcho(deps, { ...check, tenant_id: bia.tenantId }, later)).toBe(false);
+        expect(await checkEcho(deps, check, later)).toBe(true);
+        expect(await checkEcho(deps, check, later)).toBe(false);
+        expect((await inboxRow(instanceId, body.id))?.status).toBe('sent');
+      });
+
+      it('chat_id de grupo vai para o endereço guardado; chat de outra conta é 404', async () => {
+        const instanceId = await addLiveInstance(ana);
+        const chatId = `chat_${'G'.repeat(22)}`;
+        await db.withTenant(ana.tenantId, (tx) =>
+          tx.query(
+            `INSERT INTO chats (tenant_id, instance_id, id, type, address, name)
+             VALUES ($1, $2, $3, 'group', 'grupo-opaco', 'Equipe')`,
+            [ana.tenantId, fromPublicId('inst', instanceId), chatId],
+          ),
+        );
+        await wired(async () => {
+          const body = await expectMessage(
+            await send(anaLive, instanceId, { to: chatId, text: 'Oi, grupo' }, WIRED),
+            201,
+          );
+          expect(body.chat).toMatchObject({ chat_id: chatId, type: 'group' });
+          expect(JSON.stringify(body)).not.toContain('grupo-opaco');
+          await expectProblem(
+            await send(anaLive, instanceId, { to: `chat_${'X'.repeat(22)}`, text: 'x' }, WIRED),
+            404,
+            'not_found',
+          );
+        });
+        expect(fake.outbox([...refs.values()].at(-1) ?? '').at(-1)?.message.to).toEqual({
+          address: 'grupo-opaco',
+        });
+      });
     });
 
     it('conta suspensa para o envio de produção; o teste continua (D-93.13)', async () => {

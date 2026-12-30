@@ -21,7 +21,7 @@
 // e registrada no log, para não girar na fila. Log só com metadados (D-40).
 import { INGRESS_MEDIA_PREFIX, type IngressEvent, type IngressMedia } from '@zapet/contracts';
 import { createDbFromEnv, type Db } from '@zapet/db';
-import { readInboundEvents } from '@zapet/provider';
+import { describeStatusUpdate, readInboundEvents } from '@zapet/provider';
 import { createKillSwitch, type KillSwitch } from '../abuse/killswitch.js';
 import {
   AGENT_DEBOUNCE_SECONDS,
@@ -170,11 +170,13 @@ export async function processIngressEvent(
   for (const code of result.disconnectCodes) {
     deps.logger({ level: 'info', event: 'events_disconnect_code', ...meta, disconnect_code: code });
   }
+  const statusHint = result.events.length === 0 ? describeStatusUpdate(payload) : null;
   deps.logger({
     level: 'info',
     event: 'events_processed',
     ...meta,
     count: result.events.length,
+    ...(statusHint && { status_hint: statusHint }),
   });
   await deleteIfStored(deps, message);
   return 'processed';

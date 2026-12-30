@@ -35,6 +35,7 @@ import { requestSandboxPump, type WebhookQueue, webhookQueueFromEnv } from '../w
 import { parseSendBody } from './content.js';
 import { DUPLICATE_OF_HEADER, openGuard } from './idempotency.js';
 import { type IdempotencyClient, idempotencyFromEnv } from './idempotency-store.js';
+import { liveSenderFromEnv } from './live.js';
 import {
   assertDeletableKey,
   assertEditable,
@@ -65,7 +66,7 @@ import { findInstanceForSend, type SendTarget } from './store.js';
 export interface MessagesRoutesOptions extends ApiKeyAuthOptions {
   /** Sandbox das instâncias de teste. Padrão: o binding `SANDBOX` do Worker. */
   readonly sandbox?: SandboxClient;
-  /** Envio de produção. Padrão: nenhum (`503 provider_unavailable` até a F3 ligar). */
+  /** Envio de produção. Padrão: o fornecedor real pelos secrets, atrás da flag (`live.ts`). */
   readonly live?: LiveSender;
   /** Espera do envio antes do `202` (D-78). Padrão: `SEND_WAIT_MS`. */
   readonly waitMs?: number;
@@ -129,7 +130,14 @@ export function messagesRoutes(options: MessagesRoutesOptions = {}): Hono<ApiKey
     const parsed = parseSendBody(body);
     const to = normalizeRecipient(parsed.to);
     const sandbox = options.sandbox ?? sandboxFromEnv(c.env);
-    const live = options.live ?? null;
+    const live =
+      options.live ??
+      liveSenderFromEnv(c.env ?? {}, {
+        db: c.get('db'),
+        provider: options.operations?.provider,
+        onProviderAlert: options.operations?.onProviderAlert,
+        queue: options.webhookQueue,
+      });
     const guard = await openGuard(
       {
         store: options.idempotency ?? idempotencyFromEnv(c.env),

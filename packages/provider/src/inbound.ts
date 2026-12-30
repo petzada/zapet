@@ -232,7 +232,9 @@ function readStatus(data: unknown): InboundEvent | null {
   if (data.status === 'DELIVERY_ACK') status = 'delivered';
   else if (data.status === 'READ' || data.status === 'PLAYED') status = 'read';
   else return null;
-  return { kind: 'message_status', messageId, chat, fromMe: data.fromMe === true, status };
+  // Em produção o corpo vem sem `fromMe`, ao contrário da doc (§4.4). Só o `false` explícito é de
+  // mensagem recebida; sem o campo, quem decide é o envio registrado com este id.
+  return { kind: 'message_status', messageId, chat, fromMe: data.fromMe !== false, status };
 }
 
 function readEdited(data: unknown, fallbackTime: string | null): InboundEvent | null {
@@ -568,6 +570,30 @@ export function partyFromJid(
   name: string | null,
 ): InboundParty | null {
   return partyOf(primary, alternates, name);
+}
+
+/** Contato de um telefone E.164, igual ao que os eventos trazem. `null` se o número é inválido. */
+export function partyFromPhone(phone: string): InboundParty | null {
+  return isE164(phone) ? partyOf(`${phone.slice(1)}@s.whatsapp.net`, [], null) : null;
+}
+
+/**
+ * O que um `messages.update` trouxe, para o log quando ele não vira evento: o nome do status e
+ * se o corpo tem id e `fromMe`. Nunca id, telefone, JID ou conteúdo.
+ */
+export function describeStatusUpdate(payload: unknown): string | null {
+  if (!isRecord(payload) || payload.event !== 'messages.update') return null;
+  const { data } = payload;
+  if (!isRecord(data)) return Array.isArray(data) ? 'data=list' : 'data=missing';
+  const status =
+    typeof data.status === 'number' ||
+    (typeof data.status === 'string' && /^[A-Z_]{1,24}$/.test(data.status))
+      ? String(data.status)
+      : typeof data.status;
+  const flag = (value: unknown) => (value === undefined ? 'missing' : typeof value);
+  const from = typeof data.fromMe === 'boolean' ? String(data.fromMe) : flag(data.fromMe);
+  const jid = typeof data.remoteJid === 'string' ? jidKind(data.remoteJid) : flag(data.remoteJid);
+  return `status=${status} from_me=${from} key_id=${flag(data.keyId)} message_id=${flag(data.messageId)} jid=${jid}`;
 }
 
 // ---------------------------------------------------------------------------------------------

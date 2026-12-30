@@ -1,8 +1,11 @@
-// Handler `queue` do Worker para a fila `zapet-webhook-deliveries` (D-55): entrega (`deliver`)
-// e releitura do sandbox (`pump`). Cada mensagem é confirmada uma a uma; erro inesperado numa
+// Handler `queue` do Worker para a fila `zapet-webhook-deliveries` (D-55): entrega (`deliver`),
+// releitura do sandbox (`pump`) e conferência do eco do envio de produção (`echo_check`). Cada mensagem é confirmada uma a uma; erro inesperado numa
 // delas devolve só ela para a fila (`retry`), sem derrubar o lote.
 import { createDbFromEnv, type Db } from '@zapet/db';
 import type { Env } from '../env.js';
+import { settleWithoutEcho } from '../events/outgoing.js';
+import { webhookSink } from '../events/sink.js';
+import { recordInbox } from '../inbox/record.js';
 import { sandboxPhone } from '../instances/store.js';
 import type { Logger } from '../log.js';
 import { type SandboxClient, sandboxFromEnv } from '../sandbox/client.js';
@@ -11,6 +14,7 @@ import { type DeliverDeps, deliverWebhook, STALE_CLAIM_SECONDS } from './deliver
 import {
   type DispatchResult,
   dispatchEvents,
+  type EchoCheckMessage,
   type PumpMessage,
   type WebhookQueue,
   type WebhookQueueMessage,
@@ -56,6 +60,11 @@ export async function processWebhookMessages(
         message.ack();
         continue;
       }
+      if (body.kind === 'echo_check') {
+        await checkEcho(deps, body);
+        message.ack();
+        continue;
+      }
       const outcome = await deliverWebhook(deps, body);
       if (outcome === 'missing' && message.attempts <= MISSING_MAX_RETRIES) {
         message.retry({ delaySeconds: MISSING_RETRY_DELAY_SECONDS });
@@ -70,7 +79,7 @@ export async function processWebhookMessages(
         event: 'webhook_queue_failed',
         request_id: 'none',
         method: 'QUEUE',
-        route: body?.kind === 'pump' ? 'webhooks/pump' : 'webhooks/deliver',
+        route: `webhooks/${body?.kind ?? 'deliver'}`,
         status: 0,
         error_name: error instanceof Error ? error.name : typeof error,
       });
@@ -106,6 +115,39 @@ export async function pumpSandbox(
     phone: sandboxPhone(id),
   });
   return dispatchEvents(deps.db, deps.queue, message.tenant_id, events);
+}
+
+/** Envio de produção sem confirmação no prazo: resultado para o cliente e para a Inbox. */
+export async function checkEcho(
+  deps: Pick<WebhookConsumerDeps, 'db' | 'queue'>,
+  message: EchoCheckMessage,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const [instance] = await deps.db.withTenant(message.tenant_id, (tx) =>
+    tx.query<{ project_id: string }>(
+      `SELECT project_id FROM instances WHERE tenant_id = $1 AND id = $2 AND mode = 'live'`,
+      [message.tenant_id, message.instance_id],
+    ),
+  );
+  if (!instance) return false;
+  const webhooks = webhookSink(deps.queue);
+  return settleWithoutEcho(
+    deps.db,
+    {
+      async deliver(tx, tenantId, events) {
+        await recordInbox(tx, tenantId, events);
+        await webhooks.deliver(tx, tenantId, events);
+      },
+    },
+    {
+      tenantId: message.tenant_id,
+      instanceId: message.instance_id,
+      projectId: String(instance.project_id),
+      mode: 'live',
+    },
+    message.provider_message_id,
+    now,
+  );
 }
 
 /**

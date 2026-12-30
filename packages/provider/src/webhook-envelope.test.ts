@@ -5,6 +5,7 @@ import {
 } from './webhook-envelope.js';
 
 const REF = 'zp_01JFAKEFAKEFAKEFAKEFAKEFAK';
+const ULID_REF = 'zp_01MB4B5680YR8EMYP7YQTTNCP4';
 
 /** `messages.upsert` de texto no formato do fornecedor (wm-webhooks.md §4.1). */
 function textMessage() {
@@ -46,6 +47,15 @@ function imageMessage() {
 }
 
 describe('readWebhookEnvelope', () => {
+  it('tira o sufixo que o fornecedor acrescenta ao nome da instância', () => {
+    const suffixed = { ...textMessage(), instance: `${ULID_REF}_df138d13` };
+    expect(readEnvelope(suffixed)?.instanceRef).toBe(ULID_REF);
+    // Nome que não é nosso segue como veio.
+    expect(readEnvelope({ ...textMessage(), instance: 'outra_abc' })?.instanceRef).toBe(
+      'outra_abc',
+    );
+  });
+
   it('lê evento e instância de uma mensagem de texto, sem mídia', () => {
     expect(readEnvelope(textMessage())).toEqual({
       event: 'messages.upsert',

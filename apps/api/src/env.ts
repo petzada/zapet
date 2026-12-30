@@ -16,6 +16,11 @@ export interface Env extends EmailEnv {
    * modo `internal`, como a `instances.live` da F3-04.
    */
   readonly INTERNAL_TENANT_IDS?: string;
+  /**
+   * Ids das contas do piloto (secret, vírgula). Liga só as flags em modo `pilot`: conexão real,
+   * operações e grupos. As flags `internal` (agente de IA) continuam fechadas para elas.
+   */
+  readonly PILOT_TENANT_IDS?: string;
 
   // Fornecedor do WhatsApp das instâncias de produção (F3-04, D-02, D-110). Todos secrets. Sem os
   // três obrigatórios, a produção responde `503 provider_unavailable` (o sandbox não usa).
@@ -32,6 +37,11 @@ export interface Env extends EmailEnv {
    * para provar em produção que um erro chega ao Sentry com `request_id`.
    */
   readonly DEBUG_TOKEN?: string;
+  /**
+   * Token da rota interna `POST /_internal/pilot-plan` (secret). Grave só na hora de criar ou
+   * mudar o plano de uma conta do piloto e apague depois: sem ele a rota responde 404.
+   */
+  readonly PILOT_ADMIN_TOKEN?: string;
   /** Metadados da versão publicada (binding `version_metadata`); vira o `release` do Sentry. */
   readonly CF_VERSION_METADATA?: { readonly id: string; readonly tag?: string };
 

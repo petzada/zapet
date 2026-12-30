@@ -24,6 +24,11 @@ export interface WebhookEnvelope {
 const EVENT_NAME = /^[a-z][a-z0-9._-]{0,63}$/i;
 /** Ref da instância: vai em chave do R2 e nome de Durable Object; o Zapet cria `zp_<ulid>`. */
 const INSTANCE_REF = /^[A-Za-z0-9_-]{1,128}$/;
+/**
+ * Nos eventos, o fornecedor acrescenta um sufixo ao nome que o Zapet criou (visto em produção:
+ * `zp_<ulid>_df138d13`), mas a API dele e o nosso banco usam só `zp_<ulid>`.
+ */
+const SUFFIXED_REF = /^(zp_[0-7][0-9A-HJKMNP-TV-Z]{25})_[A-Za-z0-9]+$/;
 /** Teto de mídias copiadas por evento (um lote de `messages.set` pode trazer muitas). */
 export const WEBHOOK_MAX_MEDIA_PER_EVENT = 50;
 
@@ -37,7 +42,7 @@ export function readWebhookEnvelope(payload: unknown): WebhookEnvelope | null {
   const connection = event === 'connection.update' ? connectionOf(data) : undefined;
   return {
     event,
-    instanceRef: instance,
+    instanceRef: SUFFIXED_REF.exec(instance)?.[1] ?? instance,
     ...(connection && { connection }),
     media: mediaOf(event, data),
   };

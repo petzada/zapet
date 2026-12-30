@@ -1,6 +1,7 @@
 // Worker de repasse de alertas (D-74, D-108), separado do Worker da API: recebe o webhook do
-// Sentry e repassa os alertas críticos ao Telegram; uma vez por dia manda o resumo por e-mail.
-// Não depende de nenhuma instância do Zapet nem do Worker da API. Publicado pelo CI no merge
+// Sentry e repassa os alertas críticos ao Telegram; uma vez por dia manda o resumo por e-mail; e a
+// cada minuto confere a API e o banco, avisando na queda e na volta.
+// Não depende de nenhuma instância do Zapet nem do Worker da API para avisar. Publicado pelo CI no merge
 // (D-109), via .github/scripts/deploy-workers.sh.
 //
 // Repositório público (D-110): nada de segredo aqui. Secrets são gravados uma vez, fora do
@@ -21,8 +22,14 @@
   "compatibility_date": "2026-12-01",
   // O Sentry chama o webhook pela URL *.workers.dev até existir domínio próprio (#83).
   "workers_dev": true,
-  // Resumo diário às 11:00 UTC (08:00 em Brasília).
-  "triggers": { "crons": ["0 11 * * *"] },
+  // Resumo diário às 11:00 UTC (08:00 em Brasília) e vigia da API e do banco a cada minuto. O
+  // cron de minuto é comparado por texto em src/index.ts: mude os dois juntos.
+  "triggers": { "crons": ["0 11 * * *", "* * * * *"] },
+  // Estado do vigia entre os minutos: falhas seguidas e se o aviso já saiu.
+  "durable_objects": {
+    "bindings": [{ "name": "HEALTH_MONITOR", "class_name": "HealthMonitor" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HealthMonitor"] }],
   // Workers Logs (D-73). Este Worker não usa o SDK do Sentry de propósito: um erro dele que
   // virasse alerta voltaria para ele mesmo.
   "observability": { "enabled": true },

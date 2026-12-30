@@ -23,6 +23,7 @@ type SimState = 'open' | 'closed' | 'connecting' | 'qr-code';
 interface SimInstance {
   state: SimState;
   ownerJid: string | null;
+  webhook?: unknown;
   readonly createBody: Record<string, unknown>;
   /** Campos aceitos pelo `PUT /instance/update` (F3-11). */
   options: Record<string, unknown>;
@@ -120,6 +121,11 @@ export class SimulatedWhatsMiau {
     return this.#instances.get(name)?.options;
   }
 
+  /** Webhook gravado pelo `POST /webhook/set`. */
+  webhookOf(name: string): unknown {
+    return this.#instances.get(name)?.webhook;
+  }
+
   has(name: string): boolean {
     return this.#instances.has(name);
   }
@@ -189,6 +195,11 @@ export class SimulatedWhatsMiau {
 
     // ASSUMIDO: 404 para instância inexistente nas demais rotas.
     if (!instance) return json({ error: 'not found' }, 404);
+
+    if (area === 'webhook' && action === 'set' && method === 'POST') {
+      instance.webhook = body.webhook;
+      return json({ webhook: body.webhook });
+    }
 
     if (area === 'instance' && action === 'connectionState' && method === 'GET') {
       if (this.#suspended) {

@@ -10,6 +10,8 @@ export interface LogEntry {
   readonly status: number;
   /** Só o nome da classe do erro (ex.: `TypeError`), nunca a mensagem. */
   readonly error_name?: string;
+  /** Texto fixo do adapter do fornecedor (operação, status HTTP, nomes de campo), sem valores. */
+  readonly reason?: string;
 }
 
 export type Logger = (entry: LogEntry) => void;

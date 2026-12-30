@@ -428,6 +428,8 @@ Campos (`data`):
 
 ### 4.4 `messages.update`
 
+[Prova real, 30/12/2026] O corpo chega **sem `fromMe`**. Envios feitos pela API não geram `messages.upsert`: a confirmação é só este evento. Em todos os eventos, `instance` vem com um sufixo (`<instanceName>_<hex>`).
+
 > Disparado quando o status de entrega de uma mensagem muda. Ocorre quando a mensagem é entregue no dispositivo do destinatário ( DELIVERY_ACK) ou quando é lida ( READ).
 
 Campos (`data`):

@@ -4,7 +4,7 @@
 // configuração do Worker, por secrets (D-110); em teste, entra um `FakeProvider` pela mesma porta.
 //
 // Regra 9 do PLANO: o que toca o fornecedor real nasce atrás de flag por tenant, ligada primeiro
-// só para o tenant interno (`INTERNAL_TENANT_IDS`). Com a flag desligada, a key de produção segue
+// só para o tenant interno e o piloto (`INTERNAL_TENANT_IDS`, `PILOT_TENANT_IDS`). Com a flag desligada, a key de produção segue
 // recebendo `402 payment_required`, como antes da F3-04.
 import { createFlags, parseTenantIds } from '@zapet/flags';
 import { type Provider, type ProviderAlert, WhatsMiauProvider } from '@zapet/provider';
@@ -23,6 +23,7 @@ export interface WhatsMiauEnv {
 
 export interface LiveEnv extends WhatsMiauEnv {
   readonly INTERNAL_TENANT_IDS?: string;
+  readonly PILOT_TENANT_IDS?: string;
 }
 
 /**
@@ -63,8 +64,8 @@ export const LIVE_INSTANCES_FLAG = 'instances.live';
 const LIVE_FLAGS = {
   [LIVE_INSTANCES_FLAG]: {
     description:
-      'F3-04: instâncias de produção no fornecedor real (criar na franquia, conectar, QR, status, desconectar). Só tenant interno até a prova real (D-109).',
-    rollout: { mode: 'internal' },
+      'F3-04: instâncias de produção no fornecedor real (criar na franquia, conectar, QR, status, desconectar). Tenant interno e contas do piloto (D-109).',
+    rollout: { mode: 'pilot' },
   },
 } as const;
 
@@ -72,6 +73,7 @@ const LIVE_FLAGS = {
 export function liveInstancesEnabled(env: LiveEnv, tenantId: string): boolean {
   return createFlags({
     internalTenantIds: parseTenantIds(env.INTERNAL_TENANT_IDS),
+    pilotTenantIds: parseTenantIds(env.PILOT_TENANT_IDS),
     definitions: LIVE_FLAGS,
   }).isEnabled(LIVE_INSTANCES_FLAG, tenantId);
 }
@@ -86,8 +88,8 @@ export const LIVE_OPERATIONS_FLAG = 'instances.operations';
 const OPERATIONS_FLAGS = {
   [LIVE_OPERATIONS_FLAG]: {
     description:
-      'F3-11: editar, apagar para todos, marcar como lida, digitando/gravando, verificar números, foto de perfil e opções da instância no fornecedor real. Só tenant interno até a prova real (D-109).',
-    rollout: { mode: 'internal' },
+      'F3-11: editar, apagar para todos, marcar como lida, digitando/gravando, verificar números, foto de perfil e opções da instância no fornecedor real. Tenant interno e contas do piloto (D-109).',
+    rollout: { mode: 'pilot' },
   },
 } as const;
 
@@ -95,6 +97,7 @@ const OPERATIONS_FLAGS = {
 export function liveOperationsEnabled(env: LiveEnv, tenantId: string): boolean {
   return createFlags({
     internalTenantIds: parseTenantIds(env.INTERNAL_TENANT_IDS),
+    pilotTenantIds: parseTenantIds(env.PILOT_TENANT_IDS),
     definitions: OPERATIONS_FLAGS,
   }).isEnabled(LIVE_OPERATIONS_FLAG, tenantId);
 }

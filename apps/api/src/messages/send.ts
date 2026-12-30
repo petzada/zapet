@@ -54,6 +54,10 @@ export interface LiveSender {
       providerMessageId: string;
       chatId: string;
       source?: SendSource;
+      /** O que foi enviado (`reaction` com o `msg_...` público), para a Inbox. */
+      content?: OutgoingContent;
+      /** Destino em E.164, se o envio foi para um número (não para um `chat_id`). */
+      phone?: string;
     },
   ): Promise<void>;
 }
@@ -262,6 +266,8 @@ async function startLive(
           providerMessageId: result.providerMessageId,
           chatId: chat.chat_id,
           source: input.source ?? 'api',
+          content: input.content,
+          ...(input.to.kind === 'phone' && { phone: input.to.phone }),
         }).catch(() => undefined);
       }
       return { status: 'sent' };

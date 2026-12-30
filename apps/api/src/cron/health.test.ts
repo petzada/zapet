@@ -48,7 +48,11 @@ describe('health check das instâncias por Cron (F3-10)', () => {
   });
   const raw = (ref: string) => ref.replace(/^zp_/, '');
 
-  const env = (): CronEnv => ({ INTERNAL_TENANT_IDS: `${a.tenantId}, ${b.tenantId}` });
+  // A Pet Feliz é conta interna e a Clínica é do piloto: o Cron precisa olhar as duas.
+  const env = (): CronEnv => ({
+    INTERNAL_TENANT_IDS: a.tenantId,
+    PILOT_TENANT_IDS: b.tenantId,
+  });
 
   async function run(at: Date, overrides: { mailer?: Mailer | null; provider?: Provider } = {}) {
     clock = at;

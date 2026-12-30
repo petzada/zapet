@@ -10,6 +10,8 @@ export interface EventsLogEntry {
   readonly instance_ref?: string;
   readonly provider_event?: string;
   readonly count?: number;
+  /** Nome do status e campos presentes de um `messages.update` que não virou evento. */
+  readonly status_hint?: string;
   readonly types?: Readonly<Record<string, number>>;
   /** `statusReason` cru de uma queda, para confirmar o mapeamento da D-93.7. */
   readonly disconnect_code?: number;

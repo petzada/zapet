@@ -95,6 +95,18 @@ export async function callProvider<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
+    if (error instanceof ProviderError && error.code === 'provider_unavailable') {
+      consoleLogger({
+        level: 'warn',
+        event: 'provider_operation_failed',
+        request_id: 'none',
+        method: 'PROVIDER',
+        route: 'instances/operations',
+        status: 503,
+        // Texto fixo do adapter (operação e status HTTP), nunca o corpo do fornecedor (D-40).
+        reason: error.message,
+      });
+    }
     throw operationError(error);
   }
 }

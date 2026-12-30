@@ -122,7 +122,11 @@ interface Email {
   readonly idempotencyKey: string;
 }
 
-async function sendEmail(fetcher: typeof fetch, apiKey: string, email: Email): Promise<void> {
+export async function sendEmail(
+  fetcher: typeof fetch,
+  apiKey: string,
+  email: Email,
+): Promise<void> {
   let response: Response;
   try {
     response = await fetcher(`${MILLIONSEND_API}/emails`, {
@@ -130,7 +134,7 @@ async function sendEmail(fetcher: typeof fetch, apiKey: string, email: Email): P
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        // Um cron repetido no mesmo dia não manda o resumo duas vezes.
+        // Um cron repetido não manda o mesmo e-mail duas vezes.
         'Idempotency-Key': email.idempotencyKey,
       },
       body: JSON.stringify({
