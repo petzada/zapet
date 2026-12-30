@@ -39,6 +39,8 @@ import { ApiError, problemFromApiError, problemResponse } from './errors.js';
 import { type GroupsRoutesOptions, groupsRoutes } from './groups/routes.js';
 import { inboxRoutes } from './inbox/routes.js';
 import { instancesRoutes } from './instances/routes.js';
+import { savePilotPlan } from './internal/pilot-plan.js';
+import { createDatabaseProbe, type DatabaseProbeOptions } from './internal/status.js';
 import { SIGNUP_ERROR_HEADER, SignupError } from './invites/gate.js';
 import { keysRoutes } from './keys/routes.js';
 import { liveRoutes } from './live/routes.js';
@@ -109,6 +111,8 @@ export interface AppDeps {
   readonly agentTools?: AgentToolsOptions;
   /** Membros de time e marca do link (F7-02): envio do convite e Cloudflare, falsos nos testes. */
   readonly team?: TeamRoutesOptions & TeamInviteRoutesOptions;
+  /** Sonda do banco da `/_internal/status`: nos testes, o ping e o relógio falsos. */
+  readonly databaseProbe?: DatabaseProbeOptions;
   /** Bancada de custo do agente (F8-10): nos testes, o modelo falso no lugar da API real. */
   readonly agentBench?: {
     readonly model?: (env: Env) => AgentModel | null;
@@ -134,7 +138,13 @@ export function createApp(
   app.use(async (c, next) => {
     const requestId = generateRequestId();
     c.set('requestId', requestId);
-    c.set('flags', createFlags({ internalTenantIds: parseTenantIds(c.env?.INTERNAL_TENANT_IDS) }));
+    c.set(
+      'flags',
+      createFlags({
+        internalTenantIds: parseTenantIds(c.env?.INTERNAL_TENANT_IDS),
+        pilotTenantIds: parseTenantIds(c.env?.PILOT_TENANT_IDS),
+      }),
+    );
     // Padrão da rota que vai responder (`/connect/:token`), não o path com o token.
     deps.reporter.bindRequest(requestId, c.req.method, routePath(c, -1));
     await next();
@@ -354,11 +364,35 @@ export function createApp(
     return c.json({ status: 'ok' } satisfies HealthResponse);
   });
 
+  // Rota interna, fora do contrato público: diz se a API alcança o banco. Quem lê é o vigia do
+  // Worker de alertas (`apps/alerts`), a cada minuto. Sem token de propósito: a resposta não traz
+  // detalhe nenhum e a sonda reaproveita o resultado por alguns segundos.
+  const probeDatabase = createDatabaseProbe(deps.databaseProbe);
+  app.get('/_internal/status', async (c) => {
+    const up = await probeDatabase(c.env ?? {});
+    c.header('Cache-Control', 'no-store');
+    return c.json({ status: up ? 'ok' : 'down', database: up ? 'ok' : 'down' }, up ? 200 : 503);
+  });
+
+  // Rota interna, fora do contrato público: grava o plano (limite de números) de uma conta do
+  // piloto. Só existe enquanto `PILOT_ADMIN_TOKEN` está gravado.
+  app.post('/_internal/pilot-plan', async (c) => {
+    await requireToken(
+      c.env?.PILOT_ADMIN_TOKEN,
+      c.req.header('Authorization'),
+      c.req.method,
+      c.req.path,
+    );
+    const result = await savePilotPlan(c.env ?? {}, await c.req.text());
+    c.header('Cache-Control', 'no-store');
+    return c.json(result);
+  });
+
   // Rota interna, fora do contrato público: força um erro para provar o Sentry em produção.
   // Sem `DEBUG_TOKEN` configurado, ou com o token errado, é indistinguível de uma rota que
   // não existe.
   app.get('/_debug/sentry', async (c) => {
-    await requireDebugToken(c.env, c.req.header('Authorization'), c.req.method, c.req.path);
+    await requireToken(c.env?.DEBUG_TOKEN, c.req.header('Authorization'), c.req.method, c.req.path);
     throw new Error(DEBUG_ERROR_MESSAGE);
   });
 
@@ -366,7 +400,7 @@ export function createApp(
   // conversas sintéticas contra o modelo real (a chave só existe aqui, como secret do Worker),
   // com teto duro de chamadas por requisição. Mesmo portão da `/_debug/sentry`.
   app.post('/_debug/agent-bench', async (c) => {
-    await requireDebugToken(c.env, c.req.header('Authorization'), c.req.method, c.req.path);
+    await requireToken(c.env?.DEBUG_TOKEN, c.req.header('Authorization'), c.req.method, c.req.path);
     const input = parseBenchInput(await c.req.text());
     const env = c.env ?? {};
     const limiter =
@@ -504,14 +538,14 @@ async function limitBenchWindow(limiter: RateLimiter | null): Promise<void> {
   });
 }
 
-/** Portão das rotas `/_debug/*`: sem `DEBUG_TOKEN` ou com o token errado, é um 404 comum. */
-async function requireDebugToken(
-  env: Env | undefined,
+/** Portão das rotas internas: sem o secret configurado ou com o token errado, é um 404 comum. */
+async function requireToken(
+  expected: string | undefined,
   authorization: string | undefined,
   method: string,
   path: string,
 ): Promise<void> {
-  const token = env?.DEBUG_TOKEN?.trim();
+  const token = expected?.trim();
   if (!token || !(await safeEqual(authorization ?? '', `Bearer ${token}`))) {
     throw routeNotFound(method, path);
   }

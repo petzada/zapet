@@ -187,11 +187,11 @@ async function instanceHealthJob(
   overrides: CronOverrides,
   log: CronLogger,
 ): Promise<void> {
-  // Regra 9: só os tenants com `instances.live` ligada. Hoje a flag é `internal`, então a lista
-  // sai de INTERNAL_TENANT_IDS; quando abrir para mais contas, a lista vem do banco.
-  const tenantIds = parseTenantIds(env.INTERNAL_TENANT_IDS).filter((id) =>
-    liveInstancesEnabled(env, id),
-  );
+  // Regra 9: só os tenants com `instances.live` ligada. Hoje a flag é `pilot`, então a lista sai de
+  // INTERNAL_TENANT_IDS e PILOT_TENANT_IDS; quando abrir para todos, a lista vem do banco.
+  const tenantIds = parseTenantIds(
+    `${env.INTERNAL_TENANT_IDS ?? ''},${env.PILOT_TENANT_IDS ?? ''}`,
+  ).filter((id) => liveInstancesEnabled(env, id));
   if (tenantIds.length === 0) return;
 
   let db = overrides.db;

@@ -2,7 +2,11 @@
 // wrangler.jsonc (D-110): tudo chega por `wrangler secret put`. Sem um secret, a parte que
 // depende dele fica desligada e o Worker diz isso no log, sem quebrar o resto.
 
+import type { HealthMonitor } from './monitor-do.js';
+
 export interface Env {
+  /** Vigia da API e do banco: Durable Object `HealthMonitor`, um só (nome fixo). */
+  readonly HEALTH_MONITOR?: DurableObjectNamespace<HealthMonitor>;
   /**
    * Client Secret da integração interna do Sentry que chama o webhook. Assina o corpo em
    * HMAC-SHA256 (`Sentry-Hook-Signature`). Sem ele, `POST /webhooks/sentry` responde 503.
@@ -16,9 +20,9 @@ export interface Env {
   readonly SENTRY_ORG?: string;
   /** Token da API do Sentry com escopo `event:read` (só leitura), para o resumo diário. */
   readonly SENTRY_API_TOKEN?: string;
-  /** Chave `sending_access` do MillionSend (D-96), para o resumo diário. */
+  /** Chave `sending_access` do MillionSend (D-96), para o resumo diário e a reserva do vigia. */
   readonly MILLIONSEND_API_KEY?: string;
-  /** Destinatário do resumo diário (e-mail do fundador). */
+  /** Destinatário do resumo diário e da reserva do vigia (e-mail do fundador). */
   readonly ALERTS_EMAIL_TO?: string;
 }
 

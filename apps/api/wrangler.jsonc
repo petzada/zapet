@@ -5,6 +5,8 @@
 // repositório, e sobrevivem aos deploys:
 //   wrangler secret put SENTRY_DSN           (opcional: sem ele, Sentry desligado)
 //   wrangler secret put INTERNAL_TENANT_IDS  (opcional: tenants internos das feature flags)
+//   wrangler secret put PILOT_TENANT_IDS     (opcional: contas do piloto; só a conexão, sem agente)
+//   wrangler secret put PILOT_ADMIN_TOKEN    (só enquanto se grava um plano do piloto; apagar depois)
 //   wrangler secret put DEBUG_TOKEN          (opcional: libera GET /_debug/sentry para a prova)
 //
 // Login do painel (F2-01), em /auth/*. Sem os obrigatórios, /auth/* responde 404:

@@ -54,6 +54,37 @@ describe('createFlags', () => {
   });
 });
 
+describe('modo pilot', () => {
+  const PILOTO = 'tnt_piloto';
+  const definitions = {
+    ...catalogo,
+    piloto: { description: 'teste', rollout: { mode: 'pilot' } },
+  } as const satisfies FlagDefinitions;
+  const flags = createFlags({
+    internalTenantIds: [INTERNO],
+    pilotTenantIds: [` ${PILOTO} `, ''],
+    definitions,
+  });
+
+  it('liga para o interno e para a conta do piloto, não para as outras', () => {
+    expect(flags.isEnabled('piloto', INTERNO)).toBe(true);
+    expect(flags.isEnabled('piloto', PILOTO)).toBe(true);
+    expect(flags.isEnabled('piloto', CLIENTE)).toBe(false);
+    expect(flags.isEnabled('piloto', '')).toBe(false);
+  });
+
+  it('a conta do piloto não abre as flags internas', () => {
+    expect(flags.isEnabled('interna', PILOTO)).toBe(false);
+    expect(flags.enabledFor(PILOTO)).toEqual(['geral', 'piloto']);
+  });
+
+  it('sem contas de piloto, vale como internal', () => {
+    const semPiloto = createFlags({ internalTenantIds: [INTERNO], definitions });
+    expect(semPiloto.isEnabled('piloto', INTERNO)).toBe(true);
+    expect(semPiloto.isEnabled('piloto', PILOTO)).toBe(false);
+  });
+});
+
 describe('catálogo FLAGS', () => {
   it('a flag de prova liga só para o tenant interno', () => {
     const flags = createFlags({ internalTenantIds: parseTenantIds(` ${INTERNO} `) });
